@@ -1,0 +1,262 @@
+<title>Design Review GitHub Answers</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: one reading column, a sticky section index on wide screens, tables scroll inside their own box. Pisces dark by default. */
+:root {
+  --bg: #000000; --surface: #161619; --raised: #1C1C20; --line: #52525A; --line-soft: #3A3A40;
+  --fg: #FAFAF9; --fg-2: #D4D4D8; --link: #66B8F5; --accent: #2A86C2; --accent-fg: #66B8F5;
+  --ok: #74C978; --warn: #FFBD47; --bad: #FF7A7A;
+  --sans: "Geist", ui-sans-serif, system-ui, sans-serif; --mono: "Geist Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg: #FFFFFF; --surface: #F5F5F4; --raised: #FFFFFF; --line: #A1A1A8; --line-soft: #D4D4D1;
+  --fg: #18181B; --fg-2: #3F3F46; --link: #1673B8; --accent: #1673B8; --accent-fg: #1673B8;
+  --ok: #2C7E34; --warn: #AD6E04; --bad: #C93C40; color-scheme: light; } }
+:root[data-theme="light"] {
+  --bg: #FFFFFF; --surface: #F5F5F4; --raised: #FFFFFF; --line: #A1A1A8; --line-soft: #D4D4D1;
+  --fg: #18181B; --fg-2: #3F3F46; --link: #1673B8; --accent: #1673B8; --accent-fg: #1673B8;
+  --ok: #2C7E34; --warn: #AD6E04; --bad: #C93C40; color-scheme: light; }
+
+body { background: var(--bg); color: var(--fg); font: 500 17px/1.6 var(--sans); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 40px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; }
+nav { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; display: grid; gap: 4px; font-size: 15px; }
+nav a { color: var(--fg-2); text-decoration: none; padding: 4px 10px; border-left: 3px solid transparent; font-weight: 600; }
+nav a:hover, nav a:focus-visible { color: var(--fg); border-left-color: var(--accent-fg); outline: none; }
+main { min-width: 0; display: grid; gap: 56px; }
+@media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); } nav { display: none; } }
+
+header { display: grid; gap: 14px; }
+.meta { font: 600 14px/1.4 var(--mono); color: var(--fg-2); letter-spacing: .02em; }
+h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1.1; font-weight: 800; margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+.lede { font-size: 20px; line-height: 1.5; max-width: 62ch; margin: 0; }
+.status { display: flex; flex-wrap: wrap; gap: 10px; }
+.chip { font: 700 14px/1 var(--sans); padding: 8px 12px; border: 2px solid var(--line); border-radius: 999px; }
+.chip.ok { border-color: var(--ok); color: var(--ok); }
+.chip.warn { border-color: var(--warn); color: var(--warn); }
+
+section { display: grid; gap: 16px; scroll-margin-top: 24px; }
+h2 { font-size: 28px; line-height: 1.2; font-weight: 800; margin: 0; text-wrap: balance; }
+h3 { font-size: 20px; font-weight: 700; margin: 8px 0 0; }
+p { margin: 0; max-width: 68ch; }
+a { color: var(--link); font-weight: 600; }
+ul, ol { margin: 0; padding-left: 1.4em; display: grid; gap: 8px; max-width: 70ch; }
+code { font: 600 .9em var(--mono); background: var(--surface); border: 1px solid var(--line-soft); padding: 1px 6px; border-radius: 6px; }
+.muted { color: var(--fg-2); }
+
+.plan { counter-reset: s; list-style: none; padding: 0; display: grid; gap: 10px; max-width: none; }
+.plan li { counter-increment: s; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; align-items: start;
+  background: var(--surface); border: 2px solid var(--line-soft); border-radius: 12px; padding: 14px 16px; }
+.plan li::before { content: counter(s); font: 800 20px/40px var(--mono); text-align: center; width: 40px; height: 40px; border-radius: 999px; border: 2px solid var(--accent-fg); color: var(--accent-fg); }
+.plan b { display: block; font-size: 18px; }
+.plan .later { border-style: dashed; }
+
+.flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.flow div { background: var(--surface); border: 2px solid var(--line-soft); border-radius: 12px; padding: 14px; display: grid; gap: 6px; align-content: start; }
+.flow .who { font: 700 13px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent-fg); }
+.flow b { font-size: 17px; }
+@media (max-width: 860px) { .flow { grid-template-columns: minmax(0, 1fr); } }
+
+.sample { background: var(--surface); border: 2px solid var(--line-soft); border-radius: 12px; overflow-x: auto; }
+.sample pre { margin: 0; padding: 16px 18px; font: 500 14px/1.6 var(--mono); color: var(--fg); }
+
+.tbl { overflow-x: auto; border: 2px solid var(--line-soft); border-radius: 12px; }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 16px; }
+th, td { text-align: left; vertical-align: top; padding: 12px 14px; border-bottom: 2px solid var(--line-soft); }
+th { font-weight: 800; background: var(--surface); }
+tr:last-child td { border-bottom: 0; }
+td.k { font: 700 14px/1.5 var(--mono); white-space: nowrap; }
+.tag { font: 700 13px/1 var(--sans); padding: 5px 9px; border-radius: 999px; border: 2px solid var(--line); white-space: nowrap; display: inline-block; }
+.tag.chris { border-color: var(--ok); color: var(--ok); }
+.tag.claude { border-color: var(--accent-fg); color: var(--accent-fg); }
+
+.callout { border: 2px solid var(--warn); border-radius: 12px; padding: 16px 18px; display: grid; gap: 8px; }
+.callout b { color: var(--warn); }
+.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.cols > div { background: var(--surface); border: 2px solid var(--line-soft); border-radius: 12px; padding: 16px; display: grid; gap: 10px; align-content: start; }
+@media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+:focus-visible { outline: 3px solid var(--accent-fg); outline-offset: 2px; }
+</style>
+
+<div class="wrap">
+<nav aria-label="Sections">
+  <a href="#plan">Plan</a><a href="#why">Why</a><a href="#flow">How it works</a><a href="#rules">Who counts</a>
+  <a href="#invite">Invite and revoke</a><a href="#private">Private repos</a><a href="#page">Opening the page</a>
+  <a href="#rollout">Rollout</a><a href="#runbook">Runbook</a><a href="#decisions">Decisions</a><a href="#scope">Scope</a>
+  <a href="#testing">Testing</a><a href="#next">After this</a>
+</nav>
+<main>
+<header>
+  <div class="meta">design-review plugin · kurisu1024/design-review · 27 Nov 2026</div>
+  <h1>Saving review answers through GitHub</h1>
+  <p class="lede">A reviewer with only a GitHub account opens the review page, presses Submit on GitHub, and pastes their answers as a comment on the design's issue. Their GitHub login proves who they are. Nothing to set up, no secret to hold.</p>
+  <div class="status"><span class="chip ok">Approved by Chris</span><span class="chip">Built first</span><span class="chip warn">One part unproven</span></div>
+</header>
+
+<section id="plan">
+  <h2>Plan</h2>
+  <ol class="plan">
+    <li><div><b>Check the one unproven part.</b> Publish a test page to the web and open it with no Claude account. If its buttons do not work, stop and come back to Chris before building anything.</div></li>
+    <li><div><b>PR 1: read answers from GitHub.</b> The checker that turns issue comments into answers, sharing the checks pasted answers already use.</div></li>
+    <li><div><b>PR 2: the Submit on GitHub button.</b> On every page whose design is on a GitHub issue.</div></li>
+    <li><div><b>PR 3: the skill uses it.</b> Reviewer logins at the start, GitHub answers in every check, invite and revoke, the private-repo warning.</div></li>
+    <li class="later"><div><b>Later: the Google setup wizard.</b> Its own design, already drafted. One-command setup for Google Workspace teams.</div></li>
+  </ol>
+</section>
+
+<section id="why">
+  <h2>Why</h2>
+  <p>The plugin is going public, for personal and open-source projects as well as work teams. Today a reviewer saves answers through the Claude page, which needs a Claude invite, or through Google, which needs a shared Google Workspace and a setup. A personal or open-source project usually has neither.</p>
+  <p>Every review already starts from a GitHub issue. So every reviewer already has a GitHub account, and a comment they sign with their own login is proof of who sent it.</p>
+</section>
+
+<section id="flow">
+  <h2>How it works</h2>
+  <div class="flow">
+    <div><span class="who">Reviewer</span><b>Picks answers on the page</b><span class="muted">Chooses their name, picks an option on each card, adds notes.</span></div>
+    <div><span class="who">Reviewer</span><b>Presses Submit on GitHub</b><span class="muted">The page copies the answers and opens the issue at the comment box.</span></div>
+    <div><span class="who">Reviewer</span><b>Pastes and comments</b><span class="muted">One paste. GitHub cannot pre-fill a comment, so this step stays manual.</span></div>
+    <div><span class="who">Owner</span><b>Says "check the answers"</b><span class="muted">The skill reads the comments, keeps the ones that pass, and the picks appear on the page.</span></div>
+  </div>
+  <h3>What the reviewer pastes</h3>
+  <p>The same text Copy answers gives today, wrapped so GitHub shows it as written and folds it away.</p>
+  <div class="sample"><pre>**Design review answers from Sam** (review myapp-issue-42)
+
+&lt;details&gt;&lt;summary&gt;Sam's answers, 14 cards&lt;/summary&gt;
+
+    C1. Keep the old table for a month
+       Answer: Accept
+    D2. How warranties are looked up
+       Answer: By serial number
+       Notes: Our pilot customers all register by serial.
+    ...
+    DATA (for import, leave this line as it is): {"review":"myapp-issue-42","name":"Sam","answers":{…}}
+
+&lt;/details&gt;</pre></div>
+  <p class="muted">The last line is what the checker reads. It carries each pick with the version of the card it answered.</p>
+</section>
+
+<section id="rules">
+  <h2>Who counts</h2>
+  <p>Each comment holding answers for this review goes through these checks, in order. A comment that fails is reported to the owner and nothing is written for it. Notes are never printed in a report.</p>
+  <div class="tbl"><table>
+    <tr><th>Check</th><th>Passes when</th><th>Report when it fails</th></tr>
+    <tr><td>Author</td><td>The comment's author is a reviewer on this review.</td><td class="k">NOT A REVIEWER @login</td></tr>
+    <tr><td>Edited by someone else</td><td>Nobody but the author last edited it. Anyone with write access can edit another person's comment.</td><td class="k">EDITED BY @editor</td></tr>
+    <tr><td>Name</td><td>The name inside the answers is the reviewer that login belongs to.</td><td class="k">WRONG NAME @login</td></tr>
+    <tr><td>Latest wins</td><td>It is that reviewer's newest comment for this review. An edit counts as sending again. If the newest fails a check, an older one is not used in its place.</td><td class="k">(older comments ignored)</td></tr>
+    <tr><td>Same checks as pasted answers</td><td>Right review, real cards, real options, and a card version that exists. An answer to an older version still needs a fresh answer.</td><td class="k">CHECK @login</td></tr>
+    <tr><td>Still there</td><td>A reviewer whose GitHub answers are on the page still has a counting comment.</td><td class="k">GONE @login</td></tr>
+  </table></div>
+  <p>A reviewer who saved on the Claude page too keeps whichever answers are newer. The skill says which it kept. The round report names which answers came from GitHub, with a link to each comment.</p>
+</section>
+
+<section id="invite">
+  <h2>Invite and revoke</h2>
+  <div class="cols">
+    <div><b><code>--invite &lt;login&gt;</code></b><p>Adds the person to the review's reviewers with their GitHub login, then rebuilds and republishes the page so their name appears.</p></div>
+    <div><b><code>--revoke &lt;login&gt;</code></b><p>Removes them. Their comments stop counting from the next check. If the page already holds their answers, the skill says so and asks before removing that record.</p></div>
+    <div><b>Comments from anyone else</b><p>Listed in the report by login, so the owner can invite them. They never move a card on their own.</p></div>
+  </div>
+  <p class="muted">Neither command writes to GitHub.</p>
+</section>
+
+<section id="private">
+  <h2>Private repos</h2>
+  <div class="callout">
+    <p><b>Allowed, with a warning.</b> Before publishing the page to the web for a design in a private repo, the skill says: "This design is in a private repo. Publishing the page to the web lets anyone with the link read the design." It asks for a yes for that one review.</p>
+  </div>
+  <ul>
+    <li>Without that yes, the page still gets the button, for reviewers who can open it another way, such as a Claude invite.</li>
+    <li>In a private repo, only collaborators can see and comment on the issue. Invite checks this without changing anything, and tells the owner to add the person on GitHub if they are not a collaborator. The skill never adds a collaborator itself.</li>
+  </ul>
+</section>
+
+<section id="page">
+  <h2>Opening the page</h2>
+  <p>A reviewer with no Claude account must be able to open the page. Without a Claude session the page cannot save, so it runs in its existing read-only mode, where Copy answers and Submit on GitHub both work.</p>
+  <div class="tbl"><table>
+    <tr><th>Way</th><th>How</th><th>State</th></tr>
+    <tr><td>Claude page, shared to the web</td><td>The owner turns on public sharing for the page in Claude.</td><td><span class="tag" style="border-color:var(--warn);color:var(--warn)">Unproven</span> Does a page shared to the web still run its buttons? Plan step 1 checks this.</td></tr>
+    <tr><td>Downloaded file</td><td>The built page is one file that works on its own. The reviewer downloads it and opens it in a browser.</td><td><span class="tag" style="border-color:var(--ok);color:var(--ok)">Works today</span> The fallback. A gist cannot do this job: GitHub shows a gist's page as code.</td></tr>
+  </table></div>
+</section>
+
+<section id="rollout">
+  <h2>Rollout</h2>
+  <div class="tbl"><table>
+    <tr><th>PR</th><th>What's in it</th><th>What people see when it merges</th><th>Runbook steps</th></tr>
+    <tr><td class="k">Check</td><td>No code. A test page shared to the web, opened with no Claude account.</td><td>Nothing. Decides how reviewers open the page.</td><td>1</td></tr>
+    <tr><td class="k">PR 1</td><td>The checker that reads GitHub comments. The pasted-answers checks moved into one shared place. Two new optional fields in a review: the issue link and each reviewer's GitHub login. Tests.</td><td>Nothing on the page yet. A review without the new fields builds exactly as before.</td><td>2</td></tr>
+    <tr><td class="k">PR 2</td><td>The Submit on GitHub button and the comment text.</td><td>Pages with an issue link show the button next to Copy answers.</td><td>3</td></tr>
+    <tr><td class="k">PR 3</td><td>The skill: reviewer logins at the start, GitHub answers in every check and in the final tally, invite and revoke, the private-repo warning, docs and README.</td><td>The whole path works end to end.</td><td>4, 5, 6, 7</td></tr>
+  </table></div>
+</section>
+
+<section id="runbook">
+  <h2>Runbook</h2>
+  <p>Walked once by hand on a public test repo under kurisu1024, then on a private one.</p>
+  <ol>
+    <li>Share a built test page to the web. Open it in a browser signed out of Claude. Press Copy answers. It must copy. <span class="muted">(Check)</span></li>
+    <li>Run the checker on saved sample comments: one clean, one from a stranger, one edited by someone else. Only the clean one becomes answers. <span class="muted">(PR 1)</span></li>
+    <li>On a page with an issue link, choose a name, press Submit on GitHub. The issue opens and the answers are on the clipboard. <span class="muted">(PR 2)</span></li>
+    <li>Paste the comment on the test issue. Say "check the answers". The picks show on the page and in the round report, with a link to the comment. <span class="muted">(PR 3)</span></li>
+    <li>Edit that comment from a second account with write access. Check again. It is reported as edited by someone else and no longer counts. <span class="muted">(PR 3)</span></li>
+    <li>Invite a second login, then revoke it. The page gains and loses the name. The skill asks before removing any answers it already holds. <span class="muted">(PR 3)</span></li>
+    <li>Repeat on a private repo. The skill warns before sharing the page to the web, and invite reports a reviewer who is not a collaborator. <span class="muted">(PR 3)</span></li>
+  </ol>
+</section>
+
+<section id="decisions">
+  <h2>Decisions</h2>
+  <div class="tbl"><table>
+    <tr><th>Decision</th><th>Why</th><th>By</th></tr>
+    <tr><td>GitHub first, then the Google wizard</td><td>GitHub reaches personal and open-source projects with no setup. Google stays for Workspace teams.</td><td><span class="tag chris">Chris</span></td></tr>
+    <tr><td>No invite codes</td><td>A GitHub login does the same job without anyone holding a secret.</td><td><span class="tag chris">Chris</span></td></tr>
+    <tr><td>Private repos allowed, with a warning per review</td><td>Private teams without Claude or a shared Workspace still need a way in.</td><td><span class="tag chris">Chris</span></td></tr>
+    <tr><td>Not adding people to a Google Workspace</td><td>That creates a paid company account with access to everything shared there.</td><td><span class="tag chris">Chris</span></td></tr>
+    <tr><td>A comment edited by someone else does not count</td><td>Otherwise a maintainer could change a reviewer's picks under the reviewer's name.</td><td><span class="tag claude">Claude</span></td></tr>
+    <tr><td>Newest comment only, no fallback to an older one</td><td>The newest is what the reviewer meant.</td><td><span class="tag claude">Claude</span></td></tr>
+    <tr><td>A deleted comment is reported, not acted on</td><td>Matches the Google path. Removing answers is the owner's call.</td><td><span class="tag claude">Claude</span></td></tr>
+    <tr><td>Comments read through GitHub's GraphQL API</td><td>Only it says who last edited a comment.</td><td><span class="tag claude">Claude</span></td></tr>
+    <tr><td>Stop if the shared page does not work</td><td>That changes how every reviewer opens the page, so it comes back to Chris.</td><td><span class="tag claude">Claude</span></td></tr>
+  </table></div>
+</section>
+
+<section id="scope">
+  <h2>Scope</h2>
+  <div class="cols">
+    <div><b>Goals</b><ul>
+      <li>A reviewer with only GitHub sends answers in under a minute.</li>
+      <li>Identity comes from the GitHub login, not a typed name.</li>
+      <li>Nothing to set up.</li>
+      <li>The owner controls who counts.</li>
+      <li>Claude and Google saving keep working as today.</li></ul></div>
+    <div><b>Not doing</b><ul>
+      <li>Posting for the reviewer.</li>
+      <li>A GitHub app, bot, webhook or extra token.</li>
+      <li>Live updates. Answers arrive when the owner checks.</li>
+      <li>A hosting service for the page.</li></ul></div>
+    <div><b>Would be a failure</b><ul>
+      <li>A stranger's comment moves a card.</li>
+      <li>A comment counts under a name other than its author's.</li>
+      <li>An answer to an old card version counts for the new one.</li>
+      <li>A revoked reviewer keeps counting unnoticed.</li></ul></div>
+  </div>
+</section>
+
+<section id="testing">
+  <h2>Testing</h2>
+  <p>Automated, with saved comments and no network: a clean comment, a stranger, a wrong name, two comments from one person, an edit by the author, an edit by someone else, a bad option, an unknown card, an old card version, a deleted comment, and that no report line ever holds a note. A review without the new fields must build the same page as before.</p>
+  <p>By hand: the runbook above.</p>
+</section>
+
+<section id="next">
+  <h2>After this</h2>
+  <p>The Google setup wizard. One command makes the Sheet, uploads the script, publishes both web addresses and saves the settings, stopping only for the clicks Google requires. Google Workspace accounts only. Its design is drafted and gets its own approval before it is built.</p>
+</section>
+</main>
+</div>

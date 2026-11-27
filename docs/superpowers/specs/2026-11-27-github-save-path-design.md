@@ -1,6 +1,6 @@
 # Saving answers through GitHub: design
 
-Date: 2026-11-27. Status: draft, for Chris's approval. Built first. The Google setup wizard (`2026-11-27-google-setup-wizard-design.md`) follows it, for Google Workspace teams.
+Date: 2026-11-27. Status: approved by Chris, 2026-11-27. Built first. Page: https://claude.ai/artifact/UEJS2hT8HVfY4B44pS7tdu. The Google setup wizard (`2026-11-27-google-setup-wizard-design.md`) follows it, for Google Workspace teams.
 
 ## Why
 
@@ -155,6 +155,35 @@ Automated, in `tests/design-review-test`, with saved comment JSON and no network
 - a review without `github` or `issueUrl` builds the same page as before.
 
 By hand, once: build a page with `issueUrl`, press Submit on GitHub, paste the comment on a test issue in a personal repo, and see the picks reach the page and the round.
+
+## Plan
+
+1. Check the one unproven part: share a test page to the web and open it with no Claude account. If its buttons do not work, stop and come back to Chris.
+2. PR 1: read answers from GitHub.
+3. PR 2: the Submit on GitHub button.
+4. PR 3: the skill uses it.
+5. Later: the Google setup wizard, its own design.
+
+## Rollout
+
+| PR | What's in it | What people see when it merges | Runbook steps |
+|---|---|---|---|
+| Check | No code. A test page shared to the web, opened with no Claude account. | Nothing. Decides how reviewers open the page. | 1 |
+| PR 1 | The `github` command. The `enter` checks moved into one shared function. The optional `issueUrl` and `github` fields. Tests. | Nothing on the page. A review without the new fields builds exactly as before. | 2 |
+| PR 2 | The Submit on GitHub button and the comment text. | Pages with `issueUrl` show the button next to Copy answers. | 3 |
+| PR 3 | The skill: logins in Phase A, GitHub answers in Phases B and C, `--invite`, `--revoke`, the private-repo warning, docs and README. | The whole path works end to end. | 4, 5, 6, 7 |
+
+## Runbook
+
+Walked once by hand on a public test repo under kurisu1024, then on a private one.
+
+1. Share a built test page to the web. Open it signed out of Claude. Press Copy answers. It must copy. (Check)
+2. Run `github` on saved sample comments: one clean, one from a stranger, one edited by someone else. Only the clean one becomes answers. (PR 1)
+3. On a page with `issueUrl`, choose a name, press Submit on GitHub. The issue opens and the answers are on the clipboard. (PR 2)
+4. Paste the comment on the test issue. Say "check the answers". The picks show on the page and in the round report, with a link to the comment. (PR 3)
+5. Edit that comment from a second account with write access. Check again. It is reported as edited by someone else and no longer counts. (PR 3)
+6. Invite a second login, then revoke it. The page gains and loses the name. The skill asks before removing answers it already holds. (PR 3)
+7. Repeat on a private repo. The skill warns before sharing the page to the web, and invite reports a reviewer who is not a collaborator. (PR 3)
 
 ## Left to the builder
 
