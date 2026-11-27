@@ -140,11 +140,15 @@ function build(a) {
   // The template marks the Google save path with /*google{*/ ... /*}google*/. A review with no submitUrl is built
   // without those parts, so its page is the same as before the Google path existed.
   const tpl = readFileSync(join(here, 'template.html'), 'utf8').replace(/\/\*google\{\*\/([\s\S]*?)\/\*\}google\*\//g, (_, part) => (d.submitUrl ? part : ''));
-  const html = tpl.replace('__TITLE__', () => esc(d.title)).replace('__DATA__', () => json);
+  // The GitHub save path is marked the same way with /*github{*/ ... /*}github*/, and kept only with an issueUrl.
+  const tpl2 = tpl.replace(/\/\*github\{\*\/([\s\S]*?)\/\*\}github\*\//g, (_, part) => (d.issueUrl ? part : ''))
+    .replace('/*__GITHUB_TEXT__*/', () => readFileSync(join(here, 'github-text.js'), 'utf8'));
+  const html = tpl2.replace('__TITLE__', () => esc(d.title)).replace('__DATA__', () => json);
   writeFileSync(a.o, html);
   console.log(`Built ${a.o}: ${ids.length} cards, ${d.reviewers.length} reviewers (${d.reviewers.join(', ')}), ${d.addenda.length} addenda, ${(html.length / 1024).toFixed(0)} KB.`);
   if (!d.addenda.length) console.log('Note: no addendum. The research report belongs here: --addendum "Research report=<path>".');
   if (d.submitUrl) console.log('Submit saves to Google: the page opens submitUrl with the answers in the link.');
+  if (d.issueUrl) console.log(`Submit on GitHub: reviewers paste their answers as a comment on ${d.issueUrl}. Read them with build.mjs github.`);
   console.log('Publish with capabilities {"db": {}, "user": {}}.');
 }
 

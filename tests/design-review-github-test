@@ -92,4 +92,13 @@ ok "revoking a login not on the review is refused" '! node "$b" revoke "$tmp/inv
 jq '.reviewers=["Alex"] | .github={"Alex":"alexdev"}' "$ex" >"$tmp/last.json"; cp "$tmp/last.json" "$tmp/before.json"
 ok "revoking the last reviewer is refused" '! node "$b" revoke "$tmp/last.json" --login alexdev >"$tmp/err" 2>&1 && grep -q "reviewers: the first names" "$tmp/err" && cmp -s "$tmp/last.json" "$tmp/before.json"'
 
+# the page: Submit on GitHub only when the review names its issue
+node "$b" build "$ex" -o "$tmp/plain.html" >/dev/null 2>&1
+ok "a page without issueUrl carries none of the GitHub path" '! grep -q "Submit on GitHub\|githubComment\|github{\|}github\|__GITHUB_TEXT__\|new_comment_field" "$tmp/plain.html"'
+node "$b" build "$tmp/gh.json" -o "$tmp/gh.html" >"$tmp/out" 2>&1
+ok "a page with issueUrl gets the button and the comment text, with no marker left" 'grep -q "Submit on GitHub" "$tmp/gh.html" && grep -q "function githubComment" "$tmp/gh.html" && grep -q "new_comment_field" "$tmp/gh.html" && ! grep -q "github{\|}github\|__GITHUB_TEXT__" "$tmp/gh.html"'
+jq '.submitUrl="https://example.test/macros/s/x/exec"' "$tmp/gh.json" >"$tmp/both.json"
+node "$b" build "$tmp/both.json" -o "$tmp/both.html" >/dev/null 2>&1
+ok "Google and GitHub can sit on one page" 'grep -q "function submitGoogle" "$tmp/both.html" && grep -q "Submit on GitHub" "$tmp/both.html"'
+
 [ "$bad" = 0 ] && echo "design-review github ok" || exit 1
