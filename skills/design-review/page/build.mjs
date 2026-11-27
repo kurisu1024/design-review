@@ -1,14 +1,18 @@
 #!/usr/bin/env node
-// Design review page tools. No dependencies. Three commands, all reading the same review.json:
+// Design review page tools. No dependencies. Every command reads the same review.json:
 //   node build.mjs build    <review.json> -o <page.html> [--addendum "Title=file.md"]...
 //   node build.mjs markdown <review.json> -o <comment.md> [--mention @login] [--page-url <url>] [--addendum "Title=file.md"]...
 //   node build.mjs round    <review.json> <answers dir or .json> [-o <round.md>] [--round <n>]
 //   node build.mjs enter    <review.json> <pasted.txt> --name <First name> -o <reviewer.json>
+//   node build.mjs github   <review.json> <comments.json> -o <dir> [--page <answers dir>]
+//   node build.mjs invite   <review.json> --name <First name> --login <GitHub login>
+//   node build.mjs revoke   <review.json> --login <GitHub login>
 // `build` and `markdown` refuse a review.json that breaks the contract (see check()). `round` tallies the reviewers'
 // answers read from the page's database and says where each card stands. The page (template.html) applies the same
 // rule in cardState(); change one, change the other. `enter` turns a reviewer's pasted Copy answers text into the
-// document the page would have saved, for a reviewer whose view could not save.
-import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+// document the page would have saved, for a reviewer whose view could not save. `github` does the same for answers
+// posted as comments on the design issue, counting only listed reviewers' own comments.
+import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,6 +20,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const die = (msg) => { console.error(msg); process.exit(1); };
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 const optValue = (o) => o.value || o.label;
+const ISSUE_URL = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/[0-9]+$/;
+const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+// A reviewer's GitHub login, and the reviewer a login belongs to. Logins compare without regard to case.
+export const loginOf = (d, name) => (d.github && Object.hasOwn(d.github, name) ? d.github[name] : null);
+export const nameOfLogin = (d, login) => Object.entries(d.github || {}).find(([, l]) => String(l).toLowerCase() === String(login || '').toLowerCase())?.[0] ?? null;
 
 function args(argv) {
   const out = { _: [], addendum: [] };
@@ -27,6 +36,8 @@ function args(argv) {
     else if (a === '--page-url') out.pageUrl = argv[++i];
     else if (a === '--round') out.round = argv[++i];
     else if (a === '--name') out.name = argv[++i];
+    else if (a === '--page') out.page = argv[++i];
+    else if (a === '--login') out.login = argv[++i];
     else out._.push(a);
   }
   return out;
@@ -63,6 +74,19 @@ function check(d) {
   need(d.how && Array.isArray(d.how.unverified), 'how.unverified: what could not be verified (an empty list must be a deliberate [])');
   need(Array.isArray(d.groups) && d.groups.length >= 1, 'groups: at least one group of cards');
   need(d.submitUrl == null || httpsAddress(d.submitUrl), 'submitUrl: an https address (the Google submit address), or leave the field out');
+  need(d.issueUrl == null || (typeof d.issueUrl === 'string' && ISSUE_URL.test(d.issueUrl)), "issueUrl: the design issue's address, https://github.com/<owner>/<repo>/issues/<n>, or leave the field out");
+  if (d.github != null) {
+    if (!d.github || typeof d.github !== 'object' || Array.isArray(d.github)) bad.push("github: maps a reviewer's first name to their GitHub login");
+    else {
+      const seen = new Set();
+      for (const [name, login] of Object.entries(d.github)) {
+        need((d.reviewers || []).includes(name), `github: ${name} is not on reviewers`);
+        need(typeof login === 'string' && LOGIN.test(login), `github: ${login} is not a GitHub login`);
+        const k = String(login).toLowerCase();
+        need(!seen.has(k), `github: two reviewers share the login ${login}`); seen.add(k);
+      }
+    }
+  }
   const ids = new Set();
   for (const g of d.groups || []) {
     need(g.id && g.title, 'a group needs id and title');
@@ -116,11 +140,15 @@ function build(a) {
   // The template marks the Google save path with /*google{*/ ... /*}google*/. A review with no submitUrl is built
   // without those parts, so its page is the same as before the Google path existed.
   const tpl = readFileSync(join(here, 'template.html'), 'utf8').replace(/\/\*google\{\*\/([\s\S]*?)\/\*\}google\*\//g, (_, part) => (d.submitUrl ? part : ''));
-  const html = tpl.replace('__TITLE__', () => esc(d.title)).replace('__DATA__', () => json);
+  // The GitHub save path is marked the same way with /*github{*/ ... /*}github*/, and kept only with an issueUrl.
+  const tpl2 = tpl.replace(/\/\*github\{\*\/([\s\S]*?)\/\*\}github\*\//g, (_, part) => (d.issueUrl ? part : ''))
+    .replace('/*__GITHUB_TEXT__*/', () => readFileSync(join(here, 'github-text.js'), 'utf8'));
+  const html = tpl2.replace('__TITLE__', () => esc(d.title)).replace('__DATA__', () => json);
   writeFileSync(a.o, html);
   console.log(`Built ${a.o}: ${ids.length} cards, ${d.reviewers.length} reviewers (${d.reviewers.join(', ')}), ${d.addenda.length} addenda, ${(html.length / 1024).toFixed(0)} KB.`);
   if (!d.addenda.length) console.log('Note: no addendum. The research report belongs here: --addendum "Research report=<path>".');
   if (d.submitUrl) console.log('Submit saves to Google: the page opens submitUrl with the answers in the link.');
+  if (d.issueUrl) console.log(`Submit on GitHub: reviewers paste their answers as a comment on ${d.issueUrl}. Read them with build.mjs github.`);
   console.log('Publish with capabilities {"db": {}, "user": {}}.');
 }
 
@@ -238,25 +266,13 @@ function round(a) {
   console.log(`RESULT: ${done ? 'CONSENSUS' : 'OPEN'} agreed=${n.agreed} open=${n.open} waiting=${n.waiting} cards=${cards.length}`);
 }
 
-// ---- enter ----
-// The page's Copy answers text is lines for people, then one line for this command:
-//   DATA (for import, leave this line as it is): {"review":"<id>","name":"<name>","answers":{"C1":{"pick","note","rev"}}}
-// Only that line is read. The lines above it are free text (a note may quote "Answer: Accept" on a line of its own),
-// and they do not say which version of a card was answered. Each pick keeps the version it carries.
-function enter(a) {
-  const d = load(a._[1]); check(d);
-  if (!a._[2] || !existsSync(a._[2])) die('enter needs the pasted text saved to a file: enter <review.json> <pasted.txt> --name <First name> -o <reviewer.json>');
-  if (!a.name || !a.o) die('enter needs --name <First name> and -o <reviewer.json>');
-  const stop = (why) => die(`Not entered. Nothing was written:\n- ${[].concat(why).join('\n- ')}`);
+// The checks a reviewer's answers pass before they are entered, from pasted text or a GitHub comment. `data` is the
+// parsed DATA line. Returns the answers to keep, the cards answered for an older version, and every reason to refuse.
+export function checkAnswers(d, data, name) {
   const cards = Object.fromEntries(d.groups.flatMap((g) => g.cards).map((c) => [c.id, c]));
-  const found = readFileSync(a._[2], 'utf8').split(/\r?\n/).map((l) => l.match(/^\s*DATA \([^)]*\):\s*(\{.*\})\s*$/)).filter(Boolean);
-  if (!found.length) stop('the text has no DATA line, so it cannot say which version of each card was answered. Ask them to press Copy answers again on the current page and paste all of it, last line included.');
-  if (found.length > 1) stop(`the text has ${found.length} DATA lines. Paste one reviewer's answers at a time.`);
-  let data;
-  try { data = JSON.parse(found[0][1]); } catch { stop('the DATA line is damaged (edited or cut off). Ask them to copy again.'); }
   const bad = [];
   if (data.review !== d.id) bad.push(`the answers are for review "${data.review}", not "${d.id}"`);
-  if (slug(data.name) !== slug(a.name)) bad.push(`the text says it is from "${data.name || '(no name)'}", not ${a.name}`);
+  if (slug(data.name) !== slug(name)) bad.push(`the text says it is from "${data.name || '(no name)'}", not ${name}`);
   const answers = {}, stale = [];
   for (const [id, x] of Object.entries(data.answers && typeof data.answers === 'object' ? data.answers : {})) {
     const card = cards[id];
@@ -270,6 +286,120 @@ function enter(a) {
     if (pick && rev !== cur) stale.push(id);
   }
   if (!bad.length && !Object.keys(answers).length) bad.push('the DATA line holds no answers');
+  return { answers, stale, bad };
+}
+
+const DATA_LINE = /^\s*DATA \([^)]*\):\s*(.*?)\s*$/; // a cut-off line still matches, so it is reported as damaged
+
+// ---- github ----
+// The design issue's comments (gh api graphql --paginate --slurp with github-comments.graphql) become answer records.
+// A comment counts only when a listed reviewer wrote it, nobody else last edited it, it names that reviewer, it is
+// their newest comment for this review, and its answers pass checkAnswers. Each line printed names a login, a name
+// and a link, never a note.
+function github(a) {
+  const d = load(a._[1]); check(d);
+  if (!a._[2] || !existsSync(a._[2])) die('github needs the comments file: github <review.json> <comments.json> -o <dir> [--page <answers dir>]');
+  if (!a.o) die('github needs -o <dir>');
+  let pages;
+  try { pages = JSON.parse(readFileSync(a._[2], 'utf8')); } catch (e) { die(`${a._[2]} is not valid JSON: ${e.message}`); }
+  const issues = [].concat(pages).map((p) => p?.data?.repository?.issue?.comments).filter(Boolean);
+  if (!issues.length) die(`${a._[2]} holds no issue comments: the fetch failed or named the wrong issue. Nothing was read.`);
+  const nodes = issues.flatMap((x) => x.nodes || []);
+  const lines = [], newest = {}, n = { written: 0, skipped: 0, gone: 0, keptPage: 0 };
+  const skip = (line) => { lines.push(line); n.skipped++; };
+  // Reviewer-typed text in a report line loses its line breaks and is cut short, so it cannot start a line of its own.
+  const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').slice(0, 300);
+  for (const c of nodes) {
+    // The last DATA line is the real one: nothing follows it, while a note above it may quote one.
+    const found = String(c.body || '').split(/\r?\n/).map((l) => l.match(DATA_LINE)).filter(Boolean).pop();
+    if (!found) continue;
+    let data = null;
+    try { data = JSON.parse(found[1]); } catch { data = null; }
+    if (data && data.review !== d.id) continue;
+    const login = c.author?.login || 'ghost', name = nameOfLogin(d, login);
+    if (!name) { if (data) skip(`NOT A REVIEWER @${login} ${c.url}`); continue; }
+    // Each reviewer's newest comment decides. If it fails a check below, nothing from GitHub counts for them:
+    // an older comment is never used in its place.
+    if (!newest[name] || String(c.updatedAt) > String(newest[name].c.updatedAt)) newest[name] = { c, data, login };
+  }
+  const page = {};
+  if (a.page) {
+    const dir = existsSync(join(a.page, 'reviewers')) ? join(a.page, 'reviewers') : a.page;
+    if (existsSync(dir)) for (const f of readdirSync(dir)) if (f.endsWith('.json')) { const v = JSON.parse(readFileSync(join(dir, f), 'utf8')); const r = v?.data || v; if (r?.name) page[slug(r.name)] = r; }
+  }
+  const fromGithub = (r) => String(r?.enteredBy || '').startsWith('GitHub comment ');
+  const handled = new Set();
+  mkdirSync(a.o, { recursive: true });
+  for (const [name, { c, data, login }] of Object.entries(newest)) {
+    handled.add(slug(name));
+    if (!data) { skip(`CHECK @${login} ${c.url}: the DATA line is damaged (edited or cut off). Ask them to comment again.`); continue; }
+    if (c.editor?.login && c.editor.login.toLowerCase() !== login.toLowerCase()) { skip(`EDITED BY @${c.editor.login} ON @${login} ${c.url}`); continue; }
+    if (slug(data.name) !== slug(name)) { skip(`WRONG NAME @${login} says ${JSON.stringify(String(data.name || '').slice(0, 40))} ${c.url}`); continue; }
+    const { answers, bad } = checkAnswers(d, data, name);
+    if (bad.length) { skip(`CHECK @${login} ${c.url}: ${bad.map(clean).join('; ')}`); continue; }
+    const mine = page[slug(name)];
+    if (mine && fromGithub(mine) && String(mine.submittedAt || '') > String(c.updatedAt)) {
+      skip(`OLDER @${login} ${c.url}: the page holds answers from a newer comment ${String(mine.enteredBy).slice('GitHub comment '.length)}`); continue;
+    }
+    if (mine && !fromGithub(mine) && String(mine.submittedAt || '') > String(c.updatedAt)) {
+      lines.push(`KEEP PAGE ${name}: the answers saved on the page are newer than ${c.url}`); n.keptPage++; continue;
+    }
+    const file = join(a.o, `${slug(name)}.json`);
+    writeFileSync(file, JSON.stringify({ name, submittedAt: c.updatedAt, enteredBy: `GitHub comment ${c.url}`, answers }, null, 2));
+    lines.push(`WRITE ${name} ${file} ${c.url}`); n.written++;
+  }
+  for (const r of Object.values(page)) {
+    if (!fromGithub(r) || handled.has(slug(r.name))) continue;
+    const name = d.reviewers.find((x) => slug(x) === slug(r.name)) || r.name;
+    lines.push(`GONE @${loginOf(d, name) || name} ${String(r.enteredBy).slice('GitHub comment '.length)}`); n.gone++;
+  }
+  lines.forEach((l) => console.log(l));
+  console.log(`RESULT written=${n.written} skipped=${n.skipped} gone=${n.gone} kept-page=${n.keptPage}`);
+}
+
+// ---- invite, revoke ----
+// Who counts on GitHub. Each rewrites review.json only when the result still passes check(); a refusal changes nothing.
+function saveReview(path, d) { check(d); writeFileSync(path, JSON.stringify(d, null, 2) + '\n'); }
+function invite(a) {
+  const d = load(a._[1]); check(d);
+  if (!a.name || !a.login) die('invite needs --name <First name> and --login <GitHub login>');
+  const had = nameOfLogin(d, a.login);
+  if (had) die(`Not invited: @${a.login} is already a reviewer (${had}).`);
+  if (loginOf(d, a.name)) die(`Not invited: ${a.name} is already a reviewer as @${loginOf(d, a.name)}. Revoke them first, or choose another name.`);
+  if (!d.reviewers.includes(a.name)) d.reviewers.push(a.name);
+  d.github = { ...(d.github || {}), [a.name]: a.login };
+  saveReview(a._[1], d);
+  console.log(`Invited ${a.name} (@${a.login}).`);
+}
+function revoke(a) {
+  const d = load(a._[1]); check(d);
+  if (!a.login) die('revoke needs --login <GitHub login>');
+  const name = nameOfLogin(d, a.login);
+  if (!name) die(`Not revoked: @${a.login} is not a reviewer on this review.`);
+  const login = d.github[name];
+  d.reviewers = d.reviewers.filter((r) => r !== name);
+  delete d.github[name];
+  saveReview(a._[1], d);
+  console.log(`Revoked ${name} (@${login}).`);
+}
+
+// ---- enter ----
+// The page's Copy answers text is lines for people, then one line for this command:
+//   DATA (for import, leave this line as it is): {"review":"<id>","name":"<name>","answers":{"C1":{"pick","note","rev"}}}
+// Only that line is read. The lines above it are free text (a note may quote "Answer: Accept" on a line of its own),
+// and they do not say which version of a card was answered. Each pick keeps the version it carries.
+function enter(a) {
+  const d = load(a._[1]); check(d);
+  if (!a._[2] || !existsSync(a._[2])) die('enter needs the pasted text saved to a file: enter <review.json> <pasted.txt> --name <First name> -o <reviewer.json>');
+  if (!a.name || !a.o) die('enter needs --name <First name> and -o <reviewer.json>');
+  const stop = (why) => die(`Not entered. Nothing was written:\n- ${[].concat(why).join('\n- ')}`);
+  const cards = Object.fromEntries(d.groups.flatMap((g) => g.cards).map((c) => [c.id, c]));
+  const found = readFileSync(a._[2], 'utf8').split(/\r?\n/).map((l) => l.match(DATA_LINE)).filter(Boolean);
+  if (!found.length) stop('the text has no DATA line, so it cannot say which version of each card was answered. Ask them to press Copy answers again on the current page and paste all of it, last line included.');
+  if (found.length > 1) stop(`the text has ${found.length} DATA lines. Paste one reviewer's answers at a time.`);
+  let data;
+  try { data = JSON.parse(found[0][1]); } catch { stop('the DATA line is damaged (edited or cut off). Ask them to copy again.'); }
+  const { answers, stale, bad } = checkAnswers(d, data, a.name);
   if (bad.length) stop(bad);
   if (!d.reviewers.some((r) => slug(r) === slug(a.name))) console.log(`Note: ${a.name} is not on the reviewer list (${d.reviewers.join(', ')}). Their answers will still count.`);
   const blank = Object.keys(cards).filter((id) => !answers[id]?.pick);
@@ -284,4 +414,7 @@ if (a._[0] === 'build') build(a);
 else if (a._[0] === 'markdown') markdown(a);
 else if (a._[0] === 'round') round(a);
 else if (a._[0] === 'enter') enter(a);
-else if (import.meta.url === `file://${process.argv[1]}`) die('Usage: node build.mjs build|markdown|round|enter <review.json> ... (see the header of this file)');
+else if (a._[0] === 'github') github(a);
+else if (a._[0] === 'invite') invite(a);
+else if (a._[0] === 'revoke') revoke(a);
+else if (import.meta.url === `file://${process.argv[1]}`) die('Usage: node build.mjs build|markdown|round|enter|github|invite|revoke <review.json> ... (see the header of this file)');

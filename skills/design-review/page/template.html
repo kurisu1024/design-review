@@ -101,7 +101,9 @@ button.ghost{background:transparent;color:var(--text);border-color:var(--border-
 button[hidden],input[hidden]{display:none}
 /*google{*/a.btn{display:inline-block;font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer;text-decoration:none}
 a.btn[hidden]{display:none}
-/*}google*/#out{width:100%;min-height:160px;font-family:var(--mono);font-size:14px}
+/*}google*//*github{*/a.gh{display:inline-block;font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer;text-decoration:none}
+a.gh[hidden]{display:none}
+/*}github*/#out{width:100%;min-height:160px;font-family:var(--mono);font-size:14px}
 @media (max-width:760px){
   body{font-size:16px} h1{font-size:30px} h2{font-size:23px}
   .cols,.flow{grid-template-columns:minmax(0,1fr)}
@@ -125,6 +127,16 @@ a.btn[hidden]{display:none}
 /*google{*/  // When the review names a Google address (submitUrl), Submit opens it with the answers in the link, and Google saves them.
   var GOOGLE=D.submitUrl||'', MAX_LINK=7000, linkState='none';
 /*}google*/
+/*github{*/  // When the review names its GitHub issue (issueUrl), Submit on GitHub copies the answers as a comment and opens the issue.
+  var ISSUE=D.issueUrl||'';
+/*__GITHUB_TEXT__*/
+  function submitGithub(e){var name=who();
+    if(!current||current!==slug(name)){e.preventDefault();savedNote='Choose your name first.';refresh();ui.who.focus();return}
+    var text=githubComment(D.id,name,ui.out.value);
+    if(text.length>65000){e.preventDefault();savedNote='Your notes are too long for one GitHub comment. Shorten them, or use Copy answers and split it.';refresh();return}
+    function selectIt(){savedNote='Copying did not work. The comment is selected below. Copy it, then paste it on the issue.';refresh();ui.out.value=text;ui.out.focus();ui.out.select()}
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){savedNote='Copied. Paste it as a comment on the issue that just opened, and press Comment.';refresh()},selectIt)}else selectIt()}
+/*}github*/
   // ---- small DOM helpers. Every value is set as text; nothing from data or other viewers becomes markup. ----
   function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.appendChild(fmt(text));return n}
   function add(p){for(var i=1;i<arguments.length;i++)if(arguments[i])p.appendChild(arguments[i]);return p}
@@ -201,8 +213,8 @@ a.btn[hidden]{display:none}
     var bar=el('div','bar'),wl=el('label',null,'Answering as');ui.who=document.createElement('select');
     add(ui.who,new Option('Choose your name',''));(D.reviewers||[]).forEach(function(n){ui.who.appendChild(new Option(n,n))});ui.who.appendChild(new Option('Someone else','*'));
     ui.other=document.createElement('input');ui.other.type='text';ui.other.placeholder='Your name';ui.other.hidden=true;ui.other.setAttribute('aria-label','Your name');
-    add(wl,ui.who);ui.status=el('p');/*google{*/if(GOOGLE){ui.submit=el('a','btn','Submit answers');ui.submit.target='_blank';ui.submit.rel='noopener';ui.submit.href='#'}else{/*}google*/ui.submit=el('button',null,'Submit answers');ui.submit.type='button'/*google{*/}/*}google*/;ui.copy=el('button','ghost','Copy answers');ui.copy.type='button';
-    add(bar,wl,ui.other,ui.status,ui.submit,ui.copy);add(an,bar);app.appendChild(an);
+    add(wl,ui.who);ui.status=el('p');/*google{*/if(GOOGLE){ui.submit=el('a','btn','Submit answers');ui.submit.target='_blank';ui.submit.rel='noopener';ui.submit.href='#'}else{/*}google*/ui.submit=el('button',null,'Submit answers');ui.submit.type='button'/*google{*/}/*}google*/;ui.copy=el('button','ghost','Copy answers');ui.copy.type='button';/*github{*/ui.gh=el('a','gh','Submit on GitHub');ui.gh.href=ISSUE+'#new_comment_field';ui.gh.target='_blank';ui.gh.rel='noopener';/*}github*/
+    add(bar,wl,ui.other,ui.status,ui.submit,/*github{*/ui.gh,/*}github*/ui.copy);add(an,bar);app.appendChild(an);
     if(local.who){if((D.reviewers||[]).indexOf(local.who)>=0)ui.who.value=local.who;else{ui.who.value='*';ui.other.hidden=false;ui.other.value=local.who}}
   }
   function buildCard(c,g){var a=el('article','card'),u=ui[c.id]={badges:{},radios:[]};a.id=c.id.toLowerCase();u.card=a;
@@ -270,7 +282,7 @@ a.btn[hidden]{display:none}
       (n.agreed===cards.length?'All '+cards.length+' cards are agreed. Tell Claude the review is ready to finalize.':
         n.agreed+' of '+cards.length+' agreed. '+n.open+' not agreed. '+n.waiting+' waiting'+(wn.length?' on '+wn.join(', '):'')+'.');
     ui.how.textContent=/*google{*/GOOGLE?'Pick an option on each card and add notes where you want. Choose your name, then press Submit answers. A Google tab opens and saves your answers under your work account. Other people\'s picks appear on the cards after the next sync. Copy answers is an optional fallback.':/*}google*/mode==='live'?'Pick an option on each card and add notes where you want. Choose your name, then press Submit answers. Everyone on this review sees your picks on the cards, and Claude reads them from here. Copy answers is an optional fallback: use it only if Submit is missing or will not save.':
-      'Pick an option on each card and add notes where you want. This view cannot save answers for the team, so press Copy answers and paste the whole text on the issue, last line included.';
+      /*github{*/'Pick an option on each card and add notes where you want. Choose your name, then press Submit on GitHub and paste the comment on the issue that opens. Copy answers is a fallback.'||/*}github*/'Pick an option on each card and add notes where you want. This view cannot save answers for the team, so press Copy answers and paste the whole text on the issue, last line included.';
     var canSave=/*google{*/GOOGLE?true:/*}google*/mode==='live';ui.submit.hidden=!canSave;/*google{*/updateLink();/*}google*/
     // Where answers can be saved, Submit is the way in and copying is only a fallback. Where they cannot, copying is the way.
     ui.copy.textContent=canSave?'Copy answers (optional fallback)':'Copy answers';
@@ -318,7 +330,8 @@ a.btn[hidden]{display:none}
   // A change of name never reads the controls: they still show the previous reviewer's picks at that moment.
   document.addEventListener('change',function(e){savedNote='';if(e.target===ui.who){ui.other.hidden=ui.who.value!=='*';setWho(false)}else if(e.target!==ui.other)readControls();refresh()});
   document.addEventListener('input',function(e){savedNote='';if(e.target===ui.other)setWho(true);else if(e.target!==ui.who)readControls();refresh()});
-  ui.submit.addEventListener('click',/*google{*/GOOGLE?submitGoogle:/*}google*/submit);
+/*github{*/  ui.gh.addEventListener('click',submitGithub);
+/*}github*/  ui.submit.addEventListener('click',/*google{*/GOOGLE?submitGoogle:/*}google*/submit);
   ui.copy.addEventListener('click',function(){
     function fallback(){ui.out.focus();ui.out.select();savedNote='Text selected. Press copy on your keyboard.';refresh()}
     if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(ui.out.value).then(function(){savedNote='Copied.';refresh()},fallback)}else fallback()});

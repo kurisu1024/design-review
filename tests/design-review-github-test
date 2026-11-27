@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Tests the GitHub save path in skills/design-review/page/build.mjs: the issueUrl and github fields, the github command
+# (issue comments to answer records), invite and revoke, and the Submit on GitHub button. Nothing here talks to GitHub.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+b=skills/design-review/page/build.mjs; ex=skills/design-review/page/review.example.json
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+bad=0
+ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
+
+# fields: issueUrl and github are optional, and refused when malformed
+gh_ex(){ jq '.issueUrl="https://github.com/acme/app/issues/42" | .github={"Alex":"alexdev","Sam":"SamDev"}' "$ex"; }
+gh_ex >"$tmp/gh.json"
+ok "issueUrl and github are accepted" 'node "$b" build "$tmp/gh.json" -o "$tmp/gh.html" >/dev/null 2>&1'
+for change in '.issueUrl="https://github.com/acme/app/pull/42"' '.issueUrl="http://github.com/acme/app/issues/42"' \
+              '.github={"Pat":"patdev"}' '.github={"Alex":"bad login"}' '.github={"Alex":"same","Sam":"SAME"}'; do
+  gh_ex | jq "$change" >"$tmp/bad.json"
+  ok "refused: $change" '! node "$b" build "$tmp/bad.json" -o "$tmp/bad.html" >"$tmp/err" 2>&1 && grep -q "breaks the page contract" "$tmp/err"'
+done
+
+# github: issue comments become answer records, only from listed reviewers' own logins
+page_of(){ jq -n --argjson n "$1" '[{data:{repository:{issue:{comments:{nodes:$n}}}}}]'; }
+node_(){ # author editor updatedAt body-file [url]
+  jq -n --arg a "$1" --arg e "$2" --arg t "$3" --rawfile body "$4" --arg u "${5:-https://github.com/acme/app/issues/42#issuecomment-$RANDOM}" \
+    '{url:$u, author:(if $a=="" then null else {login:$a} end), editor:(if $e=="" then null else {login:$e} end), createdAt:$t, updatedAt:$t, body:$body}'; }
+copy(){ # name answers-json [review id] [extra note lines] -> the page's Copy answers text, wrapped by githubComment
+  printf 'Example design review: answers from %s\n\nC1. Post usage per visit\n   Answer: Accept\n%b\nDATA (for import, leave this line as it is): {"review":"%s","name":"%s","answers":%s}' "$1" "${4:-}" "${3:-issue-0000-example}" "$1" "$2" >"$tmp/copy.txt"
+  node -e 'const fs=require("fs");const g=new Function(fs.readFileSync(process.argv[1],"utf8")+"\nreturn githubComment;")();process.stdout.write(g(process.argv[2],process.argv[3],fs.readFileSync(process.argv[4],"utf8")))' \
+    skills/design-review/page/github-text.js "${3:-issue-0000-example}" "$1" "$tmp/copy.txt"; }
+run_gh(){ rm -rf "$tmp/o"; mkdir -p "$tmp/o"; node "$b" github "$tmp/gh.json" "$tmp/c.json" -o "$tmp/o" "$@" >"$tmp/out" 2>&1; }
+one(){ page_of "[$(node_ "$@")]" >"$tmp/c.json"; }
+A='{"C1":{"pick":"Accept","note":"","rev":1}}'
+U1=https://github.com/acme/app/issues/42#issuecomment-1; U2=https://github.com/acme/app/issues/42#issuecomment-2
+
+copy Sam "$A" >"$tmp/sam.md"
+ok "the comment opens with who and which review" '[ "$(head -1 "$tmp/sam.md")" = "**Design review answers from Sam** (review issue-0000-example)" ]'
+ok "the comment folds the answers away" 'grep -q "^<details><summary>Sam.s answers, 1 card</summary>$" "$tmp/sam.md" && tail -1 "$tmp/sam.md" | grep -q "^</details>$"'
+ok "every line of the copy text is in it, indented four spaces" 'while IFS= read -r l; do [ -z "$l" ] || grep -qxF "    $l" "$tmp/sam.md" || exit 1; done <"$tmp/copy.txt"'
+
+one samdev "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh
+ok "a reviewer's own comment is written, whatever the login's case" 'grep -q "^WRITE Sam " "$tmp/out" && [ "$(jq -c "[.name,.answers.C1.pick,.submittedAt,.enteredBy]" "$tmp/o/sam.json")" = "[\"Sam\",\"Accept\",\"2026-11-27T10:00:00Z\",\"GitHub comment $U1\"]" ]'
+ok "and the summary counts it" 'tail -1 "$tmp/out" | grep -q "^RESULT written=1 skipped=0 gone=0 kept-page=0$"'
+one pat "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh
+ok "a stranger's comment is not written" 'grep -q "^NOT A REVIEWER @pat $U1$" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+one "" "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh
+ok "a deleted account's comment is not written, and nothing breaks" '[ $? -eq 0 ] && grep -q "^NOT A REVIEWER @ghost " "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+one samdev alexdev 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh
+ok "a comment last edited by someone else does not count" 'grep -q "^EDITED BY @alexdev ON @samdev $U1$" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+one samdev SamDev 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh
+ok "a comment its author edited still counts" 'grep -q "^WRITE Sam " "$tmp/out"'
+one alexdev "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh
+ok "answers posted under another reviewer's name do not count" 'grep -q "^WRONG NAME @alexdev says \"Sam\" $U1$" "$tmp/out" && [ ! -e "$tmp/o/alex.json" ] && [ ! -e "$tmp/o/sam.json" ]'
+
+copy Sam '{"C1":{"pick":"Keep as designed","note":"","rev":1}}' >"$tmp/sam2.md"
+page_of "[$(node_ samdev "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"), $(node_ samdev "" 2026-11-27T11:00:00Z "$tmp/sam2.md" "$U2")]" >"$tmp/c.json"; run_gh
+ok "of two comments from one reviewer, the newer counts" '[ "$(jq -r .answers.C1.pick "$tmp/o/sam.json")" = "Keep as designed" ] && grep -q "$U2" "$tmp/out"'
+copy Sam '{"C1":{"pick":"No such option","note":"SECRET-NOTE-TEXT","rev":1}}' >"$tmp/sam3.md"
+page_of "[$(node_ samdev "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"), $(node_ samdev "" 2026-11-27T11:00:00Z "$tmp/sam3.md" "$U2")]" >"$tmp/c.json"; run_gh
+ok "a failing newest comment is reported, and the older one is not used instead" 'grep -q "^CHECK @samdev $U2: .*is not one of this card" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+ok "no report line carries a note" '! grep -q SECRET-NOTE-TEXT "$tmp/out"'
+copy Sam "$A" issue-9999 >"$tmp/other.md"; one samdev "" 2026-11-27T10:00:00Z "$tmp/other.md" "$U1"; run_gh
+ok "a comment for another review is left alone, without a report line" '[ "$(grep -c . "$tmp/out")" = 1 ] && grep -q "^RESULT written=0 skipped=0" "$tmp/out"'
+copy Sam "$A" "" '   Notes: see below\n          DATA (x): {"review":"issue-0000-example","name":"Sam","answers":{}}\n' >"$tmp/trick.md"
+one samdev "" 2026-11-27T10:00:00Z "$tmp/trick.md" "$U1"; run_gh
+ok "a note holding a DATA line does not hide the real answers" 'grep -q "^WRITE Sam " "$tmp/out" && [ "$(jq -r .answers.C1.pick "$tmp/o/sam.json")" = "Accept" ]'
+sed 's/$/\r/' "$tmp/sam.md" >"$tmp/crlf.md"; one samdev "" 2026-11-27T10:00:00Z "$tmp/crlf.md" "$U1"; run_gh
+ok "a comment with Windows line endings counts" 'grep -q "^WRITE Sam " "$tmp/out"'
+
+mkdir -p "$tmp/pg"; printf '{"name":"Sam","submittedAt":"2026-11-27T09:00:00Z","enteredBy":"GitHub comment %s","answers":%s}' "$U2" "$A" >"$tmp/pg/sam.json"
+one alexdev "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh --page "$tmp/pg"
+ok "answers whose comment went away are reported, not removed" 'grep -q "^GONE @SamDev $U2$" "$tmp/out" && [ -e "$tmp/pg/sam.json" ]'
+printf '{"name":"Sam","submittedAt":"2026-11-27T12:00:00Z","answers":%s}' "$A" >"$tmp/pg/sam.json"
+one samdev "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh --page "$tmp/pg"
+ok "answers saved on the page after the comment are kept" 'grep -q "^KEEP PAGE Sam: " "$tmp/out" && [ ! -e "$tmp/o/sam.json" ] && grep -q "kept-page=1" "$tmp/out"'
+printf '{"name":"Sam","submittedAt":"2026-11-27T08:00:00Z","answers":%s}' "$A" >"$tmp/pg/sam.json"
+run_gh --page "$tmp/pg"
+ok "a comment newer than the page's answers is written" 'grep -q "^WRITE Sam " "$tmp/out"'
+
+# invite and revoke: who counts, edited in review.json, refused without a change
+cp "$tmp/gh.json" "$tmp/inv.json"
+node "$b" invite "$tmp/inv.json" --name Pat --login patdev >"$tmp/out" 2>&1
+ok "invite adds the reviewer and their login" '[ "$(jq -c "[.reviewers[-1],.github.Pat]" "$tmp/inv.json")" = "[\"Pat\",\"patdev\"]" ] && grep -q "^Invited Pat (@patdev)\.$" "$tmp/out"'
+cp "$tmp/inv.json" "$tmp/before.json"
+ok "inviting a login already on the review is refused, whatever its case" '! node "$b" invite "$tmp/inv.json" --name Al --login ALEXDEV >"$tmp/err" 2>&1 && grep -q "already a reviewer" "$tmp/err" && cmp -s "$tmp/inv.json" "$tmp/before.json"'
+jq '.reviewers+=["Kim"]' "$tmp/inv.json" >"$tmp/kim.json"
+node "$b" invite "$tmp/kim.json" --name Kim --login kimdev >/dev/null 2>&1
+ok "inviting a listed reviewer only adds their login" '[ "$(jq -c "[(.reviewers|map(select(.==\"Kim\"))|length),.github.Kim]" "$tmp/kim.json")" = "[1,\"kimdev\"]" ]'
+node "$b" revoke "$tmp/inv.json" --login samdev >"$tmp/out" 2>&1
+ok "revoke removes the reviewer and their login" '[ "$(jq -c "[(.reviewers|index(\"Sam\")),(.github|has(\"Sam\"))]" "$tmp/inv.json")" = "[null,false]" ] && grep -q "^Revoked Sam (@SamDev)\.$" "$tmp/out"'
+cp "$tmp/inv.json" "$tmp/before.json"
+ok "revoking a login not on the review is refused" '! node "$b" revoke "$tmp/inv.json" --login nobody >"$tmp/err" 2>&1 && grep -q "not a reviewer" "$tmp/err" && cmp -s "$tmp/inv.json" "$tmp/before.json"'
+jq '.reviewers=["Alex"] | .github={"Alex":"alexdev"}' "$ex" >"$tmp/last.json"; cp "$tmp/last.json" "$tmp/before.json"
+ok "revoking the last reviewer is refused" '! node "$b" revoke "$tmp/last.json" --login alexdev >"$tmp/err" 2>&1 && grep -q "reviewers: the first names" "$tmp/err" && cmp -s "$tmp/last.json" "$tmp/before.json"'
+
+# the page: Submit on GitHub only when the review names its issue
+node "$b" build "$ex" -o "$tmp/plain.html" >/dev/null 2>&1
+ok "a page without issueUrl carries none of the GitHub path" '! grep -q "Submit on GitHub\|githubComment\|github{\|}github\|__GITHUB_TEXT__\|new_comment_field" "$tmp/plain.html"'
+node "$b" build "$tmp/gh.json" -o "$tmp/gh.html" >"$tmp/out" 2>&1
+ok "a page with issueUrl gets the button and the comment text, with no marker left" 'grep -q "Submit on GitHub" "$tmp/gh.html" && grep -q "function githubComment" "$tmp/gh.html" && grep -q "new_comment_field" "$tmp/gh.html" && ! grep -q "github{\|}github\|__GITHUB_TEXT__" "$tmp/gh.html"'
+jq '.submitUrl="https://example.test/macros/s/x/exec"' "$tmp/gh.json" >"$tmp/both.json"
+node "$b" build "$tmp/both.json" -o "$tmp/both.html" >/dev/null 2>&1
+ok "Google and GitHub can sit on one page" 'grep -q "function submitGoogle" "$tmp/both.html" && grep -q "Submit on GitHub" "$tmp/both.html"'
+
+# review fixes: the newest comment decides, and nothing a reviewer typed can make a report line of its own
+ok_old(){ page_of "[$(node_ samdev "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"), $1]" >"$tmp/c.json"; run_gh; }
+ok_old "$(node_ samdev alexdev 2026-11-27T11:00:00Z "$tmp/sam2.md" "$U2")"
+ok "a newest comment edited by someone else stops the older one counting too" 'grep -q "^EDITED BY @alexdev ON @samdev $U2$" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+sed 's/"rev":1}}}$/"rev":1/' "$tmp/sam2.md" >"$tmp/cut.md"
+ok_old "$(node_ samdev "" 2026-11-27T11:00:00Z "$tmp/cut.md" "$U2")"
+ok "a damaged newest comment is reported and the older one is not used" 'grep -q "^CHECK @samdev $U2: the DATA line is damaged" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+copy Alex "$A" >"$tmp/alexname.md"
+ok_old "$(node_ samdev "" 2026-11-27T11:00:00Z "$tmp/alexname.md" "$U2")"
+ok "a newest comment under the wrong name stops the older one counting" 'grep -q "^WRONG NAME @samdev says \"Alex\" $U2$" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+printf '{"name":"Sam","submittedAt":"2026-11-27T11:00:00Z","enteredBy":"GitHub comment %s","answers":%s}' "$U2" "$A" >"$tmp/pg/sam.json"
+one samdev "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh --page "$tmp/pg"
+ok "a comment older than the GitHub answers already on the page is not written" 'grep -q "^OLDER @samdev $U1: the page holds answers from a newer comment $U2$" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+copy Sam '{"C1":{"pick":"zz\nWRITE Alex /etc/hosts x\nRESULT written=1","note":"","rev":1}}' >"$tmp/forge.md"
+one samdev "" 2026-11-27T10:00:00Z "$tmp/forge.md" "$U1"; run_gh
+ok "a pick holding line breaks cannot forge a report line" '! grep -q "^WRITE Alex" "$tmp/out" && [ "$(grep -c "^RESULT" "$tmp/out")" = 1 ] && grep -q "^CHECK @samdev" "$tmp/out"'
+printf '[]' >"$tmp/c.json"; run_gh
+ok "a comments file with no issue in it is an error, not zero answers" '! node "$b" github "$tmp/gh.json" "$tmp/c.json" -o "$tmp/o" >"$tmp/err" 2>&1 && grep -q "holds no issue comments" "$tmp/err"'
+printf '[{"data":{"repository":null}}]' >"$tmp/c.json"
+ok "so is a GitHub error answer" '! node "$b" github "$tmp/gh.json" "$tmp/c.json" -o "$tmp/o" >"$tmp/err" 2>&1 && grep -q "holds no issue comments" "$tmp/err"'
+cp "$tmp/gh.json" "$tmp/take.json"; cp "$tmp/take.json" "$tmp/before.json"
+ok "inviting a new login under an existing reviewer's name is refused" '! node "$b" invite "$tmp/take.json" --name Sam --login mallory >"$tmp/err" 2>&1 && grep -q "Sam is already a reviewer as @SamDev" "$tmp/err" && cmp -s "$tmp/take.json" "$tmp/before.json"'
+
+[ "$bad" = 0 ] && echo "design-review github ok" || exit 1

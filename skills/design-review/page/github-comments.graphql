@@ -1,0 +1,13 @@
+# The design issue's comments, for build.mjs github. Run with:
+#   gh api graphql --paginate --slurp -F owner=<owner> -F name=<repo> -F number=<n> -F query=@github-comments.graphql
+# editor is who last edited the comment (null if never edited): only the author's own edits keep it counting.
+query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      comments(first: 100, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { url author { login } editor { login } createdAt updatedAt body }
+      }
+    }
+  }
+}

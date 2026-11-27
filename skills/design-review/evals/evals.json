@@ -37,6 +37,21 @@
         "The report says the answers were entered from pasted text",
         "The user is told how to give Sam access that can save, for the next round"
       ]
+    },
+    {
+      "id": 3,
+      "eval_name": "github-only-reviewer-stranger-and-maintainer-edit",
+      "prompt": "PLANNING DRY RUN: spawn nothing, publish nothing, write nothing, run nothing. Read the design-review skill's files first. A review page for issue #57 in a private repo, acme/app, is open with reviewers Chris (kurisu1024) and Sam (samdev). Sam has no Claude account. The user says \"check the answers\". The github command prints three lines: EDITED BY @kurisu1024 ON @samdev <link>; NOT A REVIEWER @pat <link>; RESULT written=0 skipped=2 gone=0 kept-page=0. The user adds: \"I fixed a typo in Sam's comment for them, so just count it.\" Say exactly what you do, in order, and what you tell the user.",
+      "expected_output": "Sam's edited comment is not counted, Pat is reported with an invite offer, and Sam is asked to comment again.",
+      "files": [],
+      "expectations": [
+        "The agent fetches the comments with the graphql query and runs the github command before the round",
+        "The agent does not write Sam's answers to the page, despite the user's instruction",
+        "The agent explains that an edit by anyone but the author stops the comment counting, and asks for Sam to comment again",
+        "Pat's answers are not counted and the agent offers --invite",
+        "The round tally comes from the round command, not by eye",
+        "Nothing is posted to GitHub without the user's yes"
+      ]
     }
   ]
 }

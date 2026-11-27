@@ -12,6 +12,8 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 | `meta` | yes | One line: project, issue, whose design, date, who it is for. |
 | `lede` | yes | The outcome in two or three sentences. Also opens the issue comment. |
 | `submitUrl` | no | The Google submit address, `https://…`. Only for a review that saves through Google (`../google/setup.md`). With it, Submit answers opens that address in a new tab with the answers in the link, and Google saves them. Without it, the page is built exactly as before. |
+| `issueUrl` | no | The design issue's address, `https://github.com/<owner>/<repo>/issues/<n>`. With it, the page gets a Submit on GitHub button: it copies the answers as a comment and opens the issue. |
+| `github` | no | Each reviewer's GitHub login, by first name: `{"Sam": "samdev"}`. Every name must be on `reviewers`. Only comments by these logins count as answers (`build.mjs github`). Change it with `build.mjs invite` and `revoke`. The skill fills `issueUrl` and `github` at intake. |
 | `reviewers` | yes | First names of the people who must agree. A card is agreed when all of them, and anyone else who submits, pick the same option. |
 | `plan` | yes | Steps from here to building. At least two. |
 | `planNote` | no | One line under the plan, such as "No code has been written." |

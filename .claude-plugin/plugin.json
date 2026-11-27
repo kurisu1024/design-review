@@ -1,7 +1,9 @@
 {
   "name": "design-review",
   "description": "Council review of a design doc by a panel of agents, then a shared review page where the people who own the design answer each decision until they agree.",
-  "version": "0.1.0",
-  "author": { "name": "Chris Clark" },
+  "version": "0.2.0",
+  "author": {
+    "name": "Chris Clark"
+  },
   "repository": "https://github.com/kurisu1024/design-review"
 }

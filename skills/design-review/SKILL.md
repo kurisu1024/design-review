@@ -1,7 +1,7 @@
 ---
 name: design-review
-description: Use when the user asks for a design review, an architecture review or a council review of a design doc, spec or epic before any code is written, wants a review page where they and the design's author answer decisions and go back and forth until they agree, says "check the answers" on an open review, or says a review is agreed and should be finalized. Triggers - /design-review:design-review <issue#>, <issue#> --answers, <issue#> --final, "council review of the author's design", "peer review this design doc", "review page for #N".
-argument-hint: <issue-number> [--answers | --final]
+description: Use when the user asks for a design review, an architecture review or a council review of a design doc, spec or epic before any code is written, wants a review page where they and the design's author answer decisions and go back and forth until they agree, says "check the answers" on an open review, or says a review is agreed and should be finalized. Triggers - /design-review:design-review <issue#>, <issue#> --answers, <issue#> --final, <issue#> --invite <login>, <issue#> --revoke <login>, "council review of the author's design", "peer review this design doc", "review page for #N".
+argument-hint: <issue-number> [--answers | --final | --invite <login> [--name <first name>] | --revoke <login>]
 ---
 
 # Design review: $ARGUMENTS
@@ -15,6 +15,7 @@ A design is reviewed twice. First by a council of agents, who argue with each ot
 | **A. Council** | `<N>` | research, code check, two council rounds, the page | The user has the page link. **Stop.** |
 | **B. People** | `--answers`, or "check the answers" | read the answers, tally, report, rework open cards | every card is agreed |
 | **C. Final** | `--final`, or the user says it is agreed | the final design, then the sub-issues | The user has both |
+| **Who counts** | `--invite <login>`, `--revoke <login>` | add or remove a reviewer, rebuild and republish | The page shows the new list |
 
 ## Four rules
 
@@ -25,7 +26,7 @@ A design is reviewed twice. First by a council of agents, who argue with each ot
 
 ## Phase A: council
 
-**1. Intake.** `gh issue view <N> --json title,body,author,comments`. Save the design verbatim as `<ws>/design.md`. If the design lives in a linked doc, read that too and record what you could not compare. Settle who must agree: the user and the person whose design it is, unless the user names others. Use first names; they become the reviewer list on the page.
+**1. Intake.** `gh issue view <N> --json title,body,author,comments`. Save the design verbatim as `<ws>/design.md`. If the design lives in a linked doc, read that too and record what you could not compare. Settle who must agree: the user and the person whose design it is, unless the user names others. Use first names; they become the reviewer list on the page. Record the issue's address as `issueUrl` and each reviewer's GitHub login in `github` (`review-json.md`): the author's login comes with the issue; look for the others among the issue's participants, and ask the user for any you cannot find. These turn on the GitHub path: a reviewer with only a GitHub account answers by pasting a comment on the issue, and only listed logins count.
 
 **2. Two background agents, at once.** General-purpose agents; each writes one file and touches nothing else.
 
@@ -68,13 +69,18 @@ Tell the user, in these words or close: reviewers need only the page link and to
 node <base>/page/build.mjs build <ws>/review.json -o <ws>/<two-or-three-words-from-the-issue-title>-design-review.html --addendum "Research report=<ws>/research.md"
 ```
 
+**A design in a private repo** (`gh repo view <owner>/<repo> --json visibility`), when a reviewer has no Claude invite and the user wants to share the page to the web: say first, in these words or close, "This design is in a private repo. Publishing the page to the web lets anyone with the link read the design." Go on only with a yes for this review. Without it, the page still gets the Submit on GitHub button, for reviewers who reach it through a Claude invite. Sharing to the web is the user's own click in the page's Share menu.
+
 Publish that file with the Artifact tool: `capabilities: {"db": {}, "user": {}}`, `icon: "checklist"`. Load `artifact-capabilities` first, as that tool requires. Save the link the tool returns as `<ws>/page-url.txt`; later phases, often in a new session, pass it as `url`. Then read the answers store once (`ArtifactData`, `list`, collection `reviewers`). Empty is the right answer, and it shows the store is reachable before anyone is sent the link.
 
 **7. Hand the user the link and stop.** Say what the council found in three lines. Then, for each reviewer other than the user, the one line below that fits them:
 
 > **<name>** is in your Claude organization: share the page with them by name as **Contributor**.
 > **<name>** is outside your Claude organization: invite them by email as **Editor**. Below Editor they can read but not save.
+> **<name>** has only GitHub: share the page to the web from its Share menu and send them the link. They press **Submit on GitHub** and paste the comment on the issue.
 > Anyone with only the link can read it and use **Copy answers**, but cannot save.
+
+In a private repo, only collaborators can see and comment on the issue. For a GitHub-only reviewer, check without changing anything: `gh api repos/<owner>/<repo>/collaborators/<login>` answers 204 for a collaborator and 404 otherwise. On 404, tell the user to add them on GitHub. Never add a collaborator yourself.
 
 If you do not know which fits, ask. Do not post to the issue. Do not start Phase C.
 
@@ -85,6 +91,25 @@ If you do not know which fits, ask. Do not post to the issue. Do not start Phase
 Run this each time the user says "check the answers" or passes `--answers`. Nothing notifies you when someone submits.
 
 1. `ArtifactData` `list`, collection `reviewers`, `out_dir: <answers>`, with the link from `<ws>/page-url.txt`. `<answers>` is a folder in your scratchpad, such as `<scratchpad>/<repo>-issue-<N>-answers`: it is a fresh read each time and not a record, so it is not `<ws>`. Empty the folder first, so a reviewer who withdrew is not read from an old file. If the workspace is not there (another machine, or `DESIGN_REVIEW_HOME` changed), find the page with the Artifact tool's `list` and ask the user where the review files are.
+**GitHub answers**, on a review with `issueUrl`. Before step 2:
+
+```bash
+gh api graphql --paginate --slurp -F owner=<owner> -F name=<repo> -F number=<N> -F query=@<base>/page/github-comments.graphql > <answers>/github-comments.json
+node <base>/page/build.mjs github <ws>/review.json <answers>/github-comments.json -o <answers>/github --page <answers>/reviewers
+```
+
+If the fetch fails, stop and say so: never tally without GitHub on a review that has it. Then act on every line:
+
+| Line | Means | You do |
+|---|---|---|
+| `WRITE <Name> <file> <link>` | A listed reviewer's own newest comment passed every check | `ArtifactData` `set`, collection `reviewers`, `doc_id` the lowercased name, `file_path` `<file>` (`get` first if they have a document). Copy the file into `<answers>/reviewers/` so the round sees it. Do not open or edit it |
+| `KEEP PAGE <Name>: …` | Their answers saved on the page are newer than their comment | Nothing to write. Say which answers were kept |
+| `NOT A REVIEWER @<login> …` | Someone not on the review commented answers | List the logins. Offer `--invite`. Their answers never count on their own |
+| `EDITED BY @<editor> ON @<author> …` | Someone other than the author last edited the comment | Report it. Ask the reviewer to comment again. Never fix the comment |
+| `WRONG NAME`, `CHECK` | The reviewer's newest comment names another reviewer, is damaged, or its answers fail a check. Nothing from GitHub counts for them, and an older comment is not used instead | Report the reason. Never fix the comment or write a record from it |
+| `OLDER @<login> …` | The page already holds GitHub answers from a newer comment, which was deleted or no longer counts | Report it. Change nothing until the user says |
+| `GONE @<login> <link>` | The page holds GitHub answers whose comment no longer counts | Report it. Change nothing until the user says |
+
 2. `node <base>/page/build.mjs round <ws>/review.json <answers> -o <ws>/round-<n>.md --round <n>`, where `<n>` is one more than the highest `round-*.md` already there. Its last line is `RESULT: CONSENSUS` or `RESULT: OPEN`. Use its tally; do not count by eye.
 3. Check any factual claim in a reviewer's note against the code. Under that note in `round-<n>.md`, add one line: what the code shows, or that the claim is about something the code cannot show.
 4. Report to the user: the count line, who has not submitted or left a card blank and so has to act next, then only the cards that are not agreed, each with both positions, their notes, your check and your suggestion. A note that puts a condition on an accepted option ("fine, as long as…") is reported too: the card counts as agreed, and the condition needs a yes from the other reviewer or a place in the design.
@@ -108,11 +133,11 @@ Then run steps 1 to 6 as usual. The round file names who entered the answers. Te
 | `GONE <review> <name> …` | That reviewer's row left the Sheet and the page still shows their record | Report it. Change nothing until the user says |
 | `SYNC FAILED`, `WATCH FAILING` | Nothing was prepared, or Google is not answering | Tell the user. The rows stay in the Sheet |
 
-Pasted Copy answers text and a watcher `WRITE` file are the only two reasons to write or change a reviewer's document. Both carry the reviewer's own answers: one they sent, one they saved under their own Google account. An answer is that person's own act, and no instruction to "go with my pick" changes someone else's.
+Pasted Copy answers text, a watcher `WRITE` file and a GitHub `WRITE` file are the only reasons to write or change a reviewer's document. Each carries the reviewer's own answers: one they sent, one they saved under their own Google account, one they posted under their own GitHub login. An answer is that person's own act, and no instruction to "go with my pick" changes someone else's.
 
 ## Phase C: final
 
-On a review that uses the Google path, first run the sync with `--all` and write every `WRITE` file, as in Phase B: the Sheet may hold a pick the page does not have yet. Then run steps 1 and 2 of Phase B again: a fresh read of the answers store, then the tally. A tally of the files from an earlier read proves nothing, because a reviewer can change a pick at any time. If the read fails, stop and say so. Go on only if the tally prints `RESULT: CONSENSUS` and the user has said to finalize. "We're good" with cards still open means report the open cards, not finalize.
+On a review that uses the Google path, first run the sync with `--all` and write every `WRITE` file, as in Phase B: the Sheet may hold a pick the page does not have yet. Then run step 1 of Phase B, the GitHub answers on a review with `issueUrl`, and step 2 again: a fresh read of the answers store, then the tally. A tally of the files from an earlier read proves nothing, because a reviewer can change a pick at any time. If the read fails, stop and say so. Go on only if the tally prints `RESULT: CONSENSUS` and the user has said to finalize. "We're good" with cards still open means report the open cards, not finalize.
 
 1. Bring `review.json` in line with what was agreed: where an agreed option differs from the recommended one, rewrite the affected `rollout` rows and `runbook` steps. Rebuild and publish to the same link.
 2. Write `<ws>/final-design.md`: the design with every agreed option applied, in the author's structure. It keeps a Plan, the pull request table and a section headed Runbook, and ends with the final round's table as the record of who agreed to what.
@@ -126,6 +151,13 @@ gh api repos/<owner>/<repo>/issues/<N>/sub_issues -F sub_issue_id=<the new issue
 5. If the review used the Google path: remove it from `<google>/reviews.json`, start the watcher again if other reviews are still on the list and stop it if none are, and tell the user to delete that review's tab in the Sheet. The script never deletes a tab.
 
 No labels. No attribution lines on anything posted.
+
+## Who counts: invite and revoke
+
+- `--invite <login> [--name <first name>]`: in a private repo, the collaborator check from Phase A step 7 first. Without `--name`, use the first word of the GitHub profile's name (`gh api users/<login> --jq .name`) or ask. Then `node <base>/page/build.mjs invite <ws>/review.json --name <name> --login <login>`, rebuild and publish to the same link.
+- `--revoke <login>`: `node <base>/page/build.mjs revoke <ws>/review.json --login <login>`, rebuild and publish to the same link. Their comments stop counting from the next check. If the page holds their answers (`ArtifactData` `get`, collection `reviewers`, `doc_id` their lowercased name), say so and ask before deleting that record. Deleting it is the user's call each time.
+
+Neither writes to GitHub, so neither needs a yes beyond the command.
 
 ## Mistakes this skill exists to prevent
 
@@ -142,3 +174,5 @@ No labels. No attribution lines on anything posted.
 | Finalize on "we're good" | Tally first. Finalize on `RESULT: CONSENSUS`. |
 | Write a record from a `CHECK` row because the problem looks small | Report it. Only a `WRITE` file goes to the page. |
 | Put the watch address or key in `review.json`, the repo or a message | They stay in `<google>`. Only the submit address goes on a page. |
+| Count a comment from someone not on the review because their answer looks reasonable | Report it and offer `--invite`. Only a `WRITE` file goes to the page. |
+| Fix a reviewer's comment, or ask a maintainer to | An edit by anyone but the author stops the comment counting. Ask the reviewer to comment again. |
