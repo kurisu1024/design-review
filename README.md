@@ -30,7 +30,9 @@ Each review's files go in `~/.design-review/reviews/<repo>-issue-<N>/`, outside 
 
 ## Saving answers without a Claude invite
 
-Optional. Reviewers can save through a Google Sheet in your Google Workspace instead. The one-time setup is in [`skills/design-review/google/setup.md`](skills/design-review/google/setup.md).
+**GitHub, nothing to set up.** Every review starts from a GitHub issue. A reviewer with only a GitHub account opens the page, presses **Submit on GitHub**, and pastes the comment on the issue. Only comments from the reviewers' own GitHub logins count. Add or remove a reviewer with `--invite <login>` and `--revoke <login>`. For a design in a private repo, the skill warns before you share the page to the web.
+
+**Google, for Workspace teams.** Optional. Reviewers can save through a Google Sheet in your Google Workspace instead. The one-time setup is in [`skills/design-review/google/setup.md`](skills/design-review/google/setup.md).
 
 ## Tests
 
