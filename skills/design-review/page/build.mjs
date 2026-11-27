@@ -16,6 +16,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const die = (msg) => { console.error(msg); process.exit(1); };
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 const optValue = (o) => o.value || o.label;
+const ISSUE_URL = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/[0-9]+$/;
+const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+// A reviewer's GitHub login, and the reviewer a login belongs to. Logins compare without regard to case.
+export const loginOf = (d, name) => (d.github && Object.hasOwn(d.github, name) ? d.github[name] : null);
+export const nameOfLogin = (d, login) => Object.entries(d.github || {}).find(([, l]) => String(l).toLowerCase() === String(login || '').toLowerCase())?.[0] ?? null;
 
 function args(argv) {
   const out = { _: [], addendum: [] };
@@ -63,6 +68,19 @@ function check(d) {
   need(d.how && Array.isArray(d.how.unverified), 'how.unverified: what could not be verified (an empty list must be a deliberate [])');
   need(Array.isArray(d.groups) && d.groups.length >= 1, 'groups: at least one group of cards');
   need(d.submitUrl == null || httpsAddress(d.submitUrl), 'submitUrl: an https address (the Google submit address), or leave the field out');
+  need(d.issueUrl == null || (typeof d.issueUrl === 'string' && ISSUE_URL.test(d.issueUrl)), "issueUrl: the design issue's address, https://github.com/<owner>/<repo>/issues/<n>, or leave the field out");
+  if (d.github != null) {
+    if (!d.github || typeof d.github !== 'object' || Array.isArray(d.github)) bad.push("github: maps a reviewer's first name to their GitHub login");
+    else {
+      const seen = new Set();
+      for (const [name, login] of Object.entries(d.github)) {
+        need((d.reviewers || []).includes(name), `github: ${name} is not on reviewers`);
+        need(typeof login === 'string' && LOGIN.test(login), `github: ${login} is not a GitHub login`);
+        const k = String(login).toLowerCase();
+        need(!seen.has(k), `github: two reviewers share the login ${login}`); seen.add(k);
+      }
+    }
+  }
   const ids = new Set();
   for (const g of d.groups || []) {
     need(g.id && g.title, 'a group needs id and title');

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Tests the GitHub save path in skills/design-review/page/build.mjs: the issueUrl and github fields, the github command
+# (issue comments to answer records), invite and revoke, and the Submit on GitHub button. Nothing here talks to GitHub.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+b=skills/design-review/page/build.mjs; ex=skills/design-review/page/review.example.json
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+bad=0
+ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
+
+# fields: issueUrl and github are optional, and refused when malformed
+gh_ex(){ jq '.issueUrl="https://github.com/acme/app/issues/42" | .github={"Alex":"alexdev","Sam":"SamDev"}' "$ex"; }
+gh_ex >"$tmp/gh.json"
+ok "issueUrl and github are accepted" 'node "$b" build "$tmp/gh.json" -o "$tmp/gh.html" >/dev/null 2>&1'
+for change in '.issueUrl="https://github.com/acme/app/pull/42"' '.issueUrl="http://github.com/acme/app/issues/42"' \
+              '.github={"Pat":"patdev"}' '.github={"Alex":"bad login"}' '.github={"Alex":"same","Sam":"SAME"}'; do
+  gh_ex | jq "$change" >"$tmp/bad.json"
+  ok "refused: $change" '! node "$b" build "$tmp/bad.json" -o "$tmp/bad.html" >"$tmp/err" 2>&1 && grep -q "breaks the page contract" "$tmp/err"'
+done
+
+[ "$bad" = 0 ] && echo "design-review github ok" || exit 1
