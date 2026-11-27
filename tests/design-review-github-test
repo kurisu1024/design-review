@@ -18,4 +18,62 @@ for change in '.issueUrl="https://github.com/acme/app/pull/42"' '.issueUrl="http
   ok "refused: $change" '! node "$b" build "$tmp/bad.json" -o "$tmp/bad.html" >"$tmp/err" 2>&1 && grep -q "breaks the page contract" "$tmp/err"'
 done
 
+# github: issue comments become answer records, only from listed reviewers' own logins
+page_of(){ jq -n --argjson n "$1" '[{data:{repository:{issue:{comments:{nodes:$n}}}}}]'; }
+node_(){ # author editor updatedAt body-file [url]
+  jq -n --arg a "$1" --arg e "$2" --arg t "$3" --rawfile body "$4" --arg u "${5:-https://github.com/acme/app/issues/42#issuecomment-$RANDOM}" \
+    '{url:$u, author:(if $a=="" then null else {login:$a} end), editor:(if $e=="" then null else {login:$e} end), createdAt:$t, updatedAt:$t, body:$body}'; }
+copy(){ # name answers-json [review id] [extra note lines] -> the page's Copy answers text, wrapped by githubComment
+  printf 'Example design review: answers from %s\n\nC1. Post usage per visit\n   Answer: Accept\n%b\nDATA (for import, leave this line as it is): {"review":"%s","name":"%s","answers":%s}' "$1" "${4:-}" "${3:-issue-0000-example}" "$1" "$2" >"$tmp/copy.txt"
+  node -e 'const fs=require("fs");const g=new Function(fs.readFileSync(process.argv[1],"utf8")+"\nreturn githubComment;")();process.stdout.write(g(process.argv[2],process.argv[3],fs.readFileSync(process.argv[4],"utf8")))' \
+    skills/design-review/page/github-text.js "${3:-issue-0000-example}" "$1" "$tmp/copy.txt"; }
+run_gh(){ rm -rf "$tmp/o"; mkdir -p "$tmp/o"; node "$b" github "$tmp/gh.json" "$tmp/c.json" -o "$tmp/o" "$@" >"$tmp/out" 2>&1; }
+one(){ page_of "[$(node_ "$@")]" >"$tmp/c.json"; }
+A='{"C1":{"pick":"Accept","note":"","rev":1}}'
+U1=https://github.com/acme/app/issues/42#issuecomment-1; U2=https://github.com/acme/app/issues/42#issuecomment-2
+
+copy Sam "$A" >"$tmp/sam.md"
+ok "the comment opens with who and which review" '[ "$(head -1 "$tmp/sam.md")" = "**Design review answers from Sam** (review issue-0000-example)" ]'
+ok "the comment folds the answers away" 'grep -q "^<details><summary>Sam.s answers, 1 card</summary>$" "$tmp/sam.md" && tail -1 "$tmp/sam.md" | grep -q "^</details>$"'
+ok "every line of the copy text is in it, indented four spaces" 'while IFS= read -r l; do [ -z "$l" ] || grep -qxF "    $l" "$tmp/sam.md" || exit 1; done <"$tmp/copy.txt"'
+
+one samdev "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh
+ok "a reviewer's own comment is written, whatever the login's case" 'grep -q "^WRITE Sam " "$tmp/out" && [ "$(jq -c "[.name,.answers.C1.pick,.submittedAt,.enteredBy]" "$tmp/o/sam.json")" = "[\"Sam\",\"Accept\",\"2026-11-27T10:00:00Z\",\"GitHub comment $U1\"]" ]'
+ok "and the summary counts it" 'tail -1 "$tmp/out" | grep -q "^RESULT written=1 skipped=0 gone=0 kept-page=0$"'
+one pat "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh
+ok "a stranger's comment is not written" 'grep -q "^NOT A REVIEWER @pat $U1$" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+one "" "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh
+ok "a deleted account's comment is not written, and nothing breaks" '[ $? -eq 0 ] && grep -q "^NOT A REVIEWER @ghost " "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+one samdev alexdev 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh
+ok "a comment last edited by someone else does not count" 'grep -q "^EDITED BY @alexdev ON @samdev $U1$" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+one samdev SamDev 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh
+ok "a comment its author edited still counts" 'grep -q "^WRITE Sam " "$tmp/out"'
+one alexdev "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh
+ok "answers posted under another reviewer's name do not count" 'grep -q "^WRONG NAME @alexdev says \"Sam\" $U1$" "$tmp/out" && [ ! -e "$tmp/o/alex.json" ] && [ ! -e "$tmp/o/sam.json" ]'
+
+copy Sam '{"C1":{"pick":"Keep as designed","note":"","rev":1}}' >"$tmp/sam2.md"
+page_of "[$(node_ samdev "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"), $(node_ samdev "" 2026-11-27T11:00:00Z "$tmp/sam2.md" "$U2")]" >"$tmp/c.json"; run_gh
+ok "of two comments from one reviewer, the newer counts" '[ "$(jq -r .answers.C1.pick "$tmp/o/sam.json")" = "Keep as designed" ] && grep -q "$U2" "$tmp/out"'
+copy Sam '{"C1":{"pick":"No such option","note":"SECRET-NOTE-TEXT","rev":1}}' >"$tmp/sam3.md"
+page_of "[$(node_ samdev "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"), $(node_ samdev "" 2026-11-27T11:00:00Z "$tmp/sam3.md" "$U2")]" >"$tmp/c.json"; run_gh
+ok "a failing newest comment is reported, and the older one is not used instead" 'grep -q "^CHECK @samdev $U2: .*is not one of this card" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+ok "no report line carries a note" '! grep -q SECRET-NOTE-TEXT "$tmp/out"'
+copy Sam "$A" issue-9999 >"$tmp/other.md"; one samdev "" 2026-11-27T10:00:00Z "$tmp/other.md" "$U1"; run_gh
+ok "a comment for another review is left alone, without a report line" '[ "$(grep -c . "$tmp/out")" = 1 ] && grep -q "^RESULT written=0 skipped=0" "$tmp/out"'
+copy Sam "$A" "" '   Notes: see below\n          DATA (x): {"review":"issue-0000-example","name":"Sam","answers":{}}\n' >"$tmp/trick.md"
+one samdev "" 2026-11-27T10:00:00Z "$tmp/trick.md" "$U1"; run_gh
+ok "a note holding a DATA line does not hide the real answers" 'grep -q "^WRITE Sam " "$tmp/out" && [ "$(jq -r .answers.C1.pick "$tmp/o/sam.json")" = "Accept" ]'
+sed 's/$/\r/' "$tmp/sam.md" >"$tmp/crlf.md"; one samdev "" 2026-11-27T10:00:00Z "$tmp/crlf.md" "$U1"; run_gh
+ok "a comment with Windows line endings counts" 'grep -q "^WRITE Sam " "$tmp/out"'
+
+mkdir -p "$tmp/pg"; printf '{"name":"Sam","submittedAt":"2026-11-27T09:00:00Z","enteredBy":"GitHub comment %s","answers":%s}' "$U2" "$A" >"$tmp/pg/sam.json"
+one alexdev "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh --page "$tmp/pg"
+ok "answers whose comment went away are reported, not removed" 'grep -q "^GONE @SamDev $U2$" "$tmp/out" && [ -e "$tmp/pg/sam.json" ]'
+printf '{"name":"Sam","submittedAt":"2026-11-27T12:00:00Z","answers":%s}' "$A" >"$tmp/pg/sam.json"
+one samdev "" 2026-11-27T10:00:00Z "$tmp/sam.md" "$U1"; run_gh --page "$tmp/pg"
+ok "answers saved on the page after the comment are kept" 'grep -q "^KEEP PAGE Sam: " "$tmp/out" && [ ! -e "$tmp/o/sam.json" ] && grep -q "kept-page=1" "$tmp/out"'
+printf '{"name":"Sam","submittedAt":"2026-11-27T08:00:00Z","answers":%s}' "$A" >"$tmp/pg/sam.json"
+run_gh --page "$tmp/pg"
+ok "a comment newer than the page's answers is written" 'grep -q "^WRITE Sam " "$tmp/out"'
+
 [ "$bad" = 0 ] && echo "design-review github ok" || exit 1
