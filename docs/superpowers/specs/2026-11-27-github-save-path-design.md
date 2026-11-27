@@ -126,7 +126,9 @@ A reviewer without a Claude account must be able to open the page. Two ways, and
 
 A gist cannot be that fallback: GitHub shows a gist's HTML as source, not as a page. The real fallback is to attach the built file somewhere the reviewer can download it, and have them open it in their browser. The page works from a downloaded file.
 
-The first task of the plan checks option 1 on a real page. If it fails, the plan stops and comes back to Chris before building the rest. (Builder check, decided by Claude.)
+The first task of the plan checks option 1 on a real page.
+
+**Checked 2026-11-27:** Chris shared a built page to the web and opened it signed out of Claude. The page loaded, picks worked and Copy answers copied. Option 1 works. If it fails, the plan stops and comes back to Chris before building the rest. (Builder check, decided by Claude.)
 
 ### Private repos
 
