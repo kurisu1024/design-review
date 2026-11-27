@@ -76,4 +76,20 @@ printf '{"name":"Sam","submittedAt":"2026-11-27T08:00:00Z","answers":%s}' "$A" >
 run_gh --page "$tmp/pg"
 ok "a comment newer than the page's answers is written" 'grep -q "^WRITE Sam " "$tmp/out"'
 
+# invite and revoke: who counts, edited in review.json, refused without a change
+cp "$tmp/gh.json" "$tmp/inv.json"
+node "$b" invite "$tmp/inv.json" --name Pat --login patdev >"$tmp/out" 2>&1
+ok "invite adds the reviewer and their login" '[ "$(jq -c "[.reviewers[-1],.github.Pat]" "$tmp/inv.json")" = "[\"Pat\",\"patdev\"]" ] && grep -q "^Invited Pat (@patdev)\.$" "$tmp/out"'
+cp "$tmp/inv.json" "$tmp/before.json"
+ok "inviting a login already on the review is refused, whatever its case" '! node "$b" invite "$tmp/inv.json" --name Al --login ALEXDEV >"$tmp/err" 2>&1 && grep -q "already a reviewer" "$tmp/err" && cmp -s "$tmp/inv.json" "$tmp/before.json"'
+jq '.reviewers+=["Kim"]' "$tmp/inv.json" >"$tmp/kim.json"
+node "$b" invite "$tmp/kim.json" --name Kim --login kimdev >/dev/null 2>&1
+ok "inviting a listed reviewer only adds their login" '[ "$(jq -c "[(.reviewers|map(select(.==\"Kim\"))|length),.github.Kim]" "$tmp/kim.json")" = "[1,\"kimdev\"]" ]'
+node "$b" revoke "$tmp/inv.json" --login samdev >"$tmp/out" 2>&1
+ok "revoke removes the reviewer and their login" '[ "$(jq -c "[(.reviewers|index(\"Sam\")),(.github|has(\"Sam\"))]" "$tmp/inv.json")" = "[null,false]" ] && grep -q "^Revoked Sam (@SamDev)\.$" "$tmp/out"'
+cp "$tmp/inv.json" "$tmp/before.json"
+ok "revoking a login not on the review is refused" '! node "$b" revoke "$tmp/inv.json" --login nobody >"$tmp/err" 2>&1 && grep -q "not a reviewer" "$tmp/err" && cmp -s "$tmp/inv.json" "$tmp/before.json"'
+jq '.reviewers=["Alex"] | .github={"Alex":"alexdev"}' "$ex" >"$tmp/last.json"; cp "$tmp/last.json" "$tmp/before.json"
+ok "revoking the last reviewer is refused" '! node "$b" revoke "$tmp/last.json" --login alexdev >"$tmp/err" 2>&1 && grep -q "reviewers: the first names" "$tmp/err" && cmp -s "$tmp/last.json" "$tmp/before.json"'
+
 [ "$bad" = 0 ] && echo "design-review github ok" || exit 1

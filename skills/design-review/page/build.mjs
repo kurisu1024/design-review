@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// Design review page tools. No dependencies. Three commands, all reading the same review.json:
+// Design review page tools. No dependencies. Every command reads the same review.json:
 //   node build.mjs build    <review.json> -o <page.html> [--addendum "Title=file.md"]...
 //   node build.mjs markdown <review.json> -o <comment.md> [--mention @login] [--page-url <url>] [--addendum "Title=file.md"]...
 //   node build.mjs round    <review.json> <answers dir or .json> [-o <round.md>] [--round <n>]
 //   node build.mjs enter    <review.json> <pasted.txt> --name <First name> -o <reviewer.json>
 //   node build.mjs github   <review.json> <comments.json> -o <dir> [--page <answers dir>]
+//   node build.mjs invite   <review.json> --name <First name> --login <GitHub login>
+//   node build.mjs revoke   <review.json> --login <GitHub login>
 // `build` and `markdown` refuse a review.json that breaks the contract (see check()). `round` tallies the reviewers'
 // answers read from the page's database and says where each card stands. The page (template.html) applies the same
 // rule in cardState(); change one, change the other. `enter` turns a reviewer's pasted Copy answers text into the
@@ -35,6 +37,7 @@ function args(argv) {
     else if (a === '--round') out.round = argv[++i];
     else if (a === '--name') out.name = argv[++i];
     else if (a === '--page') out.page = argv[++i];
+    else if (a === '--login') out.login = argv[++i];
     else out._.push(a);
   }
   return out;
@@ -339,6 +342,31 @@ function github(a) {
   console.log(`RESULT written=${n.written} skipped=${n.skipped} gone=${n.gone} kept-page=${n.keptPage}`);
 }
 
+// ---- invite, revoke ----
+// Who counts on GitHub. Each rewrites review.json only when the result still passes check(); a refusal changes nothing.
+function saveReview(path, d) { check(d); writeFileSync(path, JSON.stringify(d, null, 2) + '\n'); }
+function invite(a) {
+  const d = load(a._[1]); check(d);
+  if (!a.name || !a.login) die('invite needs --name <First name> and --login <GitHub login>');
+  const had = nameOfLogin(d, a.login);
+  if (had) die(`Not invited: @${a.login} is already a reviewer (${had}).`);
+  if (!d.reviewers.includes(a.name)) d.reviewers.push(a.name);
+  d.github = { ...(d.github || {}), [a.name]: a.login };
+  saveReview(a._[1], d);
+  console.log(`Invited ${a.name} (@${a.login}).`);
+}
+function revoke(a) {
+  const d = load(a._[1]); check(d);
+  if (!a.login) die('revoke needs --login <GitHub login>');
+  const name = nameOfLogin(d, a.login);
+  if (!name) die(`Not revoked: @${a.login} is not a reviewer on this review.`);
+  const login = d.github[name];
+  d.reviewers = d.reviewers.filter((r) => r !== name);
+  delete d.github[name];
+  saveReview(a._[1], d);
+  console.log(`Revoked ${name} (@${login}).`);
+}
+
 // ---- enter ----
 // The page's Copy answers text is lines for people, then one line for this command:
 //   DATA (for import, leave this line as it is): {"review":"<id>","name":"<name>","answers":{"C1":{"pick","note","rev"}}}
@@ -371,4 +399,6 @@ else if (a._[0] === 'markdown') markdown(a);
 else if (a._[0] === 'round') round(a);
 else if (a._[0] === 'enter') enter(a);
 else if (a._[0] === 'github') github(a);
-else if (import.meta.url === `file://${process.argv[1]}`) die('Usage: node build.mjs build|markdown|round|enter|github <review.json> ... (see the header of this file)');
+else if (a._[0] === 'invite') invite(a);
+else if (a._[0] === 'revoke') revoke(a);
+else if (import.meta.url === `file://${process.argv[1]}`) die('Usage: node build.mjs build|markdown|round|enter|github|invite|revoke <review.json> ... (see the header of this file)');
