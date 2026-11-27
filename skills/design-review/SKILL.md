@@ -106,7 +106,8 @@ If the fetch fails, stop and say so: never tally without GitHub on a review that
 | `KEEP PAGE <Name>: …` | Their answers saved on the page are newer than their comment | Nothing to write. Say which answers were kept |
 | `NOT A REVIEWER @<login> …` | Someone not on the review commented answers | List the logins. Offer `--invite`. Their answers never count on their own |
 | `EDITED BY @<editor> ON @<author> …` | Someone other than the author last edited the comment | Report it. Ask the reviewer to comment again. Never fix the comment |
-| `WRONG NAME`, `CHECK` | The comment names another reviewer, or its answers fail a check | Report the reason. Never fix the comment or write a record from it |
+| `WRONG NAME`, `CHECK` | The reviewer's newest comment names another reviewer, is damaged, or its answers fail a check. Nothing from GitHub counts for them, and an older comment is not used instead | Report the reason. Never fix the comment or write a record from it |
+| `OLDER @<login> …` | The page already holds GitHub answers from a newer comment, which was deleted or no longer counts | Report it. Change nothing until the user says |
 | `GONE @<login> <link>` | The page holds GitHub answers whose comment no longer counts | Report it. Change nothing until the user says |
 
 2. `node <base>/page/build.mjs round <ws>/review.json <answers> -o <ws>/round-<n>.md --round <n>`, where `<n>` is one more than the highest `round-*.md` already there. Its last line is `RESULT: CONSENSUS` or `RESULT: OPEN`. Use its tally; do not count by eye.

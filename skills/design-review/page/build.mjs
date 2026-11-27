@@ -289,7 +289,7 @@ export function checkAnswers(d, data, name) {
   return { answers, stale, bad };
 }
 
-const DATA_LINE = /^\s*DATA \([^)]*\):\s*(\{.*\})\s*$/;
+const DATA_LINE = /^\s*DATA \([^)]*\):\s*(.*?)\s*$/; // a cut-off line still matches, so it is reported as damaged
 
 // ---- github ----
 // The design issue's comments (gh api graphql --paginate --slurp with github-comments.graphql) become answer records.
@@ -302,20 +302,24 @@ function github(a) {
   if (!a.o) die('github needs -o <dir>');
   let pages;
   try { pages = JSON.parse(readFileSync(a._[2], 'utf8')); } catch (e) { die(`${a._[2]} is not valid JSON: ${e.message}`); }
-  const nodes = [].concat(pages).flatMap((p) => p?.data?.repository?.issue?.comments?.nodes || []);
+  const issues = [].concat(pages).map((p) => p?.data?.repository?.issue?.comments).filter(Boolean);
+  if (!issues.length) die(`${a._[2]} holds no issue comments: the fetch failed or named the wrong issue. Nothing was read.`);
+  const nodes = issues.flatMap((x) => x.nodes || []);
   const lines = [], newest = {}, n = { written: 0, skipped: 0, gone: 0, keptPage: 0 };
   const skip = (line) => { lines.push(line); n.skipped++; };
+  // Reviewer-typed text in a report line loses its line breaks and is cut short, so it cannot start a line of its own.
+  const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').slice(0, 300);
   for (const c of nodes) {
     // The last DATA line is the real one: nothing follows it, while a note above it may quote one.
     const found = String(c.body || '').split(/\r?\n/).map((l) => l.match(DATA_LINE)).filter(Boolean).pop();
     if (!found) continue;
-    let data;
-    try { data = JSON.parse(found[1]); } catch { continue; }
-    if (!data || data.review !== d.id) continue;
+    let data = null;
+    try { data = JSON.parse(found[1]); } catch { data = null; }
+    if (data && data.review !== d.id) continue;
     const login = c.author?.login || 'ghost', name = nameOfLogin(d, login);
-    if (!name) { skip(`NOT A REVIEWER @${login} ${c.url}`); continue; }
-    if (c.editor?.login && c.editor.login.toLowerCase() !== login.toLowerCase()) { skip(`EDITED BY @${c.editor.login} ON @${login} ${c.url}`); continue; }
-    if (slug(data.name) !== slug(name)) { skip(`WRONG NAME @${login} says ${JSON.stringify(String(data.name || '').slice(0, 40))} ${c.url}`); continue; }
+    if (!name) { if (data) skip(`NOT A REVIEWER @${login} ${c.url}`); continue; }
+    // Each reviewer's newest comment decides. If it fails a check below, nothing from GitHub counts for them:
+    // an older comment is never used in its place.
     if (!newest[name] || String(c.updatedAt) > String(newest[name].c.updatedAt)) newest[name] = { c, data, login };
   }
   const page = {};
@@ -323,12 +327,21 @@ function github(a) {
     const dir = existsSync(join(a.page, 'reviewers')) ? join(a.page, 'reviewers') : a.page;
     if (existsSync(dir)) for (const f of readdirSync(dir)) if (f.endsWith('.json')) { const v = JSON.parse(readFileSync(join(dir, f), 'utf8')); const r = v?.data || v; if (r?.name) page[slug(r.name)] = r; }
   }
+  const fromGithub = (r) => String(r?.enteredBy || '').startsWith('GitHub comment ');
+  const handled = new Set();
   mkdirSync(a.o, { recursive: true });
   for (const [name, { c, data, login }] of Object.entries(newest)) {
+    handled.add(slug(name));
+    if (!data) { skip(`CHECK @${login} ${c.url}: the DATA line is damaged (edited or cut off). Ask them to comment again.`); continue; }
+    if (c.editor?.login && c.editor.login.toLowerCase() !== login.toLowerCase()) { skip(`EDITED BY @${c.editor.login} ON @${login} ${c.url}`); continue; }
+    if (slug(data.name) !== slug(name)) { skip(`WRONG NAME @${login} says ${JSON.stringify(String(data.name || '').slice(0, 40))} ${c.url}`); continue; }
     const { answers, bad } = checkAnswers(d, data, name);
-    if (bad.length) { skip(`CHECK @${login} ${c.url}: ${bad.join('; ')}`); continue; }
+    if (bad.length) { skip(`CHECK @${login} ${c.url}: ${bad.map(clean).join('; ')}`); continue; }
     const mine = page[slug(name)];
-    if (mine && !String(mine.enteredBy || '').startsWith('GitHub comment ') && String(mine.submittedAt || '') > String(c.updatedAt)) {
+    if (mine && fromGithub(mine) && String(mine.submittedAt || '') > String(c.updatedAt)) {
+      skip(`OLDER @${login} ${c.url}: the page holds answers from a newer comment ${String(mine.enteredBy).slice('GitHub comment '.length)}`); continue;
+    }
+    if (mine && !fromGithub(mine) && String(mine.submittedAt || '') > String(c.updatedAt)) {
       lines.push(`KEEP PAGE ${name}: the answers saved on the page are newer than ${c.url}`); n.keptPage++; continue;
     }
     const file = join(a.o, `${slug(name)}.json`);
@@ -336,11 +349,9 @@ function github(a) {
     lines.push(`WRITE ${name} ${file} ${c.url}`); n.written++;
   }
   for (const r of Object.values(page)) {
-    const by = String(r.enteredBy || '');
-    if (!by.startsWith('GitHub comment ')) continue;
+    if (!fromGithub(r) || handled.has(slug(r.name))) continue;
     const name = d.reviewers.find((x) => slug(x) === slug(r.name)) || r.name;
-    if (lines.some((l) => l.startsWith(`WRITE ${name} `) || l.startsWith(`KEEP PAGE ${name}:`))) continue;
-    lines.push(`GONE @${loginOf(d, name) || name} ${by.slice('GitHub comment '.length)}`); n.gone++;
+    lines.push(`GONE @${loginOf(d, name) || name} ${String(r.enteredBy).slice('GitHub comment '.length)}`); n.gone++;
   }
   lines.forEach((l) => console.log(l));
   console.log(`RESULT written=${n.written} skipped=${n.skipped} gone=${n.gone} kept-page=${n.keptPage}`);
@@ -354,6 +365,7 @@ function invite(a) {
   if (!a.name || !a.login) die('invite needs --name <First name> and --login <GitHub login>');
   const had = nameOfLogin(d, a.login);
   if (had) die(`Not invited: @${a.login} is already a reviewer (${had}).`);
+  if (loginOf(d, a.name)) die(`Not invited: ${a.name} is already a reviewer as @${loginOf(d, a.name)}. Revoke them first, or choose another name.`);
   if (!d.reviewers.includes(a.name)) d.reviewers.push(a.name);
   d.github = { ...(d.github || {}), [a.name]: a.login };
   saveReview(a._[1], d);
