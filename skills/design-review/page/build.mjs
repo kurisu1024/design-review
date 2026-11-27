@@ -1,0 +1,287 @@
+#!/usr/bin/env node
+// Design review page tools. No dependencies. Three commands, all reading the same review.json:
+//   node build.mjs build    <review.json> -o <page.html> [--addendum "Title=file.md"]...
+//   node build.mjs markdown <review.json> -o <comment.md> [--mention @login] [--page-url <url>] [--addendum "Title=file.md"]...
+//   node build.mjs round    <review.json> <answers dir or .json> [-o <round.md>] [--round <n>]
+//   node build.mjs enter    <review.json> <pasted.txt> --name <First name> -o <reviewer.json>
+// `build` and `markdown` refuse a review.json that breaks the contract (see check()). `round` tallies the reviewers'
+// answers read from the page's database and says where each card stands. The page (template.html) applies the same
+// rule in cardState(); change one, change the other. `enter` turns a reviewer's pasted Copy answers text into the
+// document the page would have saved, for a reviewer whose view could not save.
+import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { dirname, join, basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const die = (msg) => { console.error(msg); process.exit(1); };
+const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+const optValue = (o) => o.value || o.label;
+
+function args(argv) {
+  const out = { _: [], addendum: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '-o') out.o = argv[++i];
+    else if (a === '--addendum') out.addendum.push(argv[++i]);
+    else if (a === '--mention') out.mention = argv[++i];
+    else if (a === '--page-url') out.pageUrl = argv[++i];
+    else if (a === '--round') out.round = argv[++i];
+    else if (a === '--name') out.name = argv[++i];
+    else out._.push(a);
+  }
+  return out;
+}
+
+function load(path) {
+  if (!path || !existsSync(path)) die(`No review file at ${path}`);
+  let d;
+  try { d = JSON.parse(readFileSync(path, 'utf8')); } catch (e) { die(`${path} is not valid JSON: ${e.message}`); }
+  return d;
+}
+
+// The contract. Every miss is listed, then the command stops.
+function check(d) {
+  const bad = [];
+  const need = (ok, msg) => { if (!ok) bad.push(msg); };
+  const text = (v, where) => { if (typeof v === 'string' && /<\/?[a-z][^>]*>/i.test(v)) bad.push(`${where}: plain text only (use **bold** and \`code\`), found an HTML tag`); };
+  const walk = (v, where) => {
+    if (typeof v === 'string') text(v, where);
+    else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${where}[${i}]`));
+    else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => { if (k !== 'markdown') walk(x, `${where}.${k}`); });
+  };
+  need(/^[a-z0-9][a-z0-9-]*$/.test(d.id || ''), 'id: lowercase letters, digits and hyphens, e.g. "issue-4202"');
+  const words = String(d.title || '').trim().split(/\s+/).filter(Boolean).length;
+  need(words >= 2 && words <= 4, 'title: two to four words (it is the browser tab name); put the long form in "heading"');
+  need(d.meta, 'meta: one line saying project, issue, whose design, date');
+  need(d.lede, 'lede: the outcome in two or three sentences');
+  need(Array.isArray(d.reviewers) && d.reviewers.length >= 1, 'reviewers: the first names of the people who must agree');
+  need(new Set((d.reviewers || []).map(slug)).size === (d.reviewers || []).length, 'reviewers: two names collapse to the same key');
+  need(Array.isArray(d.plan) && d.plan.length >= 2, 'plan: the steps from here to building, at least two');
+  need(d.rollout && Array.isArray(d.rollout.columns) && Array.isArray(d.rollout.rows) && d.rollout.rows.length >= 1, 'rollout: the pull request split table (columns, rows)');
+  need(d.runbook && Array.isArray(d.runbook.steps) && d.runbook.steps.length >= 1, 'runbook: steps to switch it on and check it');
+  need(d.how && d.how.intro, 'how.intro: who reviewed and in how many rounds');
+  need(d.how && Array.isArray(d.how.unverified), 'how.unverified: what could not be verified (an empty list must be a deliberate [])');
+  need(Array.isArray(d.groups) && d.groups.length >= 1, 'groups: at least one group of cards');
+  need(d.submitUrl == null || httpsAddress(d.submitUrl), 'submitUrl: an https address (the Google submit address), or leave the field out');
+  const ids = new Set();
+  for (const g of d.groups || []) {
+    need(g.id && g.title, 'a group needs id and title');
+    need(g.kind === 'change' || g.kind === 'decide', `group ${g.id}: kind is "change" or "decide"`);
+    need(Array.isArray(g.cards) && g.cards.length >= 1, `group ${g.id}: at least one card`);
+    for (const c of g.cards || []) {
+      const w = `card ${c.id || '(no id)'}`;
+      need(/^[A-Z]{1,3}[0-9]{1,3}$/.test(c.id || ''), `${w}: id like C1 or D10`);
+      need(!ids.has(c.id), `${w}: id used twice`); ids.add(c.id);
+      need(c.title, `${w}: title (a short statement; "heading" may hold the question form)`);
+      need(c.design || c.found, `${w}: at least one of design, found`);
+      need(Array.isArray(c.options) && c.options.length >= 2, `${w}: at least two options`);
+      const vals = (c.options || []).map(optValue);
+      need(new Set(vals).size === vals.length, `${w}: two options share a value`);
+      need((c.options || []).filter((o) => o.recommended).length <= 1, `${w}: more than one option marked recommended`);
+      need((c.options || []).every((o) => o.label), `${w}: every option needs a label`);
+      if (g.kind === 'change') need((c.options || []).some((o) => o.open), `${w}: a change card needs a "Discuss" option with "open": true`);
+      need(c.rev == null || (Number.isInteger(c.rev) && c.rev >= 1), `${w}: rev is a whole number from 1`);
+    }
+  }
+  walk(d, 'review');
+  if (bad.length) die(`review.json breaks the page contract:\n- ${bad.join('\n- ')}`);
+  return [...ids];
+}
+
+function httpsAddress(v) {
+  if (typeof v !== 'string' || /[\s"'<>]/.test(v)) return false;
+  try { return new URL(v).protocol === 'https:'; } catch { return false; }
+}
+
+function addenda(d, list, base) {
+  const out = [...(d.addenda || [])];
+  for (const spec of list) {
+    const eq = spec.indexOf('=');
+    if (eq < 1) die(`--addendum wants "Title=path.md", got: ${spec}`);
+    const title = spec.slice(0, eq), path = spec.slice(eq + 1);
+    if (!existsSync(path)) die(`Addendum file not found: ${path}`);
+    out.push({ title, markdown: readFileSync(path, 'utf8') });
+  }
+  return out;
+}
+
+// ---- build ----
+function build(a) {
+  const d = load(a._[1]); const ids = check(d);
+  if (!a.o) die('build needs -o <page.html>');
+  d.addenda = addenda(d, a.addendum);
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);
+  const json = JSON.stringify(d).replace(/</g, '\\u003c').split(LS).join('\\u2028').split(PS).join('\\u2029');
+  // The template marks the Google save path with /*google{*/ ... /*}google*/. A review with no submitUrl is built
+  // without those parts, so its page is the same as before the Google path existed.
+  const tpl = readFileSync(join(here, 'template.html'), 'utf8').replace(/\/\*google\{\*\/([\s\S]*?)\/\*\}google\*\//g, (_, part) => (d.submitUrl ? part : ''));
+  const html = tpl.replace('__TITLE__', () => esc(d.title)).replace('__DATA__', () => json);
+  writeFileSync(a.o, html);
+  console.log(`Built ${a.o}: ${ids.length} cards, ${d.reviewers.length} reviewers (${d.reviewers.join(', ')}), ${d.addenda.length} addenda, ${(html.length / 1024).toFixed(0)} KB.`);
+  if (!d.addenda.length) console.log('Note: no addendum. The research report belongs here: --addendum "Research report=<path>".');
+  if (d.submitUrl) console.log('Submit saves to Google: the page opens submitUrl with the answers in the link.');
+  console.log('Publish with capabilities {"db": {}, "user": {}}.');
+}
+
+// ---- markdown (the issue comment) ----
+function mdTable(t) {
+  const cell = (c) => String(c).replace(/\|/g, '\\|').replace(/\n/g, ' ');
+  return [`| ${t.columns.map(cell).join(' | ')} |`, `| ${t.columns.map(() => '---').join(' | ')} |`, ...t.rows.map((r) => `| ${r.map(cell).join(' | ')} |`)].join('\n');
+}
+function markdown(a) {
+  const d = load(a._[1]); check(d);
+  if (!a.o) die('markdown needs -o <comment.md>');
+  const L = [];
+  const who = a.mention ? `${a.mention} ` : '';
+  L.push(`${who}${d.lede}`, '');
+  if (a.pageUrl) L.push(`**Easiest way to answer:** open the [review page](${a.pageUrl}), pick an option on each card, choose your name and press **Submit answers**. Your picks show on the cards for everyone. The same content is below.`, '');
+  L.push('## Plan', '', ...d.plan.map((p, i) => `${i + 1}. ${p}`), '');
+  if (d.planNote) L.push(d.planNote, '');
+  if (d.keep) L.push(`## ${d.keep.title || 'What we would keep as designed'}`, '', ...(d.keep.intro ? [d.keep.intro, ''] : []), ...d.keep.items.map((i) => `- ${i}`), '');
+  if (d.facts) L.push(`## ${d.facts.title || 'What the code check changed'}`, '', ...(d.facts.intro ? [d.facts.intro, ''] : []), mdTable(d.facts), '');
+  for (const g of d.groups) {
+    L.push(`## ${g.title}`, '', ...(g.intro ? [g.intro, ''] : []));
+    for (const c of g.cards) {
+      L.push(`### ${c.id}. ${c.heading || c.title}`, '');
+      if (c.design) L.push(`- **The design:** ${c.design}`);
+      if (c.found) L.push(`- **What we found:** ${c.found}`);
+      if (c.example) L.push(`- **Example:** ${c.example}`);
+      if (c.proposed) L.push(`- **Proposed:** ${c.proposed}`);
+      L.push('- **Options:**');
+      for (const o of c.options) L.push(`  - **${o.label}**${o.detail ? ` ${o.detail}` : ''}${o.recommended ? ' **(Recommended)**' : ''}`);
+      if (c.council) L.push(`- **Review vote:** ${c.council}`);
+      L.push('');
+    }
+  }
+  L.push(`## ${d.rollout.title || 'Proposed releases and pull requests'}`, '', ...(d.rollout.intro ? [d.rollout.intro, ''] : []), mdTable(d.rollout), '', ...(d.rollout.outro ? [d.rollout.outro, ''] : []));
+  L.push('## Runbook', '', ...(d.runbook.intro ? [d.runbook.intro, ''] : []), ...d.runbook.steps.map((s, i) => `${i + 1}. ${s}`), '');
+  L.push('## How this was reviewed', '', d.how.intro, '', ...(d.how.outro ? [d.how.outro, ''] : []));
+  L.push('<details><summary>What we could not verify</summary>', '', ...(d.how.unverified.length ? d.how.unverified.map((u) => `- ${u}`) : ['- Nothing was left unverified.']), '', '</details>', '');
+  const ad = addenda(d, a.addendum);
+  const files = [];
+  ad.forEach((x, i) => {
+    const letter = String.fromCharCode(65 + i), f = a.o.replace(/\.md$/, '') + `.addendum-${letter}.md`;
+    writeFileSync(f, `## Addendum ${letter}: ${x.title}\n\n<details><summary>Open the full report</summary>\n\n${x.markdown.trim()}\n\n</details>\n`);
+    files.push(f);
+  });
+  if (ad.length) L.push(`Addenda follow as the next ${ad.length === 1 ? 'comment' : `${ad.length} comments`}: ${ad.map((x, i) => `${String.fromCharCode(65 + i)}, ${x.title}`).join('; ')}.`, '');
+  const body = L.join('\n');
+  writeFileSync(a.o, body);
+  console.log(`Wrote ${a.o} (${body.length} characters).`);
+  for (const f of files) console.log(`Wrote ${f} (${statSync(f).size} bytes): post it as its own comment, after the main one.`);
+  for (const f of [a.o, ...files]) if (statSync(f).size > 64000) console.log(`WARNING: ${basename(f)} is over GitHub's 65,536 character comment limit. Split it or link the page instead.`);
+}
+
+// ---- round ----
+function readAnswers(path) {
+  if (!path || !existsSync(path)) die(`No answers at ${path}. Read the "reviewers" collection with ArtifactData (action list, out_dir) first.`);
+  const docs = {};
+  const take = (id, raw) => { const v = raw && (raw.data || raw.fields || raw); if (v && typeof v === 'object' && v.answers) docs[id] = v; };
+  if (statSync(path).isDirectory()) {
+    const dir = existsSync(join(path, 'reviewers')) ? join(path, 'reviewers') : path;
+    for (const f of readdirSync(dir)) if (f.endsWith('.json')) take(f.replace(/\.json$/, ''), JSON.parse(readFileSync(join(dir, f), 'utf8')));
+  } else {
+    const raw = JSON.parse(readFileSync(path, 'utf8'));
+    const rows = Array.isArray(raw) ? raw : raw.documents || raw.docs || Object.entries(raw).map(([id, v]) => ({ id, ...v }));
+    for (const r of rows) take(r.id || r.doc_id || slug((r.data || r).name), r);
+  }
+  return docs;
+}
+export function cardState(card, people, docs) {
+  const waiting = [], stale = [], picks = {}, rev = card.rev || 1;
+  for (const p of people) {
+    const a = docs[p.slug]?.answers?.[card.id];
+    if (!a || !a.pick) { waiting.push(p.name); continue; }
+    if ((a.rev || 1) !== rev || !card.options.some((o) => optValue(o) === a.pick)) { stale.push(p.name); waiting.push(p.name); continue; }
+    (picks[a.pick] ||= []).push(p.name);
+  }
+  const vals = Object.keys(picks);
+  let s;
+  if (vals.length > 1) s = 'open';
+  else if (waiting.length) s = 'waiting';
+  else if (vals.length === 1) s = card.options.find((o) => optValue(o) === vals[0])?.open ? 'open' : 'agreed';
+  else s = 'waiting';
+  return { s, waiting, stale, picks };
+}
+function round(a) {
+  const d = load(a._[1]); check(d);
+  const docs = readAnswers(a._[2]);
+  const people = d.reviewers.map((n) => ({ slug: slug(n), name: n }));
+  for (const [id, v] of Object.entries(docs)) if (!people.some((p) => p.slug === id)) people.push({ slug: id, name: v.name || id, extra: true });
+  const cards = d.groups.flatMap((g) => g.cards);
+  const n = { agreed: 0, open: 0, waiting: 0 }, rows = [], notes = [], open = [], waitingOn = new Set();
+  for (const c of cards) {
+    const st = cardState(c, people, docs); n[st.s]++;
+    st.waiting.forEach((w) => waitingOn.add(w));
+    rows.push([c.id, c.title, ...people.map((p) => { const x = docs[p.slug]?.answers?.[c.id]; return x?.pick ? (st.stale.includes(p.name) ? `${x.pick} (answered an older version)` : x.pick) : ''; }),
+      st.s === 'agreed' ? 'Agreed' : st.s === 'open' ? '**Not agreed**' : `Waiting on ${st.waiting.join(', ')}`]);
+    for (const p of people) { const x = docs[p.slug]?.answers?.[c.id]; if (x?.note) notes.push(`- **${c.id}, ${p.name}:** ${x.note}`); }
+    if (st.s === 'open') open.push(`- **${c.id}. ${c.title}:** ${Object.entries(st.picks).map(([v, who]) => `${who.join(' and ')} picked "${v}"`).join('; ')}.`);
+  }
+  const extra = people.filter((p) => p.extra).map((p) => p.name);
+  const missing = d.reviewers.filter((r) => !docs[slug(r)]);
+  const done = n.agreed === cards.length;
+  const out = [];
+  out.push(done ? `**All ${cards.length} cards are agreed.**` : `**${n.agreed} of ${cards.length} agreed, ${n.open} not agreed, ${n.waiting} waiting${waitingOn.size ? ` on ${[...waitingOn].join(', ')}` : ''}.**`, '');
+  out.push(`Submitted: ${people.filter((p) => docs[p.slug]).map((p) => `${p.name} (${docs[p.slug].submittedAt || 'no time recorded'}${docs[p.slug].enteredBy ? `, entered by ${docs[p.slug].enteredBy}` : ''})`).join(', ') || 'nobody yet'}.`);
+  if (missing.length) out.push(`Not submitted yet: ${missing.join(', ')}.`);
+  const skipped = people.filter((p) => docs[p.slug]).map((p) => [p.name, cards.filter((c) => !docs[p.slug].answers?.[c.id]?.pick).map((c) => c.id)]).filter(([, ids]) => ids.length);
+  for (const [name, ids] of skipped) out.push(`${name} submitted but left ${ids.join(', ')} unanswered.`);
+  if (extra.length) out.push(`Also answered, not on the reviewer list: ${extra.join(', ')}. Their picks count: a card is agreed only when everyone who answered picks the same option.`);
+  out.push('', mdTable({ columns: ['Card', 'Title', ...people.map((p) => p.name), 'Status'], rows }), '');
+  if (open.length) out.push('### Not agreed', '', ...open, '');
+  if (notes.length) out.push('### Notes', '', ...notes, '');
+  console.log(out.join('\n'));
+  // The file is the comment for the issue: a heading, the tally, no RESULT line. Add your own checks under a note before posting.
+  if (a.o) { writeFileSync(a.o, [`## Design review answers${a.round ? `, round ${a.round}` : ''}`, '', ...out].join('\n')); console.log(`Wrote ${a.o}`); }
+  console.log(`RESULT: ${done ? 'CONSENSUS' : 'OPEN'} agreed=${n.agreed} open=${n.open} waiting=${n.waiting} cards=${cards.length}`);
+}
+
+// ---- enter ----
+// The page's Copy answers text is lines for people, then one line for this command:
+//   DATA (for import, leave this line as it is): {"review":"<id>","name":"<name>","answers":{"C1":{"pick","note","rev"}}}
+// Only that line is read. The lines above it are free text (a note may quote "Answer: Accept" on a line of its own),
+// and they do not say which version of a card was answered. Each pick keeps the version it carries.
+function enter(a) {
+  const d = load(a._[1]); check(d);
+  if (!a._[2] || !existsSync(a._[2])) die('enter needs the pasted text saved to a file: enter <review.json> <pasted.txt> --name <First name> -o <reviewer.json>');
+  if (!a.name || !a.o) die('enter needs --name <First name> and -o <reviewer.json>');
+  const stop = (why) => die(`Not entered. Nothing was written:\n- ${[].concat(why).join('\n- ')}`);
+  const cards = Object.fromEntries(d.groups.flatMap((g) => g.cards).map((c) => [c.id, c]));
+  const found = readFileSync(a._[2], 'utf8').split(/\r?\n/).map((l) => l.match(/^\s*DATA \([^)]*\):\s*(\{.*\})\s*$/)).filter(Boolean);
+  if (!found.length) stop('the text has no DATA line, so it cannot say which version of each card was answered. Ask them to press Copy answers again on the current page and paste all of it, last line included.');
+  if (found.length > 1) stop(`the text has ${found.length} DATA lines. Paste one reviewer's answers at a time.`);
+  let data;
+  try { data = JSON.parse(found[0][1]); } catch { stop('the DATA line is damaged (edited or cut off). Ask them to copy again.'); }
+  const bad = [];
+  if (data.review !== d.id) bad.push(`the answers are for review "${data.review}", not "${d.id}"`);
+  if (slug(data.name) !== slug(a.name)) bad.push(`the text says it is from "${data.name || '(no name)'}", not ${a.name}`);
+  const answers = {}, stale = [];
+  for (const [id, x] of Object.entries(data.answers && typeof data.answers === 'object' ? data.answers : {})) {
+    const card = cards[id];
+    if (!card) { bad.push(`${id}: no such card in this review`); continue; }
+    const pick = typeof x?.pick === 'string' ? x.pick : '', note = typeof x?.note === 'string' ? x.note : '', rev = x?.rev, cur = card.rev || 1;
+    if (!Number.isInteger(rev) || rev < 1 || rev > cur) { bad.push(`${id}: answers version ${JSON.stringify(rev)} of the card; this review has versions 1 to ${cur}`); continue; }
+    const values = card.options.map(optValue);
+    if (pick && rev === cur && !values.includes(pick)) { bad.push(`${id}: "${pick}" is not one of this card's options (${values.map((v) => `"${v}"`).join(', ')})`); continue; }
+    if (!pick && !note) continue;
+    answers[id] = { pick, note, rev };
+    if (pick && rev !== cur) stale.push(id);
+  }
+  if (!bad.length && !Object.keys(answers).length) bad.push('the DATA line holds no answers');
+  if (bad.length) stop(bad);
+  if (!d.reviewers.some((r) => slug(r) === slug(a.name))) console.log(`Note: ${a.name} is not on the reviewer list (${d.reviewers.join(', ')}). Their answers will still count.`);
+  const blank = Object.keys(cards).filter((id) => !answers[id]?.pick);
+  writeFileSync(a.o, JSON.stringify({ name: a.name, submittedAt: new Date().toISOString(), enteredBy: 'Claude, from pasted text', answers }, null, 2));
+  console.log(`Wrote ${a.o}: ${Object.values(answers).filter((x) => x.pick).length} answers for ${a.name}.${blank.length ? ` Left blank: ${blank.join(', ')}.` : ''}`);
+  if (stale.length) console.log(`Answered an older version of the card, so these still need a fresh answer: ${stale.join(', ')}.`);
+  console.log(`Save it with ArtifactData: action "set", collection "reviewers", doc_id "${slug(a.name)}", file_path that file. If ${a.name} already has a document, read it first: set replaces the whole document.`);
+}
+
+const a = args(process.argv.slice(2));
+if (a._[0] === 'build') build(a);
+else if (a._[0] === 'markdown') markdown(a);
+else if (a._[0] === 'round') round(a);
+else if (a._[0] === 'enter') enter(a);
+else if (import.meta.url === `file://${process.argv[1]}`) die('Usage: node build.mjs build|markdown|round|enter <review.json> ... (see the header of this file)');

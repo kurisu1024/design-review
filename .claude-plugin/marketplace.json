@@ -1,0 +1,14 @@
+{
+  "name": "design-review",
+  "description": "The design-review plugin: council review of a design, then a shared page for its owners.",
+  "owner": {
+    "name": "Chris Clark"
+  },
+  "plugins": [
+    {
+      "name": "design-review",
+      "source": "./",
+      "description": "Council review of a design doc, then a shared page where its owners answer until they agree."
+    }
+  ]
+}

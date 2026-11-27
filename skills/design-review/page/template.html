@@ -1,0 +1,327 @@
+<title>__TITLE__</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@500;600&display=swap">
+<style>
+/* Design review page. Content comes from the JSON block at the bottom; build.mjs fills it. Do not hand-edit a built page. */
+/* Layout: one reading column; each change or decision is a card with the design, the finding, the options and everyone's picks. */
+:root{
+  color-scheme:dark;
+  --bg:#161619; --surface:#1C1C20; --surface-2:#2A2A30; --text:#FAFAF9; --text-2:#B1B1B7;
+  --border:#3A3A40; --border-strong:#52525A; --link:#66B8F5; --brand:#30A5FC;
+  --ok:#74C978; --warn:#FFBD47; --err:#FF7A7A;
+  --info-subtle:#0B1E2D; --ok-subtle:#1A4A20; --warn-subtle:#6B4302; --err-subtle:#5C1C1E;
+  --action:#216695; --on-action:#E6F5FF;
+  --sans:"Geist",ui-sans-serif,system-ui,sans-serif; --mono:"Geist Mono",ui-monospace,Menlo,monospace;
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg:#F5F5F4; --surface:#FFFFFF; --surface-2:#F4F4F2; --text:#18181B; --text-2:#66666D;
+  --border:#E7E7E5; --border-strong:#D4D4D1; --link:#1673B8; --brand:#1673B8;
+  --ok:#2C7E34; --warn:#AD6E04; --err:#C93C40;
+  --info-subtle:#F2F8FF; --ok-subtle:#F4FBF5; --warn-subtle:#FFFBF2; --err-subtle:#FFF5F5;
+  --action:#30A5FC; --on-action:#0A3454;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17px;line-height:1.55;font-weight:500;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 64px}
+main{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:36px}
+h1{font-size:38px;line-height:1.15;font-weight:800;margin:0;text-wrap:balance}
+h2{font-size:26px;line-height:1.2;font-weight:700;margin:0 0 4px;text-wrap:balance}
+h3{font-size:20px;line-height:1.3;font-weight:700;margin:0;text-wrap:balance}
+h4{font-size:13px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--text-2);margin:0 0 6px}
+p{margin:0}
+a{color:var(--link);font-weight:600}
+code{font-family:var(--mono);font-size:.88em;background:var(--surface-2);padding:1px 6px;border-radius:6px}
+.lede{font-size:20px;max-width:70ch}
+.meta{color:var(--text-2);font-size:15px}
+.stack{display:flex;flex-direction:column;gap:14px}
+.prose{max-width:74ch}
+section{display:flex;flex-direction:column;gap:16px}
+.panel{background:var(--surface);border:2px solid var(--border);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.stat{background:var(--surface);border:2px solid var(--border);border-radius:16px;padding:16px 18px;min-width:0}
+.stat b{display:block;font-size:30px;font-weight:800;line-height:1.1}
+.stat span{color:var(--text-2);font-size:15px}
+ul,ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px}
+.tag,.chip{display:inline-block;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 10px;border-radius:999px;border:2px solid}
+.tag.change,.chip.open{color:var(--err);border-color:var(--err);background:var(--err-subtle)}
+.tag.decide,.chip.waiting{color:var(--warn);border-color:var(--warn);background:var(--warn-subtle)}
+.tag.keep,.chip.agreed{color:var(--ok);border-color:var(--ok);background:var(--ok-subtle)}
+.card{background:var(--surface);border:2px solid var(--border);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:16px;scroll-margin-top:16px}
+.card.agreed{border-color:var(--ok)}
+.card.open{border-color:var(--err)}
+.card header{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.card header h3{flex:1 1 320px;min-width:0}
+.num{font-family:var(--mono);font-weight:600;color:var(--text-2)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.cols>div{min-width:0;background:var(--bg);border:2px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.example{border-left:4px solid var(--brand);background:var(--info-subtle);border-radius:8px;padding:12px 14px}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+legend{padding:0;margin-bottom:8px;font-size:13px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--text-2)}
+.opt{display:flex;gap:12px;align-items:flex-start;border:2px solid var(--border);border-radius:12px;padding:12px 14px;cursor:pointer}
+.opt:hover{border-color:var(--border-strong)}
+.opt:has(input:checked){border-color:var(--brand);background:var(--info-subtle)}
+.opt input{margin-top:5px;width:18px;height:18px;accent-color:var(--brand);flex:none}
+.opt>span{min-width:0}
+.rec{color:var(--ok);font-weight:700;white-space:nowrap}
+.who{display:inline-block;border:2px solid var(--warn);color:var(--warn);font-weight:700;border-radius:999px;padding:0 10px;font-size:14px;white-space:nowrap;margin-left:6px}
+.council{font-size:15px;color:var(--text-2)}
+.council b{color:var(--text)}
+.others{display:flex;flex-direction:column;gap:8px}
+.others p{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:8px;padding:10px 14px}
+.changed{color:var(--warn);font-weight:700;font-size:15px}
+textarea,select,input[type=text]{background:var(--bg);color:var(--text);border:2px solid var(--border);border-radius:12px;padding:10px 12px;font:inherit;font-size:16px}
+textarea{width:100%;min-height:52px;resize:vertical}
+textarea:focus-visible,select:focus-visible,input:focus-visible,button:focus-visible,.opt:has(input:focus-visible),summary:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+label.note{display:flex;flex-direction:column;gap:6px;font-size:13px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--text-2)}
+.tablewrap{overflow-x:auto;border:2px solid var(--border);border-radius:14px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{text-align:left;vertical-align:top;padding:10px 14px;border-bottom:2px solid var(--border)}
+th{background:var(--surface-2);font-weight:700;font-size:14px;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.flow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.lane{background:var(--surface);border:2px solid var(--border);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.step{border:2px solid var(--border-strong);border-radius:10px;padding:8px 12px;background:var(--bg)}
+.step.bad{border-color:var(--err)}
+.step.good{border-color:var(--ok)}
+.arrow{text-align:center;color:var(--text-2);font-weight:700;line-height:1.2}
+details{background:var(--surface);border:2px solid var(--border);border-radius:14px;padding:12px 16px}
+details[open]{display:flex;flex-direction:column;gap:12px}
+summary{cursor:pointer;font-weight:700}
+.md{display:flex;flex-direction:column;gap:12px;max-width:84ch;overflow-wrap:anywhere}
+.md h1,.md h2{font-size:22px;margin:8px 0 0}.md h3,.md h4{font-size:18px;letter-spacing:0;text-transform:none;color:var(--text);margin:6px 0 0}
+.md table{font-size:15px;display:block;overflow-x:auto}.md pre{background:var(--bg);border:2px solid var(--border);border-radius:10px;padding:12px;overflow-x:auto;white-space:pre-wrap;font-family:var(--mono);font-size:14px}
+.round{display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:var(--surface);border:2px solid var(--border-strong);border-radius:16px;padding:14px 18px}
+.round p{flex:1 1 300px;min-width:0}
+.bar{position:sticky;bottom:12px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:var(--surface-2);border:2px solid var(--border-strong);border-radius:16px;padding:12px 16px}
+.bar p{flex:1 1 260px;min-width:0;font-size:15px}
+.bar label{display:flex;gap:8px;align-items:center;font-weight:700;font-size:15px}
+button{font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer}
+button.ghost{background:transparent;color:var(--text);border-color:var(--border-strong)}
+button[hidden],input[hidden]{display:none}
+/*google{*/a.btn{display:inline-block;font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer;text-decoration:none}
+a.btn[hidden]{display:none}
+/*}google*/#out{width:100%;min-height:160px;font-family:var(--mono);font-size:14px}
+@media (max-width:760px){
+  body{font-size:16px} h1{font-size:30px} h2{font-size:23px}
+  .cols,.flow{grid-template-columns:minmax(0,1fr)}
+}
+</style>
+
+<main id="app"></main>
+
+<script type="application/json" id="review-data">__DATA__</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<script>
+(function(){
+  var D=JSON.parse(document.getElementById('review-data').textContent);
+  var KEY='design-review:'+D.id, app=document.getElementById('app');
+  var cards=[]; D.groups.forEach(function(g){g.cards.forEach(function(c){cards.push(c)})});
+  var ui={}, shared={}, mode='connecting', slow=false, db=null, hydrated={}, saving=false, savedNote='';
+  var local=(function(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){return {}}})();
+  local.drafts=local.drafts||{}; local.who=local.who||'';
+  var current=slug(local.who); // whose draft the controls show; '' until a name is chosen
+/*google{*/  // When the review names a Google address (submitUrl), Submit opens it with the answers in the link, and Google saves them.
+  var GOOGLE=D.submitUrl||'', MAX_LINK=7000, linkState='none';
+/*}google*/
+  // ---- small DOM helpers. Every value is set as text; nothing from data or other viewers becomes markup. ----
+  function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.appendChild(fmt(text));return n}
+  function add(p){for(var i=1;i<arguments.length;i++)if(arguments[i])p.appendChild(arguments[i]);return p}
+  function fmt(s){ // plain text with **bold** and `code` only
+    var f=document.createDocumentFragment(),re=/(\*\*[^*]+\*\*|`[^`]+`)/g,last=0,m;s=String(s==null?'':s);
+    while((m=re.exec(s))){if(m.index>last)f.appendChild(document.createTextNode(s.slice(last,m.index)));
+      var t=m[0],c=t.charAt(0)==='`',n=document.createElement(c?'code':'b');n.textContent=c?t.slice(1,-1):t.slice(2,-2);f.appendChild(n);last=m.index+t.length}
+    if(last<s.length)f.appendChild(document.createTextNode(s.slice(last)));return f}
+  function table(t){var w=el('div','tablewrap'),tb=el('table'),h=el('thead'),hr=el('tr'),b=el('tbody');
+    (t.columns||[]).forEach(function(c){hr.appendChild(el('th',null,c))});h.appendChild(hr);
+    (t.rows||[]).forEach(function(r){var tr=el('tr');r.forEach(function(c){tr.appendChild(el('td',null,c))});b.appendChild(tr)});
+    return add(w,add(tb,h,b))}
+  function list(tag,items,cls){var l=el(tag,cls);(items||[]).forEach(function(i){l.appendChild(el('li',null,i))});return l}
+  function section(id,title,intro){var s=el('section');s.id=id;s.appendChild(el('h2',null,title));if(intro)s.appendChild(el('p','prose',intro));return s}
+  function slug(name){return String(name||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60)}
+  function optOf(card,value){for(var i=0;i<card.options.length;i++){var o=card.options[i];if((o.value||o.label)===value)return o}return null}
+
+  // ---- who is taking part, and where each card stands. scripts round uses the same rule (build.mjs cardState). ----
+  function people(){var seen={},out=[];(D.reviewers||[]).forEach(function(n){var s=slug(n);if(s&&!seen[s]){seen[s]=1;out.push({slug:s,name:n})}});
+    Object.keys(shared).forEach(function(s){if(!seen[s]){seen[s]=1;out.push({slug:s,name:shared[s].name||s})}});return out}
+  function cardState(card){var waiting=[],stale=[],picks={},rev=card.rev||1;
+    people().forEach(function(p){var d=shared[p.slug],a=d&&d.answers&&d.answers[card.id];
+      if(!a||!a.pick){waiting.push(p.name);return}
+      if((a.rev||1)!==rev||!optOf(card,a.pick)){stale.push(p.name);waiting.push(p.name);return}
+      (picks[a.pick]=picks[a.pick]||[]).push(p.name)});
+    var vals=Object.keys(picks),s;
+    if(vals.length>1)s='open';else if(waiting.length)s='waiting';
+    else if(vals.length===1){var o=optOf(card,vals[0]);s=(o&&o.open)?'open':'agreed'}else s='waiting';
+    return {s:s,waiting:waiting,stale:stale,picks:picks}}
+
+  // ---- build the page once ----
+  function build(){
+    var head=el('header','stack');add(head,el('p','meta',D.meta),el('h1',null,D.heading||D.title),el('p','lede',D.lede));
+    var stats=el('div','grid3');
+    if(D.keep&&D.keep.items)add(stats,add(el('div','stat'),el('b',null,String(D.keep.items.length)),el('span',null,D.keep.stat||'parts of the design we would not reopen')));
+    D.groups.forEach(function(g){add(stats,add(el('div','stat'),el('b',null,String(g.cards.length)),el('span',null,g.stat||g.title)))});
+    add(head,stats);app.appendChild(head);
+
+    var r=el('div','round');ui.round=el('p');add(r,ui.round);app.appendChild(r);
+
+    var plan=section('plan','Plan');add(plan,list('ol',D.plan,'prose'));if(D.planNote)add(plan,el('p','prose',D.planNote));app.appendChild(plan);
+
+    if(D.keep){var k=section('keep',D.keep.title||'What we would keep as designed',D.keep.intro),ul=el('ul');
+      D.keep.items.forEach(function(i){var li=el('li');add(li,el('span','tag keep','Keep'));li.appendChild(document.createTextNode(' '));li.appendChild(fmt(i));ul.appendChild(li)});
+      add(k,add(el('div','panel'),ul));app.appendChild(k)}
+
+    if(D.facts){var f=section('facts',D.facts.title||'What the code check changed',D.facts.intro);add(f,table(D.facts));app.appendChild(f)}
+
+    D.groups.forEach(function(g){var s=section(g.id,g.title,g.intro);
+      if(g.flow){var fl=el('div','flow');g.flow.forEach(function(l){var lane=el('div','lane');add(lane,el('h4',null,l.title));
+        l.steps.forEach(function(st){add(lane,el('div','step'+(st.tone?' '+st.tone:''),st.text));if(st.then)add(lane,el('div','arrow','↓ '+st.then))});fl.appendChild(lane)});s.appendChild(fl)}
+      g.cards.forEach(function(c){s.appendChild(buildCard(c,g))});app.appendChild(s)});
+
+    var ro=section('rollout',D.rollout.title||'Proposed releases and pull requests',D.rollout.intro);add(ro,table(D.rollout));if(D.rollout.outro)add(ro,el('p','prose',D.rollout.outro));app.appendChild(ro);
+
+    var rb=section('runbook','Runbook',D.runbook.intro);add(rb,add(el('div','panel'),list('ol',D.runbook.steps)));app.appendChild(rb);
+
+    var how=section('how','How this was reviewed',D.how.intro);
+    if(D.how.votes)add(how,table(D.how.votes));
+    if(D.how.outro)add(how,el('p','prose',D.how.outro));
+    var uv=el('details');add(uv,el('summary',null,'What we could not verify'),list('ul',D.how.unverified));add(how,uv);
+    if(D.how.sources){var sv=el('details');add(sv,el('summary',null,'Where the full findings live'),el('p',null,D.how.sources));add(how,sv)}
+    app.appendChild(how);
+
+    if(D.addenda&&D.addenda.length){var ad=section('addenda','Addenda','The full reports this review rests on. Each opens in place.');
+      D.addenda.forEach(function(a,i){var d=el('details'),body=el('div','md');add(d,el('summary',null,'Addendum '+String.fromCharCode(65+i)+': '+a.title),body);
+        var done=false;d.addEventListener('toggle',function(){if(done||!d.open)return;done=true;
+          if(window.marked&&window.DOMPurify){body.innerHTML=DOMPurify.sanitize(marked.parse(a.markdown),{FORBID_TAGS:['style','form','input','button','iframe']})}
+          else{var pre=document.createElement('pre');pre.textContent=a.markdown;body.appendChild(pre)}});
+        ad.appendChild(d)});app.appendChild(ad)}
+
+    var an=section('answers','Send your answers');ui.how=el('p','prose');add(an,ui.how);
+    ui.out=document.createElement('textarea');ui.out.id='out';ui.out.readOnly=true;ui.out.setAttribute('aria-label','Summary of your answers');add(an,ui.out);
+    var bar=el('div','bar'),wl=el('label',null,'Answering as');ui.who=document.createElement('select');
+    add(ui.who,new Option('Choose your name',''));(D.reviewers||[]).forEach(function(n){ui.who.appendChild(new Option(n,n))});ui.who.appendChild(new Option('Someone else','*'));
+    ui.other=document.createElement('input');ui.other.type='text';ui.other.placeholder='Your name';ui.other.hidden=true;ui.other.setAttribute('aria-label','Your name');
+    add(wl,ui.who);ui.status=el('p');/*google{*/if(GOOGLE){ui.submit=el('a','btn','Submit answers');ui.submit.target='_blank';ui.submit.rel='noopener';ui.submit.href='#'}else{/*}google*/ui.submit=el('button',null,'Submit answers');ui.submit.type='button'/*google{*/}/*}google*/;ui.copy=el('button','ghost','Copy answers');ui.copy.type='button';
+    add(bar,wl,ui.other,ui.status,ui.submit,ui.copy);add(an,bar);app.appendChild(an);
+    if(local.who){if((D.reviewers||[]).indexOf(local.who)>=0)ui.who.value=local.who;else{ui.who.value='*';ui.other.hidden=false;ui.other.value=local.who}}
+  }
+  function buildCard(c,g){var a=el('article','card'),u=ui[c.id]={badges:{},radios:[]};a.id=c.id.toLowerCase();u.card=a;
+    var h=el('header');u.chip=el('span','chip waiting','Waiting');add(h,el('span','num',c.id),el('h3',null,c.heading||c.title),el('span','tag '+(g.kind==='change'?'change':'decide'),g.kind==='change'?'Change':'Decide'),u.chip);a.appendChild(h);
+    if(c.design||c.found){var cols=el('div','cols');
+      if(c.design)add(cols,add(el('div'),el('h4',null,'The design'),el('p',null,c.design)));
+      if(c.found)add(cols,add(el('div'),el('h4',null,'What we found'),el('p',null,c.found)));a.appendChild(cols)}
+    if(c.example){var ex=el('div','example');add(ex,el('b',null,'Example. '));ex.appendChild(fmt(c.example));a.appendChild(ex)}
+    if(c.proposed){var pp=el('p','prose');add(pp,el('b',null,'Proposed. '));pp.appendChild(fmt(c.proposed));a.appendChild(pp)}
+    u.changed=el('p','changed');u.changed.hidden=true;a.appendChild(u.changed);
+    var fs=el('fieldset');add(fs,el('legend',null,'Your answer'));
+    c.options.forEach(function(o){var v=o.value||o.label,l=el('label','opt'),r=document.createElement('input'),t=el('span');
+      r.type='radio';r.name=c.id;r.value=v;u.radios.push(r);add(t,el('b',null,o.label));
+      if(o.detail){t.appendChild(document.createTextNode(' '));t.appendChild(fmt(o.detail))}
+      if(o.recommended){t.appendChild(document.createTextNode(' '));t.appendChild(el('span','rec','Recommended'))}
+      u.badges[v]=el('span');t.appendChild(u.badges[v]);add(l,r,t);fs.appendChild(l)});
+    a.appendChild(fs);
+    if(c.council){var cp=el('p','council');add(cp,el('b',null,'Council: '));cp.appendChild(fmt(c.council));a.appendChild(cp)}
+    u.others=el('div','others');a.appendChild(u.others);
+    var nl=el('label','note','Your notes');u.note=document.createElement('textarea');nl.appendChild(u.note);a.appendChild(nl);
+    return a}
+
+  // ---- state ----
+  // Each reviewer name has its own draft in this browser: local.drafts[<name key>][<card id>] = {pick, note, rev}.
+  // rev is the version of the card the pick was made for. It moves to the current version only when the reviewer
+  // chooses again, so an answer to an older version of a card can never be submitted as an answer to the new one.
+  function who(){return ui.who.value==='*'?ui.other.value.trim():ui.who.value}
+  function draft(){return local.drafts[current]||(local.drafts[current]={})}
+  function hasContent(d){return !!d&&Object.keys(d).some(function(k){return d[k]&&(d[k].pick||d[k].note)})}
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(local))}catch(e){}}
+  function readControls(){var d=draft();cards.forEach(function(c){var u=ui[c.id],pick='',old=d[c.id]||{};u.radios.forEach(function(r){if(r.checked)pick=r.value});
+      var next={pick:pick,note:u.note.value.trim(),rev:(pick&&pick===old.pick&&old.rev)?old.rev:(c.rev||1)};if(old.stale&&!pick)next.stale=true;d[c.id]=next});save()}
+  // Draft -> controls. A pick made for an older version of a card, or for an option that is gone, is not shown:
+  // the reviewer has to choose again.
+  function loadControls(){var d=draft();cards.forEach(function(c){var u=ui[c.id],a=d[c.id];
+      if(a&&a.pick&&((a.rev||1)!==(c.rev||1)||!optOf(c,a.pick))){a.pick='';a.rev=c.rev||1;a.stale=true}
+      u.radios.forEach(function(r){r.checked=!!(a&&a.pick)&&r.value===a.pick});u.note.value=a?(a.note||''):''});save()}
+  // First sight of this reviewer's saved answers: fill the cards they have not touched in this browser.
+  function hydrate(){var sv=shared[current];if(!current||!sv||!sv.answers||hydrated[current])return;hydrated[current]=1;var d=draft();
+    cards.forEach(function(c){var a=sv.answers[c.id],l=d[c.id];if(!a||(l&&(l.pick||l.note||l.stale)))return;d[c.id]={pick:a.pick||'',note:a.note||'',rev:a.rev||1}});loadControls()}
+  // The reviewer changed. Nothing shown for one name is carried to another: the controls are reloaded from the
+  // new name's own draft or saved answers. The one exception is answers made before any name was chosen, or while
+  // a new name is being typed: those belong to whoever is answering, so they follow the name.
+  function setWho(typing){var name=who(),next=slug(name);local.who=name;if(next===current){save();return}
+    if((current===''||typing)&&!hasContent(local.drafts[next])){local.drafts[next]=local.drafts[current]||{};delete local.drafts[current]}
+    current=next;hydrate();loadControls()}
+  function mineDoc(){var ans={},d=draft();cards.forEach(function(c){var a=d[c.id];if(a&&(a.pick||a.note))ans[c.id]={pick:a.pick||'',note:a.note||'',rev:a.rev||c.rev||1}});return ans}
+  function dirty(){var sv=shared[current],mine=mineDoc(),theirs=(sv&&sv.answers)||{};
+    return cards.some(function(c){var a=mine[c.id]||{pick:'',note:''},b=theirs[c.id]||{pick:'',note:''};return (a.pick||'')!==(b.pick||'')||(a.note||'')!==(b.note||'')||(!!a.pick&&(a.rev||1)!==(b.rev||1))})}
+
+  function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={},answered=0,ppl=people(),d=draft();
+    cards.forEach(function(c){var u=ui[c.id],st=cardState(c),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
+      u.card.className='card'+(st.s==='waiting'?'':' '+st.s);u.chip.className='chip '+st.s;
+      u.chip.textContent=st.s==='agreed'?'Agreed':st.s==='open'?'Not agreed':(st.waiting.length?'Waiting on '+st.waiting.join(', '):'Waiting');
+      Object.keys(u.badges).forEach(function(v){var b=u.badges[v];b.textContent='';(st.picks[v]||[]).forEach(function(name){b.appendChild(el('span','who',name))})});
+      u.others.textContent='';ppl.forEach(function(p){var a=shared[p.slug]&&shared[p.slug].answers&&shared[p.slug].answers[c.id];
+        if(a&&a.note){var line=el('p');add(line,el('b',null,p.name+': '));line.appendChild(document.createTextNode(a.note));u.others.appendChild(line)}});
+      var mineStale=!!(mine&&mine.stale&&!mine.pick);u.changed.hidden=!mineStale&&!st.stale.length;
+      if(mineStale)u.changed.textContent='This card changed after you answered it. Please choose again.';
+      else if(st.stale.length)u.changed.textContent='This card changed after '+st.stale.join(' and ')+' answered. It needs a fresh answer.';
+      if(mine&&mine.pick)answered++});
+    var wn=Object.keys(waitNames);
+    ui.round.textContent=/*google{*/(GOOGLE&&mode==='local')?'Answers are saved to Google when you press Submit. Other people\'s picks appear here after the next sync.':/*}google*/mode==='local'?'Shared answers are not available in this view. Your picks stay in this browser; use Copy answers to send them.':
+      mode==='connecting'?(slow?'Shared answers cannot be reached yet. Still trying.':'Loading everyone\'s answers.'):
+      (n.agreed===cards.length?'All '+cards.length+' cards are agreed. Tell Claude the review is ready to finalize.':
+        n.agreed+' of '+cards.length+' agreed. '+n.open+' not agreed. '+n.waiting+' waiting'+(wn.length?' on '+wn.join(', '):'')+'.');
+    ui.how.textContent=/*google{*/GOOGLE?'Pick an option on each card and add notes where you want. Choose your name, then press Submit answers. A Google tab opens and saves your answers under your work account. Other people\'s picks appear on the cards after the next sync. Copy answers is an optional fallback.':/*}google*/mode==='live'?'Pick an option on each card and add notes where you want. Choose your name, then press Submit answers. Everyone on this review sees your picks on the cards, and Claude reads them from here. Copy answers is an optional fallback: use it only if Submit is missing or will not save.':
+      'Pick an option on each card and add notes where you want. This view cannot save answers for the team, so press Copy answers and paste the whole text on the issue, last line included.';
+    var canSave=/*google{*/GOOGLE?true:/*}google*/mode==='live';ui.submit.hidden=!canSave;/*google{*/updateLink();/*}google*/
+    // Where answers can be saved, Submit is the way in and copying is only a fallback. Where they cannot, copying is the way.
+    ui.copy.textContent=canSave?'Copy answers (optional fallback)':'Copy answers';
+    ui.status.textContent=saving?'Saving.':(savedNote||(answered+' of '+cards.length+' answered'+(/*google{*/!GOOGLE&&/*}google*/canSave&&current&&dirty()?'. Not submitted yet.':'.')));
+    // The copied text: lines for people, then one data line for the importer (build.mjs enter), which reads only that line.
+    var lines=[(D.heading||D.title)+': answers from '+(who()||'(no name)'),''];
+    cards.forEach(function(c){var a=d[c.id]||{};lines.push(c.id+'. '+c.title);lines.push('   Answer: '+(a.pick||'(not answered)'));if(a.note)lines.push('   Notes: '+a.note.replace(/\n/g,'\n          '))});
+    lines.push('','DATA (for import, leave this line as it is): '+JSON.stringify({review:D.id,name:who(),answers:mineDoc()}));
+    ui.out.value=lines.join('\n')}
+/*google{*/  function b64u(bytes){var t='';for(var i=0;i<bytes.length;i++)t+=String.fromCharCode(bytes[i]);return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+  function encode(obj){var json=JSON.stringify(obj);
+    if(!window.CompressionStream)return Promise.resolve('z=0&d='+b64u(new TextEncoder().encode(json)));
+    return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer().then(function(buf){return 'z=1&d='+b64u(new Uint8Array(buf))})}
+  var linkSeq=0;
+  function updateLink(){if(!GOOGLE)return;var seq=++linkSeq,name=who();
+    if(!current||current!==slug(name)){linkState='noname';ui.submit.href='#';return}
+    encode({review:D.id,name:name,answers:mineDoc()}).then(function(q){if(seq!==linkSeq)return;
+      var url=GOOGLE+(GOOGLE.indexOf('?')<0?'?':'&')+q;
+      if(url.length>MAX_LINK){linkState='toolong';ui.submit.href='#'}else{linkState='ok';ui.submit.href=url}
+      ui.submit.setAttribute('data-link-length',String(url.length))})}
+  function submitGoogle(e){
+    if(linkState==='noname'){e.preventDefault();savedNote='Choose your name first.';refresh();ui.who.focus();return}
+    if(linkState==='toolong'){e.preventDefault();savedNote='Your notes are too long to send this way. Shorten them, or use Copy answers.';refresh();return}
+    if(linkState!=='ok'){e.preventDefault();savedNote='Still preparing. Press Submit again.';refresh();return}
+    savedNote='A Google tab opened to save your answers. It should say Saved.';refresh()}
+/*}google*/
+  function submit(){var name=who(),id=current;if(!id||id!==slug(name)){savedNote='Choose your name first.';refresh();ui.who.focus();return}
+    if(saving||!db)return;saving=true;savedNote='';refresh();
+    var doc={name:name,submittedAt:new Date().toISOString(),answers:mineDoc()},ref=db.collection('reviewers').doc(id),tries=0;
+    (function go(){ref.set(doc).then(function(){saving=false;hydrated[id]=1;savedNote='Saved for the team at '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+'.';refresh()},
+      function(e){if(e&&e.code==='unavailable'&&tries++<1){setTimeout(go,800+Math.random()*800);return}
+        saving=false;if(e&&(e.code==='invalid_argument'||e.code==='not_granted'||e.code==='revoked')){mode='local';savedNote='This view cannot save answers. Use Copy answers and paste the text on the issue.'}
+        else savedNote='Could not save. Try Submit again in a moment.';refresh()})})()}
+
+  function connect(){if(!(window.claude&&window.claude.use)){mode='local';refresh();return}
+    window.claude.use('db').then(function(d){if(!d){mode='local';refresh();return}db=d;
+      var timer=setTimeout(function(){slow=true;refresh()},10000);
+      d.collection('reviewers').onSnapshot(function(snap){if(!snap.metadata.fromCache){clearTimeout(timer);slow=false}
+        var m={};snap.docs.forEach(function(x){var v=x.data();if(v)m[x.id]=v});shared=m;if(mode==='connecting')mode='live';hydrate();refresh()},
+        function(){clearTimeout(timer);mode='local';refresh()});
+      window.claude.use('user').then(function(u){return u?u.can('data.write'):null}).then(function(c){if(c===false){mode='local';refresh()}},function(){})},
+      function(){mode='local';refresh()})}
+
+  build();loadControls();
+  // A change of name never reads the controls: they still show the previous reviewer's picks at that moment.
+  document.addEventListener('change',function(e){savedNote='';if(e.target===ui.who){ui.other.hidden=ui.who.value!=='*';setWho(false)}else if(e.target!==ui.other)readControls();refresh()});
+  document.addEventListener('input',function(e){savedNote='';if(e.target===ui.other)setWho(true);else if(e.target!==ui.who)readControls();refresh()});
+  ui.submit.addEventListener('click',/*google{*/GOOGLE?submitGoogle:/*}google*/submit);
+  ui.copy.addEventListener('click',function(){
+    function fallback(){ui.out.focus();ui.out.select();savedNote='Text selected. Press copy on your keyboard.';refresh()}
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(ui.out.value).then(function(){savedNote='Copied.';refresh()},fallback)}else fallback()});
+  refresh();connect();
+})();
+</script>

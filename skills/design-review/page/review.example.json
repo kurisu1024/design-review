@@ -1,0 +1,116 @@
+{
+  "id": "issue-0000-example",
+  "title": "Example Design Review",
+  "heading": "Example design review",
+  "meta": "Example app · Issue #0000 · Review of Sam's design · 1 Jan 2026 · For Alex, then Sam",
+  "lede": "The core of the design is right and we would keep it. One part needs to change before any code, because it does not match how visits are saved today. One more is a choice for Sam, with options.",
+  "reviewers": ["Alex", "Sam"],
+  "plan": [
+    "Alex answers each card and submits.",
+    "Sam answers each card and submits. Cards where the two differ show as not agreed.",
+    "We go back and forth on the cards that are not agreed until every card is agreed.",
+    "We write the final design. Building starts only after both approve it and the pull request split."
+  ],
+  "planNote": "No code has been written.",
+  "keep": {
+    "intro": "Every reviewer agreed on these. None of the changes below touch them.",
+    "items": [
+      "Every change to stock is a row in an append-only ledger.",
+      "Usage is never blocked. A negative balance shows up as something to fix."
+    ]
+  },
+  "facts": {
+    "intro": "We checked each statement the design makes about today's code. These do not hold.",
+    "columns": ["The design assumes", "What the code does today"],
+    "rows": [
+      ["A dose row is a stable record to post from.", "Saving a visit on the web deletes every dose row and writes new ones with new ids."]
+    ]
+  },
+  "groups": [
+    {
+      "id": "changes",
+      "kind": "change",
+      "title": "Changes we recommend",
+      "stat": "changes we recommend, with the reason for each",
+      "intro": "Each card shows what the design says, what we found, and what we propose.",
+      "flow": [
+        { "title": "As designed", "steps": [
+          { "text": "Tech saves a visit", "then": "same save" },
+          { "text": "Each dose row posts stock", "tone": "bad" }
+        ] },
+        { "title": "Proposed", "steps": [
+          { "text": "Tech saves a visit", "then": "seconds later, in the worker" },
+          { "text": "One posting per visit and product", "tone": "good" }
+        ] }
+      ],
+      "cards": [
+        {
+          "id": "C1",
+          "rev": 1,
+          "title": "Post usage per visit, when the visit completes",
+          "design": "Each dose row posts when the row is written, keyed on that row's id.",
+          "found": "Dose rows are rewritten on every web save. One edit would reverse and repost every dose.",
+          "example": "A dose is edited from 12 oz to 10 oz. As designed the ledger holds −12, +12 and −10, and a usage report shows 22 oz used.",
+          "proposed": "One posting per visit and product. It posts when the visit completes, and again if the visit is edited later.",
+          "options": [
+            { "value": "Accept", "label": "Accept the change.", "recommended": true },
+            { "value": "Keep as designed", "label": "Keep as designed.", "detail": "Needs the visit save path rebuilt first so dose rows stop changing." },
+            { "value": "Discuss", "label": "Discuss.", "open": true }
+          ],
+          "council": "5 of 5 for the change."
+        }
+      ]
+    },
+    {
+      "id": "decisions",
+      "kind": "decide",
+      "title": "Decisions for Sam",
+      "stat": "decisions for Sam, each with options",
+      "intro": "These are real choices. The design's own answer is always one of the options.",
+      "cards": [
+        {
+          "id": "D1",
+          "rev": 1,
+          "title": "Dollars in the first release",
+          "heading": "Does the first release need dollars?",
+          "design": "One moving average cost per product. Stock value is reported in dollars from the start.",
+          "found": "The quantity rules are sound. The dollar rules give wrong values in four ordinary cases.",
+          "options": [
+            { "value": "A: quantities first", "label": "A. Quantities first.", "detail": "Record the price on every receipt. No dollar reports until release two.", "recommended": true },
+            { "value": "B: dollars from day one", "label": "B. Dollars from day one, with three added rules." },
+            { "value": "C: as designed", "label": "C. As designed.", "detail": "No reviewer supports this." }
+          ],
+          "council": "3 for A, 2 for B. The disagreement is about timing, not about which rules are right."
+        }
+      ]
+    }
+  ],
+  "rollout": {
+    "intro": "This assumes the recommended option on every card. Every pull request merges dark behind the `inventory` flag.",
+    "columns": ["PR", "What is in it", "What people see once it merges", "Runbook steps"],
+    "rows": [
+      ["1", "Tables and the posting function.", "Nothing. No screen calls it yet.", "none"],
+      ["2", "Office screens: receive, transfer, count.", "The office can enter stock.", "1, 2"]
+    ]
+  },
+  "runbook": {
+    "intro": "A first draft of the steps to switch one organization on, numbered to match the table above.",
+    "steps": [
+      "Turn the flag on for the organization. Confirm other organizations see no change.",
+      "Receive ten jugs at the yard. Check the yard's on-hand rises by ten."
+    ]
+  },
+  "how": {
+    "intro": "One researcher wrote a sourced report. Four reviewers read the design without seeing each other's work, with a cross-model reviewer as a fifth seat. A separate check compared the design's claims with the code. In a second round each reviewer read the others' findings and voted on the disputed points.",
+    "votes": {
+      "columns": ["Disputed point", "Architect", "Ledger", "Data", "Contrarian", "Cross-model"],
+      "rows": [["Dollars in release one (D1)", "A", "B", "A", "A", "B"]]
+    },
+    "outro": "Minds changed in the debate. The architect moved from B to A on dollars.",
+    "unverified": [
+      "Nothing was run. No tests, no database queries, no measurements.",
+      "We do not know how many organizations use the old inventory numbers."
+    ],
+    "sources": "The research report is Addendum A below. The code check and both rounds of council reviews are kept with the review; ask Alex for them."
+  }
+}

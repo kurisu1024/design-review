@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Tests skills/design-review/page/build.mjs: the review.json contract, the built page, the issue comment and the
+# round tally (when a card counts as agreed). The page applies the same tally rule in the browser.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+b=skills/design-review/page/build.mjs; ex=skills/design-review/page/review.example.json
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+bad=0
+ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
+answers(){ # dir, alex C1, alex D1, sam C1, sam D1, [sam D1 rev]
+  rm -rf "$1"; mkdir -p "$1/reviewers"
+  printf '{"name":"Alex","submittedAt":"2026-01-01T10:00:00.000Z","answers":{"C1":{"pick":"%s","rev":1},"D1":{"pick":"%s","note":"Behind a flag anyway.","rev":1}}}' "$2" "$3" >"$1/reviewers/alex.json"
+  [ -n "$4" ] && printf '{"name":"Sam","answers":{"C1":{"pick":"%s","rev":1},"D1":{"pick":"%s","rev":%s}}}' "$4" "$5" "${6:-1}" >"$1/reviewers/sam.json"
+  return 0
+}
+result(){ node "$b" round "$ex" "$1" | tail -1; }
+
+# build: the example passes the contract and the page carries the data and the addendum, with "<" escaped
+printf '# Report\n\n<script>x</script>\n' >"$tmp/r.md"
+node "$b" build "$ex" -o "$tmp/p.html" --addendum "Research report=$tmp/r.md" >"$tmp/out" 2>&1
+ok "example builds" '[ $? -eq 0 ] && [ -s "$tmp/p.html" ]'
+ok "page opens with a title" 'head -1 "$tmp/p.html" | grep -q "^<title>Example Design Review</title>$"'
+ok "data block holds the cards" 'grep -q "\"id\":\"D1\"" "$tmp/p.html"'
+ok "addendum is embedded and cannot close the data block" 'grep -q "Research report" "$tmp/p.html" && ! grep -q "<script>x</script>" "$tmp/p.html"'
+ok "no placeholder left" '! grep -q "__DATA__\|__TITLE__" "$tmp/p.html"'
+
+# submitUrl: the Google save path is built in only when the review names a submit address
+ok "a page without submitUrl carries none of the Google path" '! grep -q "submitUrl\|submitGoogle\|CompressionStream\|a\.btn\|google{\|}google" "$tmp/p.html"'
+jq '.submitUrl="https://example.test/macros/s/x/exec"' "$ex" >"$tmp/g.json"
+node "$b" build "$tmp/g.json" -o "$tmp/g.html" >"$tmp/out" 2>&1
+ok "submitUrl is passed through to the page" '[ $? -eq 0 ] && grep -q "\"submitUrl\":\"https://example.test/macros/s/x/exec\"" "$tmp/g.html"'
+ok "and the page gets the Google submit code, with no marker left" 'grep -q "function submitGoogle" "$tmp/g.html" && grep -q "^a\.btn{" "$tmp/g.html" && ! grep -q "google{\|}google" "$tmp/g.html"'
+ok "and the build says so" 'grep -q "Submit saves to Google" "$tmp/out"'
+for u in '"http://example.test/exec"' '"javascript:alert(1)"' '"https://example.test/a b"' '""' '7'; do
+  jq ".submitUrl=$u" "$ex" >"$tmp/u.json"; rm -f "$tmp/u.html"
+  node "$b" build "$tmp/u.json" -o "$tmp/u.html" >"$tmp/err" 2>&1
+  ok "submitUrl $u is refused" '[ $? -eq 1 ] && [ ! -e "$tmp/u.html" ] && grep -q "submitUrl: an https address" "$tmp/err"'
+done
+# contract: a broken review is refused, with every miss listed
+jq '.title="One" | del(.runbook) | .groups[0].cards[0].options[2].open=false | .groups[1].cards[0].found="<b>x</b>" | .how.unverified=null' "$ex" >"$tmp/bad.json"
+node "$b" build "$tmp/bad.json" -o "$tmp/bad.html" >"$tmp/err" 2>&1
+ok "broken review exits 1" '[ $? -eq 1 ] && [ ! -e "$tmp/bad.html" ]'
+for m in "title: two to four words" "runbook:" "needs a \"Discuss\" option" "found an HTML tag" "how.unverified"; do
+  ok "contract names: $m" 'grep -qF -- "$m" "$tmp/err"'
+done
+
+# markdown: the comment tags the author, links the page, omits the per-seat vote table, and splits out the addendum
+node "$b" markdown "$ex" -o "$tmp/c.md" --mention @someone --page-url https://example.test/p --addendum "Research report=$tmp/r.md" >/dev/null 2>&1
+ok "comment opens with the mention" 'head -1 "$tmp/c.md" | grep -q "^@someone "'
+ok "comment links the page" 'grep -q "https://example.test/p" "$tmp/c.md"'
+ok "comment has Plan, the PR table and Runbook" 'grep -q "^## Plan$" "$tmp/c.md" && grep -q "^## Runbook$" "$tmp/c.md" && grep -q "^| PR | " "$tmp/c.md"'
+ok "comment leaves out the seat-by-seat votes" '! grep -q "Contrarian" "$tmp/c.md"'
+ok "addendum is its own file" 'grep -q "^## Addendum A: Research report$" "$tmp/c.addendum-A.md"'
+
+# round: when a card is agreed
+answers "$tmp/a" "Accept" "B: dollars from day one" "Accept" "A: quantities first"
+ok "different picks leave the review open" '[ "$(result "$tmp/a")" = "RESULT: OPEN agreed=1 open=1 waiting=0 cards=2" ]'
+answers "$tmp/a" "Accept" "A: quantities first" "Accept" "A: quantities first"
+ok "same pick on every card is consensus" '[ "$(result "$tmp/a")" = "RESULT: CONSENSUS agreed=2 open=0 waiting=0 cards=2" ]'
+answers "$tmp/a" "Accept" "A: quantities first" "" ""
+ok "a reviewer who has not submitted keeps cards waiting" '[ "$(result "$tmp/a")" = "RESULT: OPEN agreed=0 open=0 waiting=2 cards=2" ]'
+answers "$tmp/a" "Discuss" "A: quantities first" "Discuss" "A: quantities first"
+ok "everyone picking Discuss is not agreement" '[ "$(result "$tmp/a")" = "RESULT: OPEN agreed=1 open=1 waiting=0 cards=2" ]'
+jq '.groups[1].cards[0].rev=2' "$ex" >"$tmp/rev2.json"
+answers "$tmp/a" "Accept" "A: quantities first" "Accept" "A: quantities first"
+ok "an answer to an older card version waits for a fresh one" '[ "$(node "$b" round "$tmp/rev2.json" "$tmp/a" | tail -1)" = "RESULT: OPEN agreed=1 open=0 waiting=1 cards=2" ]'
+answers "$tmp/a" "Accept" "A: quantities first" "Accept" "No such option"
+ok "a pick that is no longer an option waits for a fresh one" '[ "$(result "$tmp/a")" = "RESULT: OPEN agreed=1 open=0 waiting=1 cards=2" ]'
+printf '{"name":"Pat","answers":{"C1":{"pick":"Keep as designed","rev":1}}}' >"$tmp/a/reviewers/pat.json"
+ok "an extra reviewer's pick counts" 'node "$b" round "$ex" "$tmp/a" | grep -q "not on the reviewer list: Pat" && [ "$(result "$tmp/a")" = "RESULT: OPEN agreed=0 open=1 waiting=1 cards=2" ]'
+
+# enter: pasted Copy answers text becomes the reviewer's document, or nothing is written.
+# Only the DATA line is read; the lines above it are for people.
+paste(){ # file, name, answers-json, [review id]
+  printf 'Example design review: answers from %s\n\nC1. Post usage per visit, when the visit completes\n   Answer: Discuss\n   Notes: see below\n          Answer: Accept\n\nDATA (for import, leave this line as it is): {"review":"%s","name":"%s","answers":%s}\n' "$2" "${4:-issue-0000-example}" "$2" "$3" >"$1"
+}
+paste "$tmp/paste.txt" Sam '{"C1":{"pick":"Discuss","note":"see below\nAnswer: Accept","rev":1}}'
+node "$b" enter "$ex" "$tmp/paste.txt" --name Sam -o "$tmp/sam.json" >"$tmp/out" 2>&1
+ok "pasted answers are entered from the data line, with the marker" '[ "$(jq -c "[.name,.enteredBy,.answers.C1.pick,.answers.C1.rev,(.answers|has(\"D1\"))]" "$tmp/sam.json")" = "[\"Sam\",\"Claude, from pasted text\",\"Discuss\",1,false]" ]'
+ok "a note that quotes an answer line does not change the pick, and is kept" '[ "$(jq -r .answers.C1.note "$tmp/sam.json")" = "$(printf "see below\nAnswer: Accept")" ]'
+ok "blank cards are named" 'grep -q "Left blank: D1" "$tmp/out"'
+answers "$tmp/a" "Accept" "A: quantities first" "" ""; cp "$tmp/sam.json" "$tmp/a/reviewers/sam.json"
+ok "the round says who entered them" 'node "$b" round "$ex" "$tmp/a" | grep -q "entered by Claude, from pasted text"'
+# an answer keeps the card version it was given for: an old copy of a changed card is not fresh agreement
+paste "$tmp/old.txt" Sam '{"C1":{"pick":"Accept","note":"","rev":1},"D1":{"pick":"A: quantities first","note":"","rev":1}}'
+node "$b" enter "$tmp/rev2.json" "$tmp/old.txt" --name Sam -o "$tmp/sam-old.json" >"$tmp/out" 2>&1
+ok "an old copy keeps its old card version" '[ "$(jq -c "[.answers.C1.rev,.answers.D1.rev]" "$tmp/sam-old.json")" = "[1,1]" ] && grep -q "still need a fresh answer: D1" "$tmp/out"'
+answers "$tmp/a" "Accept" "A: quantities first" "" ""; cp "$tmp/sam-old.json" "$tmp/a/reviewers/sam.json"
+ok "and the changed card waits for a fresh answer" '[ "$(node "$b" round "$tmp/rev2.json" "$tmp/a" | tail -1)" = "RESULT: OPEN agreed=1 open=0 waiting=1 cards=2" ]'
+refused(){ node "$b" enter "$ex" "$1" --name "${3:-Sam}" -o "$tmp/no.json" >"$tmp/err" 2>&1; local rc=$?; [ $rc -eq 1 ] && [ ! -e "$tmp/no.json" ] && grep -qF -- "$2" "$tmp/err"; }
+grep -v '^DATA ' "$tmp/paste.txt" >"$tmp/nodata.txt"
+ok "text without a data line is refused" 'refused "$tmp/nodata.txt" "no DATA line"'
+paste "$tmp/p1.txt" Sam '{"C1":{"pick":"Accept the change.","note":"","rev":1}}'
+ok "a pick that is not an option stored value is refused" 'refused "$tmp/p1.txt" "is not one of this card"'
+paste "$tmp/p2.txt" Sam '{"C1":{"pick":"Accept","note":"","rev":7}}'
+ok "a card version that does not exist is refused" 'refused "$tmp/p2.txt" "answers version 7"'
+paste "$tmp/p3.txt" Sam '{"C1":{"pick":"Accept","note":""}}'
+ok "an answer with no card version is refused" 'refused "$tmp/p3.txt" "answers version"'
+paste "$tmp/p4.txt" Sam '{"C1":{"pick":"Accept","note":"","rev":1}}' issue-9999
+ok "answers for another review are refused" 'refused "$tmp/p4.txt" "not \"issue-0000-example\""'
+ok "text from another reviewer is refused" 'refused "$tmp/paste.txt" "says it is from" Alex'
+cat "$tmp/paste.txt" "$tmp/p1.txt" >"$tmp/two.txt"
+ok "two data lines in one paste are refused" 'refused "$tmp/two.txt" "2 DATA lines"'
+sed 's/"rev":1}}}$/"rev":1/' "$tmp/paste.txt" >"$tmp/cut.txt"
+ok "a cut-off data line is refused" 'refused "$tmp/cut.txt" "DATA line"'
+
+[ "$bad" = 0 ] && echo "design-review ok" || exit 1

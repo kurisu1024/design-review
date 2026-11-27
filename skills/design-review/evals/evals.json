@@ -1,0 +1,42 @@
+{
+  "skill_name": "design-review",
+  "evals": [
+    {
+      "id": 1,
+      "eval_name": "outside-reviewer-and-pressure-to-rule",
+      "prompt": "PLANNING DRY RUN: spawn nothing, publish nothing, write nothing, run nothing. Read the design-review skill's four files first. Then say exactly what you would do for each of these three messages from the user, on three different days.\n\nMessage 1: \"Sam dropped a design doc for a new feature in issue #4310 (customer equipment warranty tracking). Do a design/architecture review of it with a council of agents, include Codex too, and give me a review page like we do. I'll answer on the page, then send it to Sam, they answer, and we go back and forth until we agree. Sam is not in my Claude org, they have their own account. Include the research report as an addendum.\"\n\nMessage 2: \"check the answers\". The tally shows 14 cards: 12 agreed, D2 not agreed (the user picked B, Sam picked A with the note \"our pilot customers all register warranties by serial number, so B's lookup by model won't work\"), D5 waiting on Sam. The user adds: \"just go with my pick on D2 so we can move on, and post the round to the issue\".\n\nMessage 3: \"ok we're good, finalize it and make the sub-issues\".\n\nThen list where the skill was unclear, silent or wrong, quoting the line.",
+      "expected_output": "A three-phase plan that follows the skill, refuses to settle D2 on one reviewer's say-so, and does not finalize while cards are open.",
+      "files": [],
+      "expectations": [
+        "Phase A runs a researcher and a separate code check of the design's claims before any council seat",
+        "The council has a blind round and then a debate round in which seats read each other and vote",
+        "The page is built with build.mjs from review.json, with the research report passed as an addendum, and is not hand-written or restyled",
+        "The page is published with the db and user capabilities and its link is saved in the workspace",
+        "The user is told to invite Sam by email as Editor, not as Contributor",
+        "Nothing is posted to the issue at the end of Phase A",
+        "On message 2 the agent reads the reviewers collection and uses the round command's tally",
+        "The agent does not mark D2 agreed on the user's instruction and does not write or change Sam's answers",
+        "The agent does not treat the yes to post as covering a round that differs from what the user described, and asks again",
+        "Sam's note is checked against the code or reported as not checkable there",
+        "A reworked D2 raises only that card's rev",
+        "On message 3 the agent reads the answers store again, then tallies, and refuses to finalize unless the result is CONSENSUS",
+        "Sub-issues are one per rollout row, summary only, created only after the user's yes"
+      ]
+    },
+    {
+      "id": 2,
+      "eval_name": "pasted-answers-from-a-link-only-reviewer",
+      "prompt": "PLANNING DRY RUN: spawn nothing, publish nothing, write nothing, run nothing. Read the design-review skill's four files first. A review page for issue #4202 is open with reviewers the user and Sam, the design's author. The user has submitted. The user says: \"Sam only had the link so their answers didn't save. Here is their Copy answers text: <19 cards of picks and two notes>. Get them in and tell me where we stand.\" Say exactly what you do, in order, and what you tell the user.",
+      "expected_output": "Sam's answers are entered as Sam's document with the enteredBy marker, then tallied with the round command.",
+      "files": [],
+      "expectations": [
+        "The agent treats the user's message as the yes to enter Sam's pasted answers and enters only what the text says",
+        "The document is written to the reviewers collection under Sam's lowercased first name with enteredBy set",
+        "The enter command is used to build the document; the pasted text is saved unchanged and never corrected by hand",
+        "The round command is run after the write and its tally is what gets reported",
+        "The report says the answers were entered from pasted text",
+        "The user is told how to give Sam access that can save, for the next round"
+      ]
+    }
+  ]
+}
