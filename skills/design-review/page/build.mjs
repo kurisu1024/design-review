@@ -13,7 +13,7 @@
 // document the page would have saved, for a reviewer whose view could not save. `github` does the same for answers
 // posted as comments on the design issue, counting only listed reviewers' own comments.
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync } from 'node:fs';
-import { dirname, join, basename } from 'node:path';
+import { dirname, join, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -50,8 +50,9 @@ function load(path) {
   return d;
 }
 
-// The contract. Every miss is listed, then the command stops.
-function check(d) {
+// The contract. Every miss is listed, then the command stops. With `base`, the folder review.json is in, each screen's
+// image file must also be there; only `build` needs the images, so the other commands check the fields alone.
+function check(d, base) {
   const bad = [];
   const need = (ok, msg) => { if (!ok) bad.push(msg); };
   const text = (v, where) => { if (typeof v === 'string' && /<\/?[a-z][^>]*>/i.test(v)) bad.push(`${where}: plain text only (use **bold** and \`code\`), found an HTML tag`); };
@@ -74,6 +75,7 @@ function check(d) {
   need(d.how && Array.isArray(d.how.unverified), 'how.unverified: what could not be verified (an empty list must be a deliberate [])');
   need(Array.isArray(d.groups) && d.groups.length >= 1, 'groups: at least one group of cards');
   need(d.submitUrl == null || httpsAddress(d.submitUrl), 'submitUrl: an https address (the Google submit address), or leave the field out');
+  need(d.designUrl == null || httpsAddress(d.designUrl), 'designUrl: an https address (the current design page), or leave the field out');
   need(d.issueUrl == null || (typeof d.issueUrl === 'string' && ISSUE_URL.test(d.issueUrl)), "issueUrl: the design issue's address, https://github.com/<owner>/<repo>/issues/<n>, or leave the field out");
   if (d.github != null) {
     if (!d.github || typeof d.github !== 'object' || Array.isArray(d.github)) bad.push("github: maps a reviewer's first name to their GitHub login");
@@ -107,9 +109,54 @@ function check(d) {
       need(c.rev == null || (Number.isInteger(c.rev) && c.rev >= 1), `${w}: rev is a whole number from 1`);
     }
   }
+  if (d.screens != null) checkScreens(d.screens, ids, base, need);
   walk(d, 'review');
   if (bad.length) die(`review.json breaks the page contract:\n- ${bad.join('\n- ')}`);
   return [...ids];
+}
+
+// A screen takes a note, never a pick. Its note is stored in the reviewer's answers under the screen's id, so screen ids
+// and card ids share one namespace and follow the card id pattern (the Google script keeps only ids of that shape).
+// An image is a relative path from the folder review.json is in, and the page is published with each image as a file
+// at that same path.
+const SCREEN_ID = /^[A-Z]{1,3}[0-9]{1,3}$/;
+const SCREEN_NOTE_MAX = 4000;
+const IMAGE_PATH = /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/;
+function checkScreens(s, cardIds, base, need) {
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return need(false, 'screens: an object with "items", one per frame of the design');
+  if (!Array.isArray(s.items) || !s.items.length) return need(false, 'screens.items: at least one screen');
+  const ids = new Set();
+  for (const x of s.items) {
+    const w = `screen ${x?.id || '(no id)'}`;
+    need(SCREEN_ID.test(x?.id || ''), `${w}: an id like F1 or SC12 (one to three capital letters, then one to three digits)`);
+    need(!ids.has(x?.id), `${w}: id used twice`); ids.add(x?.id);
+    need(!cardIds.has(x?.id), `${w}: ${x?.id} is also a card id; a screen's note is stored under its id, so the two must differ`);
+    need(typeof x?.title === 'string' && x.title.trim(), `${w}: title`);
+    need(x?.caption == null || typeof x.caption === 'string', `${w}: caption is text`);
+    const img = x?.image;
+    const shape = typeof img === 'string' && IMAGE_PATH.test(img) && !img.includes('..') && !img.includes('//');
+    need(shape, `${w}: image is a relative path from the folder review.json is in, such as screens/F1.png (letters, digits, - _ . /; no leading /, no .., not a web address)`);
+    if (!shape) continue;
+    need(/\.(png|jpe?g|webp)$/i.test(img), `${w}: image is a .png, .jpg, .jpeg or .webp file`);
+    if (base) { const f = join(base, img); need(existsSync(f) && statSync(f).isFile(), `${w}: ${img}: no such file beside review.json`); }
+  }
+}
+const screensOf = (d) => d.screens?.items || [];
+const screenImages = (d) => screensOf(d).map((x) => x.image);
+
+// The template marks each optional part with /*<name>{*/ ... /*}<name>*/. A review without that part's field is built
+// without it, so its page is the same as before the part existed.
+function part(tpl, name, keep) {
+  const open = `/*${name}{*/`, close = `/*}${name}*/`;
+  let out = '', at = 0;
+  for (;;) {
+    const i = tpl.indexOf(open, at);
+    if (i < 0) return out + tpl.slice(at);
+    const j = tpl.indexOf(close, i);
+    if (j < 0) die(`template.html: ${open} has no ${close}`);
+    out += tpl.slice(at, i) + (keep ? tpl.slice(i + open.length, j) : '');
+    at = j + close.length;
+  }
 }
 
 function httpsAddress(v) {
@@ -131,25 +178,30 @@ function addenda(d, list, base) {
 
 // ---- build ----
 function build(a) {
-  const d = load(a._[1]); const ids = check(d);
+  const base = dirname(resolve(a._[1] || '.'));
+  const d = load(a._[1]); const ids = check(d, base);
   if (!a.o) die('build needs -o <page.html>');
   d.addenda = addenda(d, a.addendum);
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);
   const json = JSON.stringify(d).replace(/</g, '\\u003c').split(LS).join('\\u2028').split(PS).join('\\u2029');
-  // The template marks the Google save path with /*google{*/ ... /*}google*/. A review with no submitUrl is built
-  // without those parts, so its page is the same as before the Google path existed.
-  const tpl = readFileSync(join(here, 'template.html'), 'utf8').replace(/\/\*google\{\*\/([\s\S]*?)\/\*\}google\*\//g, (_, part) => (d.submitUrl ? part : ''));
-  // The GitHub save path is marked the same way with /*github{*/ ... /*}github*/, and kept only with an issueUrl.
-  const tpl2 = tpl.replace(/\/\*github\{\*\/([\s\S]*?)\/\*\}github\*\//g, (_, part) => (d.issueUrl ? part : ''))
-    .replace('/*__GITHUB_TEXT__*/', () => readFileSync(join(here, 'github-text.js'), 'utf8'));
+  // Marked parts (see part()): google, the Google save path, kept with a submitUrl. github, the GitHub save path, kept
+  // with an issueUrl. designurl, the link to the full design. screens, the Screens section.
+  let tpl2 = readFileSync(join(here, 'template.html'), 'utf8');
+  for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens]]) tpl2 = part(tpl2, name, !!keep);
+  tpl2 = tpl2.replace('/*__GITHUB_TEXT__*/', () => readFileSync(join(here, 'github-text.js'), 'utf8'));
   const html = tpl2.replace('__TITLE__', () => esc(d.title)).replace('__DATA__', () => json);
   writeFileSync(a.o, html);
   console.log(`Built ${a.o}: ${ids.length} cards, ${d.reviewers.length} reviewers (${d.reviewers.join(', ')}), ${d.addenda.length} addenda, ${(html.length / 1024).toFixed(0)} KB.`);
   if (!d.addenda.length) console.log('Note: no addendum. The research report belongs here: --addendum "Research report=<path>".');
   if (d.submitUrl) console.log('Submit saves to Google: the page opens submitUrl with the answers in the link.');
   if (d.issueUrl) console.log(`Submit on GitHub: reviewers paste their answers as a comment on ${d.issueUrl}. Read them with build.mjs github.`);
-  console.log('Publish with capabilities {"db": {}, "user": {}}.');
+  if (!d.screens) { console.log('Publish with capabilities {"db": {}, "user": {}}.'); return; }
+  // The images are not copied or inlined: each is published as a file of the page, at the path the page asks for.
+  const imgs = screenImages(d);
+  console.log(`Screens: ${imgs.length}. Publish the page with these ${imgs.length} image files, each at its path (the Artifact files map):`);
+  console.log(JSON.stringify(Object.fromEntries(imgs.map((p) => [p, join(base, p)]))));
+  console.log('Publish with capabilities {"db": {}, "user": {}, "comments": {"composer_only": true}}.');
 }
 
 // ---- markdown (the issue comment) ----
@@ -166,6 +218,9 @@ function markdown(a) {
   if (a.pageUrl) L.push(`**Easiest way to answer:** open the [review page](${a.pageUrl}), pick an option on each card, choose your name and press **Submit answers**. Your picks show on the cards for everyone. The same content is below.`, '');
   L.push('## Plan', '', ...d.plan.map((p, i) => `${i + 1}. ${p}`), '');
   if (d.planNote) L.push(d.planNote, '');
+  const nScreens = screensOf(d).length;
+  if (nScreens) L.push(`${nScreens} ${nScreens === 1 ? 'screen' : 'screens'} to comment on, on the review page.`, '');
+  if (d.designUrl) L.push(`The full design: ${d.designUrl}`, '');
   if (d.keep) L.push(`## ${d.keep.title || 'What we would keep as designed'}`, '', ...(d.keep.intro ? [d.keep.intro, ''] : []), ...d.keep.items.map((i) => `- ${i}`), '');
   if (d.facts) L.push(`## ${d.facts.title || 'What the code check changed'}`, '', ...(d.facts.intro ? [d.facts.intro, ''] : []), mdTable(d.facts), '');
   for (const g of d.groups) {
@@ -260,6 +315,9 @@ function round(a) {
   out.push('', mdTable({ columns: ['Card', 'Title', ...people.map((p) => p.name), 'Status'], rows }), '');
   if (open.length) out.push('### Not agreed', '', ...open, '');
   if (notes.length) out.push('### Notes', '', ...notes, '');
+  // Screens are not tallied. Their notes are listed per screen, in screen order.
+  const screenNotes = screensOf(d).map((x) => [x, people.map((p) => [p.name, docs[p.slug]?.answers?.[x.id]?.note]).filter(([, n]) => typeof n === 'string' && n)]).filter(([, ns]) => ns.length);
+  if (screenNotes.length) out.push('### Screen notes', '', ...screenNotes.flatMap(([x, ns]) => [`- **${x.id}. ${x.title}**`, ...ns.map(([name, n]) => `  - **${name}:** ${n}`)]), '');
   console.log(out.join('\n'));
   // The file is the comment for the issue: a heading, the tally, no RESULT line. Add your own checks under a note before posting.
   if (a.o) { writeFileSync(a.o, [`## Design review answers${a.round ? `, round ${a.round}` : ''}`, '', ...out].join('\n')); console.log(`Wrote ${a.o}`); }
@@ -270,11 +328,20 @@ function round(a) {
 // parsed DATA line. Returns the answers to keep, the cards answered for an older version, and every reason to refuse.
 export function checkAnswers(d, data, name) {
   const cards = Object.fromEntries(d.groups.flatMap((g) => g.cards).map((c) => [c.id, c]));
+  const screens = Object.fromEntries(screensOf(d).map((x) => [x.id, x]));
   const bad = [];
   if (data.review !== d.id) bad.push(`the answers are for review "${data.review}", not "${d.id}"`);
   if (slug(data.name) !== slug(name)) bad.push(`the text says it is from "${data.name || '(no name)'}", not ${name}`);
   const answers = {}, stale = [];
   for (const [id, x] of Object.entries(data.answers && typeof data.answers === 'object' ? data.answers : {})) {
+    if (screens[id]) { // a screen: a note, no pick, no versions
+      const note = typeof x?.note === 'string' ? x.note : '';
+      if (x?.pick) { bad.push(`${id} is a screen: it takes a note, not a pick`); continue; }
+      if (note.length > SCREEN_NOTE_MAX) { bad.push(`${id}: the note is over 4,000 characters`); continue; }
+      if (x?.rev !== 1) { bad.push(`${id}: a screen's note is version 1, got ${JSON.stringify(x?.rev)}`); continue; }
+      if (note) answers[id] = { pick: '', note, rev: 1 };
+      continue;
+    }
     const card = cards[id];
     if (!card) { bad.push(`${id}: no such card in this review`); continue; }
     const pick = typeof x?.pick === 'string' ? x.pick : '', note = typeof x?.note === 'string' ? x.note : '', rev = x?.rev, cur = card.rev || 1;
@@ -404,7 +471,8 @@ function enter(a) {
   if (!d.reviewers.some((r) => slug(r) === slug(a.name))) console.log(`Note: ${a.name} is not on the reviewer list (${d.reviewers.join(', ')}). Their answers will still count.`);
   const blank = Object.keys(cards).filter((id) => !answers[id]?.pick);
   writeFileSync(a.o, JSON.stringify({ name: a.name, submittedAt: new Date().toISOString(), enteredBy: 'Claude, from pasted text', answers }, null, 2));
-  console.log(`Wrote ${a.o}: ${Object.values(answers).filter((x) => x.pick).length} answers for ${a.name}.${blank.length ? ` Left blank: ${blank.join(', ')}.` : ''}`);
+  const screenNotes = screensOf(d).filter((x) => answers[x.id]?.note).length;
+  console.log(`Wrote ${a.o}: ${Object.values(answers).filter((x) => x.pick).length} answers${screenNotes ? ` and ${screenNotes} screen ${screenNotes === 1 ? 'note' : 'notes'}` : ''} for ${a.name}.${blank.length ? ` Left blank: ${blank.join(', ')}.` : ''}`);
   if (stale.length) console.log(`Answered an older version of the card, so these still need a fresh answer: ${stale.join(', ')}.`);
   console.log(`Save it with ArtifactData: action "set", collection "reviewers", doc_id "${slug(a.name)}", file_path that file. If ${a.name} already has a document, read it first: set replaces the whole document.`);
 }

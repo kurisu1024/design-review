@@ -104,7 +104,38 @@ a.btn[hidden]{display:none}
 /*}google*//*github{*/a.gh{display:inline-block;font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer;text-decoration:none}
 a.gh[hidden]{display:none}
 /*}github*/#out{width:100%;min-height:160px;font-family:var(--mono);font-size:14px}
+/*screens{*/.shots{display:grid;grid-template-columns:250px minmax(0,1fr);gap:20px;align-items:start}
+.shot-index{position:sticky;top:12px;z-index:2;background:var(--surface);border:2px solid var(--border);border-radius:16px;padding:10px}
+.shot-index ol{position:relative;list-style:none;padding:0;gap:2px;max-height:calc(100vh - 48px);overflow-y:auto}
+.shot-index a{display:flex;gap:10px;padding:6px 10px;border-radius:10px;color:var(--text);text-decoration:none;font-size:15px;line-height:1.35}
+.shot-index a:hover{background:var(--surface-2)}
+.shot-index a[aria-current="true"]{background:var(--info-subtle);box-shadow:inset 0 0 0 2px var(--brand)}
+.shot-index a:focus-visible{outline:3px solid var(--link);outline-offset:-3px}
+.shot-toggle{display:none}
+.shot-list{display:flex;flex-direction:column;gap:20px;min-width:0}
+.shot:focus{outline:none}.shot:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.shot-img{display:block;width:100%;padding:0;background:var(--bg);color:inherit;border:2px solid var(--border);border-radius:12px;overflow:hidden;cursor:zoom-in}
+.shot-img:hover{border-color:var(--border-strong)}
+.shot-img img{display:block;width:100%;height:auto}
+.shot-nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.shot-nav .talk{margin-left:auto}
+.shot-nav button:disabled{opacity:.45;cursor:default}
+dialog.shot-zoom{width:calc(100vw - 32px);height:calc(100vh - 32px);height:calc(100dvh - 32px);max-width:none;max-height:none;margin:auto;padding:0;background:var(--surface);color:var(--text);border:2px solid var(--border-strong);border-radius:16px}
+dialog.shot-zoom[open]{display:flex;flex-direction:column}
+dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparent)}
+.zoom-bar{display:flex;gap:12px;align-items:center;padding:10px 14px;border-bottom:2px solid var(--border)}
+.zoom-bar h3{flex:1;min-width:0}
+.zoom-body{flex:1;min-height:0;overflow:auto;padding:16px}
+.zoom-body img{display:block;max-width:none}
 @media (max-width:760px){
+  .shots{grid-template-columns:minmax(0,1fr)}
+  .shot-index{top:0;padding:8px}
+  .shot-toggle{display:block;width:100%;text-align:left}
+  .shot-index ol{display:none;max-height:60vh;margin-top:8px}
+  .shot-index.open ol{display:flex}
+  .shot{scroll-margin-top:76px}
+}
+/*}screens*/@media (max-width:760px){
   body{font-size:16px} h1{font-size:30px} h2{font-size:23px}
   .cols,.flow{grid-template-columns:minmax(0,1fr)}
 }
@@ -169,7 +200,8 @@ a.gh[hidden]{display:none}
 
   // ---- build the page once ----
   function build(){
-    var head=el('header','stack');add(head,el('p','meta',D.meta),el('h1',null,D.heading||D.title),el('p','lede',D.lede));
+    var head=el('header','stack');add(head,el('p','meta',D.meta),el('h1',null,D.heading||D.title),el('p','lede',D.lede));/*designurl{*/
+    if(D.designUrl){var dl=el('a',null,'Read the full design');dl.href=D.designUrl;dl.target='_blank';dl.rel='noopener';add(head,add(el('p'),dl))}/*}designurl*/
     var stats=el('div','grid3');
     if(D.keep&&D.keep.items)add(stats,add(el('div','stat'),el('b',null,String(D.keep.items.length)),el('span',null,D.keep.stat||'parts of the design we would not reopen')));
     D.groups.forEach(function(g){add(stats,add(el('div','stat'),el('b',null,String(g.cards.length)),el('span',null,g.stat||g.title)))});
@@ -188,7 +220,8 @@ a.gh[hidden]{display:none}
     D.groups.forEach(function(g){var s=section(g.id,g.title,g.intro);
       if(g.flow){var fl=el('div','flow');g.flow.forEach(function(l){var lane=el('div','lane');add(lane,el('h4',null,l.title));
         l.steps.forEach(function(st){add(lane,el('div','step'+(st.tone?' '+st.tone:''),st.text));if(st.then)add(lane,el('div','arrow','↓ '+st.then))});fl.appendChild(lane)});s.appendChild(fl)}
-      g.cards.forEach(function(c){s.appendChild(buildCard(c,g))});app.appendChild(s)});
+      g.cards.forEach(function(c){s.appendChild(buildCard(c,g))});app.appendChild(s)});/*screens{*/
+    app.appendChild(buildScreens());/*}screens*/
 
     var ro=section('rollout',D.rollout.title||'Proposed releases and pull requests',D.rollout.intro);add(ro,table(D.rollout));if(D.rollout.outro)add(ro,el('p','prose',D.rollout.outro));app.appendChild(ro);
 
@@ -246,24 +279,24 @@ a.gh[hidden]{display:none}
   function hasContent(d){return !!d&&Object.keys(d).some(function(k){return d[k]&&(d[k].pick||d[k].note)})}
   function save(){try{localStorage.setItem(KEY,JSON.stringify(local))}catch(e){}}
   function readControls(){var d=draft();cards.forEach(function(c){var u=ui[c.id],pick='',old=d[c.id]||{};u.radios.forEach(function(r){if(r.checked)pick=r.value});
-      var next={pick:pick,note:u.note.value.trim(),rev:(pick&&pick===old.pick&&old.rev)?old.rev:(c.rev||1)};if(old.stale&&!pick)next.stale=true;d[c.id]=next});save()}
+      var next={pick:pick,note:u.note.value.trim(),rev:(pick&&pick===old.pick&&old.rev)?old.rev:(c.rev||1)};if(old.stale&&!pick)next.stale=true;d[c.id]=next});/*screens{*/screenNotesRead(d);/*}screens*/save()}
   // Draft -> controls. A pick made for an older version of a card, or for an option that is gone, is not shown:
   // the reviewer has to choose again.
   function loadControls(){var d=draft();cards.forEach(function(c){var u=ui[c.id],a=d[c.id];
       if(a&&a.pick&&((a.rev||1)!==(c.rev||1)||!optOf(c,a.pick))){a.pick='';a.rev=c.rev||1;a.stale=true}
-      u.radios.forEach(function(r){r.checked=!!(a&&a.pick)&&r.value===a.pick});u.note.value=a?(a.note||''):''});save()}
+      u.radios.forEach(function(r){r.checked=!!(a&&a.pick)&&r.value===a.pick});u.note.value=a?(a.note||''):''});/*screens{*/screenNotesLoad(d);/*}screens*/save()}
   // First sight of this reviewer's saved answers: fill the cards they have not touched in this browser.
   function hydrate(){var sv=shared[current];if(!current||!sv||!sv.answers||hydrated[current])return;hydrated[current]=1;var d=draft();
-    cards.forEach(function(c){var a=sv.answers[c.id],l=d[c.id];if(!a||(l&&(l.pick||l.note||l.stale)))return;d[c.id]={pick:a.pick||'',note:a.note||'',rev:a.rev||1}});loadControls()}
+    cards.forEach(function(c){var a=sv.answers[c.id],l=d[c.id];if(!a||(l&&(l.pick||l.note||l.stale)))return;d[c.id]={pick:a.pick||'',note:a.note||'',rev:a.rev||1}});/*screens{*/screenNotesHydrate(sv,d);/*}screens*/loadControls()}
   // The reviewer changed. Nothing shown for one name is carried to another: the controls are reloaded from the
   // new name's own draft or saved answers. The one exception is answers made before any name was chosen, or while
   // a new name is being typed: those belong to whoever is answering, so they follow the name.
   function setWho(typing){var name=who(),next=slug(name);local.who=name;if(next===current){save();return}
     if((current===''||typing)&&!hasContent(local.drafts[next])){local.drafts[next]=local.drafts[current]||{};delete local.drafts[current]}
     current=next;hydrate();loadControls()}
-  function mineDoc(){var ans={},d=draft();cards.forEach(function(c){var a=d[c.id];if(a&&(a.pick||a.note))ans[c.id]={pick:a.pick||'',note:a.note||'',rev:a.rev||c.rev||1}});return ans}
+  function mineDoc(){var ans={},d=draft();cards.forEach(function(c){var a=d[c.id];if(a&&(a.pick||a.note))ans[c.id]={pick:a.pick||'',note:a.note||'',rev:a.rev||c.rev||1}});/*screens{*/screenNotesMine(ans,d);/*}screens*/return ans}
   function dirty(){var sv=shared[current],mine=mineDoc(),theirs=(sv&&sv.answers)||{};
-    return cards.some(function(c){var a=mine[c.id]||{pick:'',note:''},b=theirs[c.id]||{pick:'',note:''};return (a.pick||'')!==(b.pick||'')||(a.note||'')!==(b.note||'')||(!!a.pick&&(a.rev||1)!==(b.rev||1))})}
+    return cards.some(function(c){var a=mine[c.id]||{pick:'',note:''},b=theirs[c.id]||{pick:'',note:''};return (a.pick||'')!==(b.pick||'')||(a.note||'')!==(b.note||'')||(!!a.pick&&(a.rev||1)!==(b.rev||1))})/*screens{*/||screenNotesDirty(mine,theirs)/*}screens*/}
 
   function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={},answered=0,ppl=people(),d=draft();
     cards.forEach(function(c){var u=ui[c.id],st=cardState(c),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
@@ -290,7 +323,7 @@ a.gh[hidden]{display:none}
     // The copied text: lines for people, then one data line for the importer (build.mjs enter), which reads only that line.
     var lines=[(D.heading||D.title)+': answers from '+(who()||'(no name)'),''];
     cards.forEach(function(c){var a=d[c.id]||{};lines.push(c.id+'. '+c.title);lines.push('   Answer: '+(a.pick||'(not answered)'));if(a.note)lines.push('   Notes: '+a.note.replace(/\n/g,'\n          '))});
-    lines.push('','DATA (for import, leave this line as it is): '+JSON.stringify({review:D.id,name:who(),answers:mineDoc()}));
+    /*screens{*/screenNotesShow(lines,d);/*}screens*/lines.push('','DATA (for import, leave this line as it is): '+JSON.stringify({review:D.id,name:who(),answers:mineDoc()}));
     ui.out.value=lines.join('\n')}
 /*google{*/  function b64u(bytes){var t='';for(var i=0;i<bytes.length;i++)t+=String.fromCharCode(bytes[i]);return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
   function encode(obj){var json=JSON.stringify(obj);
@@ -309,7 +342,83 @@ a.gh[hidden]{display:none}
     if(linkState!=='ok'){e.preventDefault();savedNote='Still preparing. Press Submit again.';refresh();return}
     savedNote='A Google tab opened to save your answers. It should say Saved.';refresh()}
 /*}google*/
-  function submit(){var name=who(),id=current;if(!id||id!==slug(name)){savedNote='Choose your name first.';refresh();ui.who.focus();return}
+/*screens{*/  // ---- Screens: every frame of the design in its own card, all on the page at once. The viewer's comment mode pins
+  // comments to page elements, so a screen is never hidden. A screen takes a note, never a pick: the note is kept in the
+  // reviewer's answers under the screen's id (build.mjs refuses a screen id that is also a card id), like a card's note.
+  var shots=[],shotNav=null,shotList=null,shotToggle=null,shotMark=-2,comments=null,zoom=null,zoomTitle=null,zoomImg=null,zoomClose=null,zoomFrom=null;
+  function plain(s){return String(s==null?'':s).replace(/\*\*([^*]+)\*\*/g,'$1').replace(/`([^`]+)`/g,'$1')}
+  function buildScreens(){var S=D.screens,n=S.items.length,s=section('screens','Screens',S.intro),wrap=el('div','shots'),list=el('div','shot-list');
+    shotNav=el('nav','shot-index');shotNav.setAttribute('aria-label','Screens');shotList=el('ol');
+    shotToggle=el('button','ghost shot-toggle','Screens: all '+n);shotToggle.type='button';shotToggle.setAttribute('aria-expanded','false');
+    shotToggle.addEventListener('click',function(){showIndex(!shotNav.classList.contains('open'))});
+    S.items.forEach(function(x,i){
+      var link=el('a');link.href='#screen-'+x.id;add(link,el('span','num',String(i+1)),el('span',null,x.title));
+      link.addEventListener('click',function(e){e.preventDefault();showIndex(false);goScreen(i)});shotList.appendChild(add(el('li'),link));
+      var card=el('article','card shot');card.id='screen-'+x.id;card.setAttribute('data-comment-target','');card.tabIndex=-1;
+      var h=el('header');add(h,el('span','num',x.id),el('h3',null,x.title),el('span','meta',(i+1)+' of '+n));card.appendChild(h);
+      if(x.caption)card.appendChild(el('p','prose',x.caption));
+      var pic=el('button','shot-img'),img=document.createElement('img');pic.type='button';pic.setAttribute('aria-label','Open '+plain(x.title)+' at full size');
+      img.loading='lazy';img.decoding='async';img.alt=plain(x.title);img.src=x.image;pic.appendChild(img);
+      pic.addEventListener('click',function(){openZoom(x,pic)});card.appendChild(pic);
+      var bar=el('div','shot-nav'),prev=el('button','ghost','Previous'),next=el('button','ghost','Next'),talk=el('button','talk','Comment on this screen');
+      prev.type=next.type=talk.type='button';prev.disabled=i===0;next.disabled=i===n-1;talk.hidden=true;
+      prev.addEventListener('click',function(){goScreen(i-1)});next.addEventListener('click',function(){goScreen(i+1)});
+      talk.addEventListener('click',function(){commentOn(card)});add(bar,prev,next,talk);card.appendChild(bar);
+      var others=el('div','others'),nl=el('label','note','Your note on this screen'),note=document.createElement('textarea');nl.appendChild(note);add(card,others,nl);
+      list.appendChild(card);shots.push({x:x,card:card,link:link,talk:talk,note:note,others:others})});
+    add(shotNav,shotToggle,shotList);add(wrap,shotNav,list);s.appendChild(wrap);return s}
+  // Screen notes ride with the card answers: the draft, the saved document, Copy answers and both submit paths.
+  function screenNotesRead(d){shots.forEach(function(s){d[s.x.id]={pick:'',note:s.note.value.trim(),rev:1}})}
+  function screenNotesLoad(d){shots.forEach(function(s){var a=d[s.x.id];s.note.value=a?(a.note||''):''})}
+  function screenNotesHydrate(sv,d){shots.forEach(function(s){var a=sv.answers[s.x.id],l=d[s.x.id];if(!a||(l&&l.note))return;d[s.x.id]={pick:'',note:a.note||'',rev:1}})}
+  function screenNotesMine(ans,d){shots.forEach(function(s){var a=d[s.x.id];if(a&&a.note)ans[s.x.id]={pick:'',note:a.note,rev:1}})}
+  function screenNotesDirty(mine,theirs){return shots.some(function(s){return ((mine[s.x.id]||{}).note||'')!==((theirs[s.x.id]||{}).note||'')})}
+  function screenNotesShow(lines,d){var ppl=people();shots.forEach(function(s){s.others.textContent='';
+      ppl.forEach(function(p){var a=shared[p.slug]&&shared[p.slug].answers&&shared[p.slug].answers[s.x.id];
+        if(a&&a.note){var line=el('p');add(line,el('b',null,p.name+': '));line.appendChild(document.createTextNode(a.note));s.others.appendChild(line)}});
+      var a=d[s.x.id];if(a&&a.note){lines.push(s.x.id+'. '+s.x.title);lines.push('   Notes: '+a.note.replace(/\n/g,'\n          '))}})}
+  // Moving: the index, Previous and Next, and the arrow keys. The address follows as #screen-<id>.
+  function showIndex(on){shotNav.classList.toggle('open',on);shotToggle.setAttribute('aria-expanded',String(on))}
+  function smooth(){try{return !window.matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false}}
+  function goScreen(i,jump){if(i<0||i>=shots.length)return;var c=shots[i].card,h='#screen-'+shots[i].x.id;
+    c.scrollIntoView({block:'start',behavior:(jump||!smooth())?'auto':'smooth'});try{c.focus({preventScroll:true})}catch(e){}
+    if(location.hash!==h){try{history.replaceState(null,'',h)}catch(e){try{location.replace(h)}catch(e2){}}}
+    markScreen(i)}
+  // The screen being read: the lowest one whose top is above a third of the window, else the first one in view; -1 if none.
+  function currentScreen(){var cur=-1,h=window.innerHeight;
+    for(var i=0;i<shots.length;i++){var r=shots[i].card.getBoundingClientRect();if(r.bottom>0&&r.top<h&&(cur<0||r.top<=h/3))cur=i}return cur}
+  function markScreen(i){if(i===shotMark)return;shotMark=i;
+    shots.forEach(function(s,k){if(k===i)s.link.setAttribute('aria-current','true');else s.link.removeAttribute('aria-current')});
+    shotToggle.textContent=i<0?'Screens: all '+shots.length:'Screens: '+(i+1)+' of '+shots.length;
+    if(i>=0){var L=shots[i].link,o=shotList,t=L.offsetTop,b=t+L.offsetHeight;if(t<o.scrollTop)o.scrollTop=t-8;else if(b>o.scrollTop+o.clientHeight)o.scrollTop=b-o.clientHeight+8}}
+  function fromHash(){var m=/^#screen-([A-Za-z0-9]+)$/.exec(location.hash||'');if(!m)return;
+    for(var i=0;i<shots.length;i++)if(shots[i].x.id===m[1]){goScreen(i,true);return}}
+  // Comment on this screen opens the viewer's own comment composer on the card. It shows only where this view can comment,
+  // and is called only from the click. A soft refusal ({opened:false}) does nothing; a permanent one hides the buttons.
+  function commentOn(card){if(!comments)return;var p;
+    try{p=comments.openComposer({element:card})}catch(e){p=Promise.reject(e)}
+    Promise.resolve(p).then(function(){},function(e){var c=e&&e.code;
+      if(c==='unavailable'||c==='forbidden'||c==='not_granted'||c==='capability_disabled'||c==='capability_removed'){comments=null;shots.forEach(function(s){s.talk.hidden=true})}})}
+  // Full size: a modal dialog that scrolls both ways. Esc, a click outside the image and Close shut it; focus goes back.
+  function makeZoom(){zoom=document.createElement('dialog');zoom.className='shot-zoom';zoom.setAttribute('aria-labelledby','shot-zoom-title');
+    var bar=el('div','zoom-bar'),body=el('div','zoom-body');zoomTitle=el('h3');zoomTitle.id='shot-zoom-title';zoomClose=el('button','ghost','Close');zoomClose.type='button';
+    body.tabIndex=0;body.setAttribute('aria-label','The screen at full size. Scroll to see all of it.');zoomImg=document.createElement('img');body.appendChild(zoomImg);
+    add(bar,zoomTitle,zoomClose);add(zoom,bar,body);document.body.appendChild(zoom);
+    zoomClose.addEventListener('click',function(){zoom.close()});
+    zoom.addEventListener('click',function(e){if(e.target===zoom||e.target===body)zoom.close()});
+    zoom.addEventListener('close',function(){zoomImg.removeAttribute('src');if(zoomFrom)zoomFrom.focus()})}
+  function openZoom(x,from){if(!zoom)makeZoom();if(!zoom.showModal){window.open(x.image,'_blank','noopener');return}
+    zoomFrom=from;zoomTitle.textContent='';zoomTitle.appendChild(fmt(x.title));zoomImg.alt=plain(x.title);zoomImg.src=x.image;zoom.showModal();zoomClose.focus()}
+  function screensReady(){
+    document.addEventListener('keydown',function(e){if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+      if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||(zoom&&zoom.open))return;
+      var t=e.target;if(t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))return;
+      var i=currentScreen();if(i<0)return;var j=i+(e.key==='ArrowRight'?1:-1);if(j<0||j>=shots.length)return;e.preventDefault();goScreen(j)});
+    var ticking=false;window.addEventListener('scroll',function(){if(ticking)return;ticking=true;requestAnimationFrame(function(){ticking=false;markScreen(currentScreen())})},{passive:true});
+    window.addEventListener('hashchange',fromHash);fromHash();
+    // Asking for the capability is not a comment: nothing opens until a viewer presses the button.
+    if(window.claude&&window.claude.use)Promise.resolve().then(function(){return window.claude.use('comments')}).then(function(c){if(!c)return;comments=c;shots.forEach(function(s){s.talk.hidden=false})},function(){})}
+/*}screens*/  function submit(){var name=who(),id=current;if(!id||id!==slug(name)){savedNote='Choose your name first.';refresh();ui.who.focus();return}
     if(saving||!db)return;saving=true;savedNote='';refresh();
     var doc={name:name,submittedAt:new Date().toISOString(),answers:mineDoc()},ref=db.collection('reviewers').doc(id),tries=0;
     (function go(){ref.set(doc).then(function(){saving=false;hydrated[id]=1;savedNote='Saved for the team at '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+'.';refresh()},
@@ -326,7 +435,7 @@ a.gh[hidden]{display:none}
       window.claude.use('user').then(function(u){return u?u.can('data.write'):null}).then(function(c){if(c===false){mode='local';refresh()}},function(){})},
       function(){mode='local';refresh()})}
 
-  build();loadControls();
+  build();loadControls();/*screens{*/screensReady();/*}screens*/
   // A change of name never reads the controls: they still show the previous reviewer's picks at that moment.
   document.addEventListener('change',function(e){savedNote='';if(e.target===ui.who){ui.other.hidden=ui.who.value!=='*';setWho(false)}else if(e.target!==ui.other)readControls();refresh()});
   document.addEventListener('input',function(e){savedNote='';if(e.target===ui.other)setWho(true);else if(e.target!==ui.who)readControls();refresh()});
