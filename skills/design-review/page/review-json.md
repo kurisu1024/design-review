@@ -12,6 +12,8 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 | `meta` | yes | One line: project, issue, whose design, date, who it is for. |
 | `lede` | yes | The outcome in two or three sentences. Also opens the issue comment. |
 | `submitUrl` | no | The Google submit address, `https://…`. Only for a review that saves through Google (`../google/setup.md`). With it, Submit answers opens that address in a new tab with the answers in the link, and Google saves them. Without it, the page is built exactly as before. |
+| `designUrl` | no | The address of the current design page, `https://…`. The page shows it near the top as "Read the full design", opening in a new tab, and the issue comment names it in one line. |
+| `screens` | no | The design's frames, for people to look at and leave a note on. See "Screens" below. Without it, the page is built exactly as before. |
 | `issueUrl` | no | The design issue's address, `https://github.com/<owner>/<repo>/issues/<n>`. With it, the page gets a Submit on GitHub button: it copies the answers as a comment and opens the issue. |
 | `github` | no | Each reviewer's GitHub login, by first name: `{"Sam": "samdev"}`. Every name must be on `reviewers`. Only comments by these logins count as answers (`build.mjs github`). Change it with `build.mjs invite` and `revoke`. The skill fills `issueUrl` and `github` at intake. |
 | `reviewers` | yes | First names of the people who must agree. A card is agreed when all of them, and anyone else who submits, pick the same option. |
@@ -46,6 +48,31 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 `"open": true` marks an option that is not a resolution, such as Discuss. A card where everyone picks an open option counts as not agreed. Every change card needs one.
 
 Changing an option's `value` after answers exist orphans those answers. Raise `rev` in the same edit.
+
+## Screens
+
+```json
+"screens": {
+  "intro": "One line about the screens. Optional.",
+  "items": [
+    { "id": "F1", "title": "Warehouses before setup: the checklist", "caption": "What the frame shows.", "image": "screens/F1.png" }
+  ]
+}
+```
+
+| Field | Required | What it is |
+|---|---|---|
+| `items[]` | yes, one or more | One per frame, in the order people should read them. |
+| `id` | yes | Like a card id: one to three capital letters, then one to three digits (`F1`, `SC12`). Unique among screens, and never the same as a card id: a screen's note is stored under its id beside the card answers. Never renumber after the page is shared. |
+| `title` | yes | Plain text. Also the image's alt text. |
+| `caption` | no | Plain text: what the frame shows. |
+| `image` | yes | A path relative to the folder `review.json` is in, such as `screens/F1.png`: letters, digits, `-`, `_`, `.` and `/` only. Refused when it starts with `/`, holds `..`, is a web address, is not `.png`, `.jpg`, `.jpeg` or `.webp`, or the file is not there. |
+
+`build` does not copy or inline the images. It prints them as an Artifact `files` map, published path to file on disk, and the page is published with each image as a file at that same path. It also prints the capabilities a page with screens needs: `{"db": {}, "user": {}, "comments": {"composer_only": true}}`.
+
+The page shows a Screens section between the cards and the rollout. Every screen is on the page at once, one card each, with an index that jumps to any of them, Previous and Next, and the left and right arrow keys. `#screen-<id>` in the address opens at that screen. Each card is a comment target, so a comment pin left on a screen stays with it. **Comment on this screen** opens the viewer's comment composer on the card, and shows only for a viewer who can comment there. Every screen card also has a note box, **Your note on this screen**, for everyone else.
+
+A screen is never tallied. Its note travels with the reviewer's answers: under the screen's id, as `{ "pick": "", "note": "<text>", "rev": 1 }`, at most 4,000 characters, never a pick. It is in Submit answers, Copy answers (a line `F1. <title>` and its `Notes:`), Submit on GitHub and the Google submit. `build.mjs round` lists the notes under **Screen notes**, per screen.
 
 ## What the page stores
 
