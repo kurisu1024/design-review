@@ -63,7 +63,7 @@ Write every field in plain words for the design's author, not for the council: p
 
 - Before the build below: put the address from `<google>/submit-url.txt` in `review.json` as `submitUrl`. Submit on the page then opens Google with the answers in the link.
 - After publishing, add the review to `<google>/reviews.json`: `"<review id>": {"review": "<ws>/review.json", "page": "<the page link>"}`.
-- Then start the watcher in the background: `python3 <base>/google/watch.py`. It reads the list once, so start it again if it was already running. Its lines are handled in Phase B.
+- Then start the watcher as a background task whose output reaches this session, so each line it prints wakes you: `python3 <base>/google/watch.py`. Never detach it (`nohup`, `&`, a log file nobody reads): it can only prepare a record, and a reviewer's answers reach the page only when you act on its `WRITE` line. Act on each line as it arrives, as Phase B's table says. It reads the list once, so start it again if it was already running.
 
 Tell the user, in these words or close: reviewers need only the page link and to be signed in to their work Google account in that browser; Submit opens a Google tab that says Saved; other people's picks reach the page a little later. And the limits: the watcher runs only while a session keeps it running and the computer is awake; anyone holding both the watch address and the watch key can read each reviewer's name, picks and notes; the link has a length limit, so very long notes need Copy answers.
 
@@ -190,4 +190,5 @@ Neither writes to GitHub, so neither needs a yes beyond the command.
 | Put the watch address or key in `review.json`, the repo or a message | They stay in `<google>`. Only the submit address goes on a page. |
 | Count a comment from someone not on the review because their answer looks reasonable | Report it and offer `--invite`. Only a `WRITE` file goes to the page. |
 | Answer a screen comment by changing the design | Report it. A change goes through a card the people answer. |
+| Start the watcher detached and wait for "check the answers" | Run it as a background task whose output wakes you, and write each `WRITE` file when it arrives. Detached, a reviewer's Submit never reaches the page until someone asks. |
 | Fix a reviewer's comment, or ask a maintainer to | An edit by anyone but the author stops the comment counting. Ask the reviewer to comment again. |
