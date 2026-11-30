@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Tests the screens walkthrough in skills/design-review/page/build.mjs: the designUrl and screens fields, the image
+# rules, the Screens section built into the page only when a review has screens, and the lines the issue comment gets.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+b="$PWD/skills/design-review/page/build.mjs"; ex="$PWD/skills/design-review/page/review.example.json"
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+bad=0; q="'"
+ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
+# The page's own script: the one inline <script> without attributes. It must parse.
+script_of(){ node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8").match(/<script>([\s\S]*?)<\/script>/);if(!s)process.exit(1);process.stdout.write(s[1])' "$1"; }
+parses(){ script_of "$1" >"$tmp/page.js" && node --check "$tmp/page.js"; }
+
+# A review folder: review.json beside a screens folder with two images (the build checks only that each file is there)
+mkdir -p "$tmp/r/screens"; printf 'png' >"$tmp/r/screens/F1.png"; printf 'jpg' >"$tmp/r/screens/F2-b.jpg"
+with_screens(){ jq '.designUrl="https://example.test/design" | .screens={intro:"Each frame of the design.",items:[
+  {id:"F1",title:"Warehouses before setup: the checklist",caption:"What the frame shows, with **bold**.",image:"screens/F1.png"},
+  {id:"F2",title:"Receiving stock",image:"screens/F2-b.jpg"}]}' "$ex"; }
+with_screens >"$tmp/r/review.json"
+
+# no screens, no designUrl: the page carries none of the screens code, and it still parses
+node "$b" build "$ex" -o "$tmp/plain.html" >"$tmp/out" 2>&1
+ok "the example builds" '[ $? -eq 0 ] && [ -s "$tmp/plain.html" ]'
+ok "a page without screens carries none of the screens code or marker" '! grep -q "screens{\|}screens\|openComposer\|data-comment-target\|shot-\|Comment on this screen" "$tmp/plain.html"'
+ok "a page without designUrl carries none of its code or marker" '! grep -q "designurl{\|}designurl\|Read the full design" "$tmp/plain.html"'
+ok "and the build lists no images" '! grep -q "image files" "$tmp/out"'
+ok "the page script parses without screens" 'parses "$tmp/plain.html"'
+
+# with screens and designUrl
+node "$b" build "$tmp/r/review.json" -o "$tmp/s.html" >"$tmp/out" 2>&1
+ok "a review with screens builds" '[ $? -eq 0 ] && [ -s "$tmp/s.html" ]'
+ok "every screen id, title and image path is on the page" 'for x in "\"id\":\"F1\"" "\"id\":\"F2\"" "Warehouses before setup: the checklist" "Receiving stock" "\"image\":\"screens/F1.png\"" "\"image\":\"screens/F2-b.jpg\""; do grep -qF "$x" "$tmp/s.html" || exit 1; done'
+ok "each screen card is a comment target with id screen-<id>" 'grep -q "data-comment-target" "$tmp/s.html" && grep -qF "${q}screen-${q}+" "$tmp/s.html"'
+ok "the comment button opens the composer on the card" 'grep -q "Comment on this screen" "$tmp/s.html" && grep -q "openComposer({element:" "$tmp/s.html" && grep -qF "use(${q}comments${q})" "$tmp/s.html"'
+ok "no screens marker is left" '! grep -q "screens{\|}screens" "$tmp/s.html"'
+ok "designUrl is on the page as Read the full design, with no marker left" 'grep -q "Read the full design" "$tmp/s.html" && grep -qF "\"designUrl\":\"https://example.test/design\"" "$tmp/s.html" && ! grep -q "designurl{\|}designurl" "$tmp/s.html"'
+ok "the page script parses with screens" 'parses "$tmp/s.html"'
+ok "build prints every image file the page needs, as a files map" 'grep -q "2 image files" "$tmp/out" && [ "$(grep "^{" "$tmp/out" | jq -c "keys")" = "[\"screens/F1.png\",\"screens/F2-b.jpg\"]" ] && [ "$(grep "^{" "$tmp/out" | jq -r ".[\"screens/F1.png\"]")" = "$tmp/r/screens/F1.png" ]'
+ok "and the capabilities with comments" 'grep -qF "\"comments\": {\"composer_only\": true}" "$tmp/out"'
+ok "the screens are read from the folder review.json is in, wherever the build runs" '(cd / && node "$b" build "$tmp/r/review.json" -o "$tmp/s2.html" >/dev/null 2>&1)'
+
+# refused, nothing written: every miss is listed
+refused(){ # jq change on the screens review, text the error must hold
+  with_screens | jq "$1" >"$tmp/r/bad.json"; rm -f "$tmp/bad.html"
+  node "$b" build "$tmp/r/bad.json" -o "$tmp/bad.html" >"$tmp/err" 2>&1; local rc=$?
+  [ $rc -eq 1 ] && [ ! -e "$tmp/bad.html" ] && grep -qF -- "$2" "$tmp/err"; }
+ok "a missing image file is refused" 'refused ".screens.items[0].image=\"screens/F9.png\"" "screens/F9.png: no such file"'
+ok "an absolute image path is refused" 'refused ".screens.items[0].image=\"$tmp/r/screens/F1.png\"" "a relative path"'
+ok "a .. image path is refused" 'refused ".screens.items[0].image=\"../r/screens/F1.png\"" "a relative path"'
+ok "an http image is refused" 'refused ".screens.items[0].image=\"http://example.test/F1.png\"" "a relative path"'
+ok "a .gif is refused" 'printf gif >"$tmp/r/screens/F1.gif"; refused ".screens.items[0].image=\"screens/F1.gif\"" ".png, .jpg, .jpeg or .webp"'
+ok "a duplicate screen id is refused" 'refused ".screens.items[1].id=\"F1\"" "screen F1: id used twice"'
+ok "a bad screen id is refused" 'refused ".screens.items[0].id=\"f1\"" "an id like F1"'
+ok "a screen id must look like a card id, so a note survives the Google path" 'refused ".screens.items[0].id=\"Home-2\"" "an id like F1"'
+ok "a screen id equal to a card id is refused" 'refused ".screens.items[0].id=\"C1\"" "screen C1: C1 is also a card id"'
+ok "a screen with no title is refused" 'refused "del(.screens.items[0].title)" "title"'
+ok "HTML in a caption is refused" 'refused ".screens.items[0].caption=\"<img src=x>\"" "found an HTML tag"'
+ok "a screens object with no items is refused" 'refused ".screens.items=[]" "screens.items: at least one screen"'
+ok "a designUrl that is not https is refused" 'refused ".designUrl=\"http://example.test/design\"" "designUrl: an https address"'
+ok "every miss is listed at once" 'refused ".screens.items[0].image=\"screens/F9.png\" | .screens.items[1].id=\"bad\"" "screens/F9.png: no such file" && grep -q "an id like F1" "$tmp/err"'
+
+# markdown: one line for the screens and one for the design, only when present
+node "$b" markdown "$tmp/r/review.json" -o "$tmp/c.md" >/dev/null 2>&1
+ok "the comment says how many screens there are" 'grep -qx "2 screens to comment on, on the review page." "$tmp/c.md"'
+ok "the comment names the design" 'grep -qx "The full design: https://example.test/design" "$tmp/c.md"'
+ok "and holds no images" '! grep -q "screens/F1.png\|!\[" "$tmp/c.md"'
+ok "the lines follow the plan" '[ "$(grep -n "screens to comment on" "$tmp/c.md" | cut -d: -f1)" -gt "$(grep -n "^## Plan$" "$tmp/c.md" | cut -d: -f1)" ] && [ "$(grep -n "screens to comment on" "$tmp/c.md" | cut -d: -f1)" -lt "$(grep -n "^## " "$tmp/c.md" | sed -n 2p | cut -d: -f1)" ]'
+node "$b" markdown "$ex" -o "$tmp/plain.md" >/dev/null 2>&1
+ok "neither line without screens or designUrl" '! grep -q "to comment on\|The full design" "$tmp/plain.md"'
+
+# round: screens are not answered or tallied
+mkdir -p "$tmp/a/reviewers"
+printf '{"name":"Alex","answers":{"C1":{"pick":"Accept","rev":1},"D1":{"pick":"A: quantities first","rev":1}}}' >"$tmp/a/reviewers/alex.json"
+ok "round gives the same result with and without screens" '[ "$(node "$b" round "$ex" "$tmp/a")" = "$(node "$b" round "$tmp/r/review.json" "$tmp/a")" ]'
+
+# screen notes: a note on a screen is stored in the reviewer's answers under the screen's id, with no pick
+R="$tmp/r/review.json"
+paste(){ # file, name, answers-json: the page's Copy answers text
+  printf 'Example design review: answers from %s\n\nC1. Post usage per visit, when the visit completes\n   Answer: Accept\n\nF1. Warehouses before setup: the checklist\n   Notes: The checklist needs a skip.\n\nDATA (for import, leave this line as it is): {"review":"issue-0000-example","name":"%s","answers":%s}\n' "$2" "$2" "$3" >"$1"; }
+paste "$tmp/sn.txt" Sam '{"C1":{"pick":"Accept","note":"","rev":1},"F1":{"pick":"","note":"The checklist needs a skip.","rev":1}}'
+node "$b" enter "$R" "$tmp/sn.txt" --name Sam -o "$tmp/sam.json" >"$tmp/out" 2>&1
+ok "a screen note survives Copy answers text into enter" '[ "$(jq -c ".answers.F1" "$tmp/sam.json")" = "{\"pick\":\"\",\"note\":\"The checklist needs a skip.\",\"rev\":1}" ]'
+ok "and a screen is not reported as a blank card" '! grep -q "Left blank:.*F1" "$tmp/out"'
+ok "enter counts the screen note" 'grep -q ": 1 answers and 1 screen note for Sam\." "$tmp/out"'
+entered(){ paste "$tmp/x.txt" Sam "$1"; rm -f "$tmp/x.json"; node "$b" enter "$R" "$tmp/x.txt" --name Sam -o "$tmp/x.json" >"$tmp/err" 2>&1; local rc=$?; [ $rc -eq 1 ] && [ ! -e "$tmp/x.json" ] && grep -qF -- "$2" "$tmp/err"; }
+ok "a pick on a screen is refused" 'entered "{\"F1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}" "F1 is a screen: it takes a note, not a pick"'
+ok "a screen note over 4,000 characters is refused" 'entered "{\"F1\":{\"pick\":\"\",\"note\":\"$(printf "%04001d" 0)\",\"rev\":1}}" "F1: the note is over 4,000 characters"'
+ok "an id that is neither a card nor a screen is still refused" 'entered "{\"F9\":{\"pick\":\"\",\"note\":\"x\",\"rev\":1}}" "F9: no such card"'
+ok "without screens, a screen id is an unknown card" 'paste "$tmp/x.txt" Sam "{\"F1\":{\"pick\":\"\",\"note\":\"x\",\"rev\":1}}"; ! node "$b" enter "$ex" "$tmp/x.txt" --name Sam -o "$tmp/x.json" >"$tmp/err" 2>&1 && grep -q "F1: no such card" "$tmp/err"'
+
+# a GitHub comment with a screen note: github writes it
+jq '.issueUrl="https://github.com/acme/app/issues/42" | .github={"Alex":"alexdev","Sam":"samdev"}' "$R" >"$tmp/r/gh.json"
+node -e 'const fs=require("fs");const g=new Function(fs.readFileSync(process.argv[1],"utf8")+"\nreturn githubComment;")();process.stdout.write(g("issue-0000-example","Sam",fs.readFileSync(process.argv[2],"utf8")))' \
+  skills/design-review/page/github-text.js "$tmp/sn.txt" >"$tmp/sn.md"
+jq -n --rawfile body "$tmp/sn.md" '[{data:{repository:{issue:{comments:{nodes:[{url:"https://github.com/acme/app/issues/42#issuecomment-1",author:{login:"samdev"},editor:null,createdAt:"2026-11-27T10:00:00Z",updatedAt:"2026-11-27T10:00:00Z",body:$body}]}}}}}]' >"$tmp/c.json"
+rm -rf "$tmp/o"; node "$b" github "$tmp/r/gh.json" "$tmp/c.json" -o "$tmp/o" >"$tmp/out" 2>&1
+ok "a GitHub comment with a screen note is written with the note" 'grep -q "^WRITE Sam " "$tmp/out" && [ "$(jq -r .answers.F1.note "$tmp/o/sam.json")" = "The checklist needs a skip." ]'
+
+# round: screens are not tallied; their notes get their own section, in screen order
+rm -rf "$tmp/a"; mkdir -p "$tmp/a/reviewers"
+printf '{"name":"Alex","answers":{"C1":{"pick":"Accept","rev":1},"D1":{"pick":"A: quantities first","rev":1},"F2":{"pick":"","note":"Receiving looks right.","rev":1}}}' >"$tmp/a/reviewers/alex.json"
+printf '{"name":"Sam","answers":{"C1":{"pick":"Accept","rev":1},"D1":{"pick":"A: quantities first","rev":1},"F1":{"pick":"","note":"The checklist needs a skip.","rev":1}}}' >"$tmp/a/reviewers/sam.json"
+node "$b" round "$R" "$tmp/a" -o "$tmp/round.md" >"$tmp/out" 2>&1
+ok "screen notes do not stop consensus" '[ "$(tail -1 "$tmp/out")" = "RESULT: CONSENSUS agreed=2 open=0 waiting=0 cards=2" ]'
+ok "round prints the screen notes, per screen in screen order, with titles" 'grep -q "^### Screen notes$" "$tmp/out" && [ "$(grep -n "F1. Warehouses before setup" "$tmp/out" | cut -d: -f1)" -lt "$(grep -n "F2. Receiving stock" "$tmp/out" | cut -d: -f1)" ] && grep -q "Sam:\*\* The checklist needs a skip." "$tmp/out" && grep -q "Alex:\*\* Receiving looks right." "$tmp/out"'
+ok "and the round file holds them too" 'grep -q "^### Screen notes$" "$tmp/round.md" && grep -q "The checklist needs a skip." "$tmp/round.md"'
+ok "screens are not rows of the tally table" '! grep -q "^| F1 " "$tmp/out"'
+jq 'del(.answers.F2)' "$tmp/a/reviewers/alex.json" >"$tmp/a1" && mv "$tmp/a1" "$tmp/a/reviewers/alex.json"
+jq 'del(.answers.F1)' "$tmp/a/reviewers/sam.json" >"$tmp/a1" && mv "$tmp/a1" "$tmp/a/reviewers/sam.json"
+ok "no Screen notes section when there are none" '! node "$b" round "$R" "$tmp/a" | grep -q "Screen notes"'
+
+# the page: every screen card has a note box, and its note goes into the saved answers and the copy text
+ok "each screen card has a note box" 'grep -q "Your note on this screen" "$tmp/s.html"'
+ok "no note box code without screens" '! grep -q "Your note on this screen" "$tmp/plain.html"'
+
+[ "$bad" = 0 ] && echo "design-review screens ok" || exit 1

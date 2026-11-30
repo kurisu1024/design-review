@@ -85,6 +85,17 @@ ok("an answer to an older card version is kept as it is and noted",
 
 ok("an empty pick with a note is allowed", not sync.check(REVIEW, [row(C1={"pick": "", "note": "later", "rev": 1})])[1])
 
+# screens: a note under a screen's id, never a pick
+SCREENS = dict(REVIEW, screens={"items": [{"id": "F1", "title": "Checklist", "image": "screens/F1.png"}]})
+records, problems, _ = sync.check(SCREENS, [row(C1={"pick": "Accept", "note": "", "rev": 1}, F1={"pick": "", "note": "needs a skip", "rev": 1})])
+ok("a screen note is kept in the record", not problems and records["alex"]["answers"]["F1"] == {"pick": "", "note": "needs a skip", "rev": 1})
+for label, f1 in [("a pick on a screen", {"pick": "Accept", "note": "", "rev": 1}),
+                  ("a screen note over 4,000 characters", {"pick": "", "note": "x" * 4001, "rev": 1}),
+                  ("a screen note at another version", {"pick": "", "note": "x", "rev": 2})]:
+    records, problems, _ = sync.check(SCREENS, [row(F1=f1)])
+    ok("refused, never a record: " + label, sorted(problems) == [1] and not records)
+ok("without screens, a screen id is an unknown card", sorted(sync.check(REVIEW, [row(F1={"pick": "", "note": "x", "rev": 1})])[1]) == [1])
+
 tmp = tempfile.mkdtemp()
 try:
     path = os.path.join(tmp, "review.json")

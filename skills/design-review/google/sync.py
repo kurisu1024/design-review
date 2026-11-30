@@ -6,6 +6,7 @@ For each reviewer's row it checks the answers against the review, with no judgme
   - every answered card is in the review
   - every pick is one of that card's options, or empty
   - every answer names a version of the card that exists
+  - an answer under a screen's id is a note of at most 4,000 characters, with no pick, at version 1
 
 A row that passes becomes <out>/<name>.json, ready to be written to the page as it is, and a WRITE line is
 printed. A row that fails any check is not turned into a record: a CHECK line says why, and the row is saved as
@@ -44,9 +45,15 @@ def cards_of(review):
     return out
 
 
+def screens_of(review):
+    """Screen ids. A screen takes a note, never a pick, and its note is stored under its id like a card's answer."""
+    return {s["id"] for s in (review.get("screens") or {}).get("items", [])}
+
+
 def check(review, people):
     """Returns (records, problems, notes). records: slug -> record. problems and notes: row number -> list of text."""
     cards = cards_of(review)
+    screens = screens_of(review)
     listed = {slug(r) for r in review.get("reviewers", [])}
     uses = {}
     for p in people:
@@ -69,6 +76,17 @@ def check(review, people):
         doc = {}
         for card_id in sorted(answers):
             a = answers[card_id] if isinstance(answers[card_id], dict) else {}
+            if card_id in screens:
+                pick, note, rev = a.get("pick", ""), a.get("note", ""), a.get("rev", 1)
+                if pick:
+                    bad.append("screen %s has a pick; a screen takes a note only" % card_id)
+                elif not isinstance(note, str) or len(note) > 4000:
+                    bad.append("screen %s has a note that is not text or is over 4,000 characters" % card_id)
+                elif rev != 1 or isinstance(rev, bool):
+                    bad.append("screen %s is answered at a version other than 1" % card_id)
+                elif note:
+                    doc[card_id] = {"pick": "", "note": note, "rev": 1}
+                continue
             card = cards.get(card_id)
             if card is None:
                 bad.append("answers a card this review does not have (%s)" % clean(card_id))
