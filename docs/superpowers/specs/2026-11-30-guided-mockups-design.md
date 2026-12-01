@@ -1,17 +1,21 @@
-# Guided mock-ups: a clickable design on the review page
+# An easier review page, with guided mock-ups
 
 Status: waiting for approval. Nothing is built.
 
 ## Plan
 
 1. Approve this design.
-2. Prove the one risky part with a throwaway page: the review page reading and marking a screen inside a frame.
-3. Build the feature in four pull requests (Rollout). Version 0.4.0. The first fixes answers that can be lost today.
-4. Use it on the first review. Its paths are described in that review's own folder, not in this repo.
+2. Fix answers that can be lost today (PR 1).
+3. Make the page easier to use (PR 2). Stopping here is fine: PR 1 and PR 2 are useful without the mock-up.
+4. Prove the one risky part of the mock-up with a throwaway page: the review page reading and marking a screen inside a frame.
+5. Build the mock-up in three pull requests (PR 3 to PR 5). Version 0.4.0 ships with PR 2, and 0.5.0 with PR 5.
+6. Use it on the first review. Its jobs are described in that review's own folder, not in this repo.
 
 ## Why
 
 People who review a design with screens leave notes such as "I'm not really sure what I'm supposed to do". A row of pictures shows each screen and hides how one leads to the next. A note under a picture can't say which button it means. And the agents running the review have no way to answer on the page.
+
+The first reviewer to use a page of screens also said, on a call, what got in the way. Submit was at the very bottom, so the reviewer thought there was none. Choosing a name came last. Decisions, background and screens were one long scroll. And the reviewer didn't know what the issue was, what was already settled, or what they were being asked for.
 
 A guided mock-up lets a reviewer do the job the design describes, see what is new, point at anything, and leave a note there. Other reviewers, people and agents, see the same spot and can answer.
 
@@ -23,8 +27,9 @@ A guided mock-up lets a reviewer do the job the design describes, see what is ne
 - Every marked note is on the review page with its author, and agents can leave and answer them.
 - A first-time reviewer marks a spot and leaves a note with no instructions and no help.
 - Any design can use it by writing screens and one `demo.json`. It needs no code for each design.
+- A reviewer who opens the page knows who they are to it, what they're asked for, and where to send it, without scrolling.
 
-Non-goals: calculating anything from what a reviewer types, importing Figma, replacing the viewer's own comment threads, and voting on marked notes.
+Non-goals: calculating anything from what a reviewer types, importing Figma, and voting on marked notes.
 
 It fails, even if it works, if a reviewer argues with the mock-up instead of the design, if a note lands on the wrong spot, or if a note is lost without the reviewer being told.
 
@@ -36,9 +41,35 @@ It fails, even if it works, if a reviewer argues with the mock-up instead of the
 
 Decided with the user on November 30, 2026: guided paths, the What's new menu with two kinds of new, marked notes for people and agents, replies on the page, automatic republishing of notes, and that every marked note is answered or closed before a design is finalized.
 
+Also decided that day, after the call: a reviewer can be asked for screens only, the page has tabs with one screen at a time, marked notes replace the viewer's own comment button, and the page fixes are built before the mock-up.
+
 Guided paths, not a working copy of the app. Writing the app's rules a second time for each design is slow, and a bug in it looks like a fault in the design.
 
-## What the reviewer sees
+## An easier page
+
+**Who are you?** On the first visit a dialog asks, with one button for each reviewer, **Someone else** with a box to type a name, and **Just reading**. The browser remembers the answer. The bar shows "Answering as Sam", with a small **Not you?**. A name that isn't on the review is told at once that its answers count only after the owner adds it. Today the page remembers the name but asks for it at the end, and Submit refuses until it's chosen.
+
+**Your part.** After the name, the page opens on that person's work, with one line from `review.json` that says what's asked of them.
+
+```json
+"parts": { "Robin": { "asks": "screens", "line": "Look at the screens only. The 20 decisions are for Sam and Alex." } },
+"start": { "what": "One paragraph: what this is and whether it exists today.",
+           "settled": ["Earlier feedback that is already in."], "changed": ["What changed since the last round."] }
+```
+
+A person whose part is `screens` doesn't count toward any card, in the page, in `round`, and in `RESULT`. They see the cards read-only. Picks they made before stay in their record and are listed in the round report as not counted. Their notes count like anyone's. Everyone else's part is `all`, so a review with no `parts` behaves as today. `SKILL.md` asks, at intake, what each person is reviewing.
+
+**Tabs.** Start here (what this is, what's settled, what changed, the plan, the rollout, the runbook, how it was reviewed, and the reports), Decisions, and Screens. Each has its own address: `#start`, `#decisions`, `#screens`. A tab shows how many of its items the reviewer still has to do.
+
+**One screen at a time.** The Screens tab shows one screen, large, with its list beside it. The left and right arrow keys move between screens, and also in the full-size view. Earlier versions kept every screen on the page because the viewer's own comment pins need a visible element. Marked notes replace those, so `comments` is no longer declared and **Comment on this screen** goes away.
+
+**The bar stays at the bottom of the window** on every tab. It holds the name, Previous and Next for the tab that's open, what's unsent, Submit, and Copy. Today's bar is sticky only inside the last section, so nobody sees it until the end. It never covers the last item, leaves room for a phone's own bar, and steps aside while a phone's keyboard is open.
+
+**Submit says what it will do.** With nothing to send it's off and reads "Nothing to send yet". With changes it reads "Submit 3 changes". After a Google or GitHub submit the page can't see whether it was saved, so it reads "Sent. Waiting to appear", and the button stays on as **Send again** until the saved copy comes back the same. It's never off while something might be unsaved.
+
+**Who has answered what.** Every entry in the lists of cards and screens shows who left something there: a dot in that person's color and the name, such as "Brandon, Josh". Color is never the only sign. An entry with nothing from the reviewer says "Not seen by you". A filter shows only those.
+
+## What the reviewer sees in a mock-up
 
 ```text
 Job [ Set up inventory  v ]   Step 4 of 9   [What's new v]  [Mark a spot]  [Full window]
@@ -62,7 +93,7 @@ Marking finds what's under the pointer from positions on the screen, so a disabl
 
 **Notes.** The panel beside the screen lists this step's notes. Choosing a note scrolls to its pin, and choosing a pin opens its note. Under the mock-up, **All notes** lists every note by job and step, with a link that opens that step with the pin in view.
 
-A page with a mock-up has one place to write about a screen: a pin. Screens drawn as pictures move under a closed heading, **All screens as pictures**, and keep their note boxes there. A step whose picture has notes links to them. The viewer's own comment button doesn't show on steps.
+**Two kinds of note on any screen.** "Note on the whole screen" and "Mark a spot". A reviewer can leave as many as they want. Both work on mock-up steps and on screens that are pictures. A picture's spots are placed by position and drawn only while the picture is unchanged. A screen note saved by an earlier version shows as that person's note on the whole screen. Screens that aren't a step in any job stay in the Screens tab, after the jobs.
 
 **Replies.** Anyone can reply to a pin, a person's or an agent's. Agents' replies are labeled with the seat's name and "agent".
 
@@ -135,10 +166,10 @@ A pin is one entry in the reviewer's answers, beside the card picks and screen n
 
 | Part of the last line | Meaning |
 | --- | --- |
-| `setup-4` | The step |
-| `none-here-yard` | The mark, or `-` for a spot on no mark |
+| `setup-4` | The step, or a screen's id such as `F4` |
+| `none-here-yard` | The mark, `-` for a spot on no mark, or `*` for the whole screen, which has no position |
 | `42,50` or `42,50,20,10` | A spot or an area, in percent of that mark, or of the step for `-` |
-| `r1` | The step's version. With `-`, also `h` and a short hash of the step's file |
+| `r1` | The step's version. With `-`, also `h` and a short hash of the step's file or the picture |
 | `k7fq2xm` | The pin's key: six random characters. This is the pin's identity |
 | `t1wz9ab` | When it was last edited |
 | `>sam:7fq2xm`, `>agent:A3` | Optional. The note that this one replies to |
@@ -200,13 +231,14 @@ Every note, name, label and reason is set as text and never as markup. Step HTML
 | PR | What is in it | What people see once it merges | Runbook steps |
 | --- | --- | --- | --- |
 | PR 1 | The merge rule and `SYS1` for cards and screens, in every save path. `Code.gs` 0.4.0. The name fix and the storage warning | Answers survive a second browser, a cleared note stays cleared, and nothing else looks different | 1 to 3 |
-| PR 2 | `demo` in `review.json`, its checks, jobs and steps, typing, What's new, full window, phone, `--previous` | A review page with a clickable mock-up and the What's new menu | 4 to 8 |
-| PR 3 | Marking, pins, areas, the notes panel, All notes, replies by people, the round report | Reviewers mark spots and answer each other | 9 to 13 |
-| PR 4 | `demo-text`, `agent-note`, `close-note`, `--notes-only`, automatic republishing, `SKILL.md`, `council.md`, version 0.4.0 | Agents read, mark and answer on the same page | 14 to 17 |
+| PR 2 | Who are you, parts and the start box, tabs, one screen at a time, the bar, Submit's wording, who has answered what. Version 0.4.0 | A page that asks who you are, says what you're asked for, and always shows Submit | 4 to 8 |
+| PR 3 | `demo` in `review.json`, its checks, jobs and steps, typing, What's new, full window, phone, `--previous` | A review page with a clickable mock-up and the What's new menu | 9 to 13 |
+| PR 4 | Marking on steps and pictures, pins, areas, the notes panel, All notes, replies by people, the round report | Reviewers mark spots and answer each other | 14 to 18 |
+| PR 5 | `demo-text`, `agent-note`, `close-note`, `--notes-only`, automatic republishing, `SKILL.md`, `council.md`, version 0.5.0 | Agents read, mark and answer on the same page | 19 to 22 |
 
-PR 1 comes first because it fixes losses that can happen today. A review with no `demo` looks the same in all four. Its page changes only by PR 1's fixes.
+PR 1 comes first because it fixes losses that can happen today. PR 2 is next because it helps every review. The throwaway page that proves the frame comes between PR 2 and PR 3.
 
-**Before any page with a demo goes up:** stop the watcher and start it from 0.4.0. An older watcher refuses a row that has a pin, picks included.
+**Before any page with a demo or pins goes up:** stop the watcher and start it from the new version. An older watcher refuses a row that has a pin, picks included. The same goes for PR 1's `SYS1`.
 
 ## Runbook
 
@@ -215,20 +247,25 @@ Walked on each pull request's own commit, on a private sample page with two jobs
 1. Answer some cards in one browser and others in a second, as the same person, through Google with the watcher running. Both sets are on the page.
 2. Clear a note, submit, and reload. It stays cleared.
 3. Paste newer Copy answers, and then run the sync with `--all`. The newer answers stay.
-4. Open the page. The first job shows step 1, with New in the app on. Each new area has a label in words.
-5. Follow "Try this" to the end of the job by clicking the drawn buttons. Then go back to the start with the left arrow.
-6. Type in a field and click a button that goes nowhere. The typing stays, nothing else changes, and the buttons that work are outlined.
-7. Open Full window and leave it with Esc. Open the page on a phone.
-8. Build with a script in a step, a `data-go` to nowhere, and an outside address. Each is refused and nothing is written.
-9. Mark a button, drag an area, and on a phone make a spot into an area. Each pin opens its note. Reload: all are there.
-10. Ask someone who has never seen the page to mark a spot and leave a note. They do it with no help. If they can't, stop here and redesign marking.
-11. Submit by Google and by GitHub as two people, and delete one pin. Pins are at the same spots on the page, and the deleted one is gone after a reload.
-12. Reply to the other person's pin. The reply is under it.
-13. Remove a marked button, raise `rev`, and rebuild. Its note is in All notes, says that the spot changed, and isn't drawn. Then fill the notes until the Google link is full. The page says so and keeps every pin.
-14. Run `demo-text`. Every step, mark and new area is in it.
-15. Add an agent note and an agent reply. Both show with the seat's name and "agent".
-16. With the standing yes, submit as a third person. Within 15 minutes a signed-out browser shows the note. Change a card's text by hand and try `--notes-only`: it's refused.
-17. Ask to finalize with one unanswered note. The skill lists it and stops. Close it, and finalizing goes ahead.
+4. Open the page in a new browser. It asks who you are. Choose a name, reload, and it doesn't ask again. Type a name that isn't on the review, and it says that the answers don't count yet.
+5. As a person whose part is screens, open the page. It opens on Screens with the one line, and the cards are read-only. Answer every card as everyone else: `RESULT` is `CONSENSUS` without that person.
+6. Scroll each tab on a computer and a phone. The bar is always in view, never covers the last item, and steps aside for the phone's keyboard.
+7. Submit is off with nothing to send, and counts changes. Block the Google tab and press it: it reads "Sent. Waiting to appear" and Send again works.
+8. Move through the screens with the arrow keys, also at full size. Leave a note as two people. The list shows both names on that screen, and "Not seen by you" on the rest.
+9. Open the page. The first job shows step 1, with New in the app on. Each new area has a label in words.
+10. Follow "Try this" to the end of the job by clicking the drawn buttons. Then go back to the start with the left arrow.
+11. Type in a field and click a button that goes nowhere. The typing stays, nothing else changes, and the buttons that work are outlined.
+12. Open Full window and leave it with Esc. Open the page on a phone.
+13. Build with a script in a step, a `data-go` to nowhere, and an outside address. Each is refused and nothing is written.
+14. Mark a button, drag an area, and on a phone make a spot into an area. Each pin opens its note. Reload: all are there.
+15. Ask someone who has never seen the page to mark a spot and leave a note. They do it with no help. If they can't, stop here and redesign marking.
+16. Submit by Google and by GitHub as two people, and delete one pin. Pins are at the same spots on the page, and the deleted one is gone after a reload.
+17. Reply to the other person's pin. The reply is under it.
+18. Remove a marked button, raise `rev`, and rebuild. Its note is in All notes, says that the spot changed, and isn't drawn. Then fill the notes until the Google link is full. The page says so and keeps every pin.
+19. Run `demo-text`. Every step, mark and new area is in it.
+20. Add an agent note and an agent reply. Both show with the seat's name and "agent".
+21. With the standing yes, submit as a third person. Within 15 minutes a signed-out browser shows the note. Change a card's text by hand and try `--notes-only`: it's refused.
+22. Ask to finalize with one unanswered note. The skill lists it and stops. Close it, and finalizing goes ahead.
 
 ## Tests
 
@@ -239,6 +276,8 @@ Each is written first and seen to fail.
 - **Pin text:** packs and unpacks to the same pin, with a reply, an area, line breaks, emoji, and words that look like a packed line. A bad pin is set aside and the rest is kept.
 - **The deployed script:** every pin and `SYS1` in the shared list passes 0.3.0's `check_` unchanged.
 - **Limits:** 200 answers, 150 pins, 1,000 characters, a 7,000-character link, and 45,000 characters of JSON. At each, nothing is lost and the page says so.
+- **Parts:** a screens-only person never blocks or tips a card, in the page, `round`, and `RESULT`. An old pick of theirs is listed and not counted.
+- **Submit's state:** a pure function with cases for nothing, changes, sent, came back the same, came back different, and storage blocked.
 - **Round:** pins don't change `RESULT`, a missing mark is reported, and no packed line or bare `@` is in the report.
 - **`--notes-only`:** refuses a changed card, screen, step, or setting.
 - **Page script:** parses with and without a demo. Position math for scaled frames is a pure function with its own cases.
@@ -259,4 +298,6 @@ The look of pins and outlines within the template's tokens, function names, and 
 
 An independent agent read this as the builder and against the code. It found that saving would have lost pins and picks, that the capacity and layout claims were wrong, and that a bad pin would have cost a person's whole row. Those are fixed here. It has not read this version. The outside cross-model reviewer wasn't used.
 
-Calls made here that the user hasn't confirmed: the merge fix goes first and covers cards too, `Code.gs` is updated once by its owner, four pull requests instead of three, and the first-time-user test can stop PR 3.
+Calls made here that the user hasn't confirmed: the merge fix goes first and covers cards too, `Code.gs` is updated once by its owner, five pull requests, the first-time-user test can stop PR 4, and Submit stays on as Send again until the saved copy is seen.
+
+Left out on purpose, from the same call: a queue of changes to send together, swiping between screens, showing a note as "being fixed" (nothing is changed from a note), and video.
