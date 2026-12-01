@@ -81,7 +81,69 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
 .others p{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:8px;padding:10px 14px}
 .changed{color:var(--warn);font-weight:700;font-size:17px}
 .replaced{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:8px;padding:10px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
-/*context{*//* The button on Start that leads to the work, and on a card the part of the proposal it is about. */
+/*guide{*//* What's new, over a picture or a step. The outlines and tags carry their own two colors, the same in both themes,
+   because what is under them can be any color. The list says each in words. The room around a picture is the margin
+   its tags go in. */
+.new-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.new-pick{font:inherit;font-weight:700;min-height:44px;max-width:100%;background:var(--surface-2);color:var(--text);border:2px solid var(--border-strong);border-radius:999px;padding:6px 14px}
+.new-pick:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.new-sw{display:inline-flex;gap:10px;align-items:center}
+.new-sw i{flex:none;width:44px;height:24px;border-radius:999px;border:2px solid var(--border-strong);position:relative}
+.new-sw i::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:999px;background:var(--text)}
+.new-sw[aria-checked="true"] i::after{left:22px}
+.new-layer{--new:#5E3600;--new-on:#FFFFFF;position:absolute;inset:0;pointer-events:none}
+.new-box{position:absolute;border:4px solid var(--new);border-radius:8px;box-shadow:0 0 0 2px var(--new-on)}
+.new-tag{position:absolute;pointer-events:auto;min-height:44px;padding:4px 12px;background:var(--new);color:var(--new-on);border:2px solid var(--new-on);white-space:nowrap}
+.new-tag:focus-visible{outline:3px solid var(--new);outline-offset:2px}
+.new-list ul{list-style:none;padding:0;gap:8px}
+.new-line{overflow-wrap:anywhere}
+.new-line:focus{outline:none}.new-line:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.new-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.new-frame{min-width:0;padding:52px 12px;border:2px solid var(--border);border-radius:12px;overflow:hidden}
+.new-stage{position:relative}
+.new-stage>.new-layer{inset:2px}
+@media screen and (min-width:1200px){.new-frame{padding:52px 96px}.new-wrap.on{grid-template-columns:minmax(0,1fr) 300px}}
+/*}guide*//*demo{*//* The Mock-up tab: the list of jobs, a job's page, and a step: what to do now over the screen, and the panel beside it
+   from 1000 px wide. From there it uses the window's width, as the Screens tab does. */
+.mock{display:flex;flex-direction:column;gap:16px;min-width:0}
+.mock-list{display:flex;flex-direction:column;gap:14px;max-width:860px}
+.mock-job{max-width:860px;font-size:19px}
+.mock dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0}
+.mock dt{font-weight:800}.mock dd{margin:0}
+.mock .panel>button{align-self:flex-start}
+.mock-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.mock-row>strong{flex:1 1 260px;min-width:0;font-size:20px}
+.mock-work{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.mock-left,.mock-side{min-width:0;display:flex;flex-direction:column;gap:12px}
+.mock-now{background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:12px;padding:12px 18px;display:flex;flex-direction:column;gap:4px}
+.mock-now:focus{outline:none}.mock-now:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.mock-act{font-size:24px;font-weight:800;line-height:1.25}
+.mock-say{align-self:flex-start;background:var(--surface);color:var(--text);border-radius:8px;padding:6px 10px;font-weight:700}
+.mock-holder{min-width:0;border:2px solid var(--border-strong);border-radius:12px;background:var(--surface);overflow:hidden;padding:52px 12px}
+.mock-stage{position:relative;margin:0 auto}
+.mock-stage iframe{display:block;border:0;background:#FFFFFF;transform-origin:0 0;max-width:none}
+.mock-layer{position:absolute;inset:0;pointer-events:none}
+.mock-steps{list-style:none;padding:0;gap:8px}
+.mock-steps li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start}
+.mock-steps .cur{font-weight:800}
+.mock-tick{min-width:28px;height:28px;border-radius:999px;border:2px solid var(--border-strong);display:grid;place-items:center;font-weight:800;line-height:1}
+.mock-point{--point:#0B4F84;--point-on:#FFFFFF}
+.point-box{position:absolute;border:5px solid var(--point);border-radius:8px;box-shadow:0 0 0 2px var(--point-on);animation:point-pulse 1.4s ease-in-out infinite}
+.point-tag{position:absolute;background:var(--point);color:var(--point-on);border:2px solid var(--point-on);border-radius:10px;padding:8px 14px;font-size:18px;font-weight:800;line-height:1.25;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
+.point-line{position:absolute;height:5px;background:var(--point);box-shadow:0 0 0 2px var(--point-on);transform-origin:0 50%}
+@keyframes point-pulse{50%{box-shadow:0 0 0 2px var(--point-on),0 0 0 8px var(--point)}}
+@media (prefers-reduced-motion:reduce){.point-box{animation:none}}
+/* Full window covers the page, the bar at the bottom too: Back and Skip are in its own row. On a window under 700 px
+   wide the step is at its actual size, and scrolls. On a wider one Actual size does that, as browser zoom needs. */
+.mock-full{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.mock-full .mock-holder{overflow:auto}
+.mock-fail img{max-width:100%;height:auto;border:2px solid var(--border-strong);border-radius:12px}
+@media screen and (min-width:1000px){#panel-mockup .mock-wide{width:min(100vw - 32px,1600px);max-width:none;margin-left:calc((100% - min(100vw - 32px,1600px)) / 2)}
+.mock-work{grid-template-columns:minmax(0,1fr) 340px}.mock-holder{padding:52px 96px}}
+#panel-mockup .mock-full{width:auto;margin-left:0}
+/* Below that: the instruction, the screen, the panel, then the buttons. */
+@media screen and (max-width:999px){.mock-wide>.mock-row{order:2}}
+/*}demo*//*context{*//* The button on Start that leads to the work, and on a card the part of the proposal it is about. */
 .go{align-self:flex-start;min-height:44px}
 .about{font-size:17px;font-weight:700;color:var(--text-2)}
 /*}context*/textarea,input[type=text]{background:var(--bg);color:var(--text);border:2px solid var(--border-strong);border-radius:12px;padding:10px 12px;font:inherit;font-size:17px}
@@ -263,7 +325,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 /*__MERGE_JS__*/
 /*__DRAFT_JS__*/
 /*__STATE_JS__*/
-  var D=JSON.parse(document.getElementById('review-data').textContent);
+/*guide{*//*__GUIDE_JS__*/
+/*}guide*/  var D=JSON.parse(document.getElementById('review-data').textContent);
   var KEY='design-review:'+D.id, BROWSER_KEY='design-review-browser', app=document.getElementById('app');
   var cards=[]; D.groups.forEach(function(g){g.cards.forEach(function(c){cards.push(c)})});
   var IDS=cards.map(function(c){return c.id});/*screens{*/D.screens.items.forEach(function(x){IDS.push(x.id)});/*}screens*/
@@ -412,7 +475,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     /*}context*/
     tabs.forEach(function(x){var on=x.name===name;x.tab.setAttribute('aria-selected',String(on));x.tab.tabIndex=on?0:-1;
       if(on)x.panel.hidden=false;else if(UNTIL)x.panel.setAttribute('hidden','until-found');else x.panel.hidden=true});
-    if(follow)setAddress('#'+name);cardY=null;paintNav()}
+    if(follow)setAddress(/*demo{*/name==='mockup'?mockHash():/*}demo*/'#'+name);cardY=null;paintNav()/*demo{*/;if(name==='mockup')mockShown();else mockFull(false)/*}demo*/}
   function setAddress(h){if(location.hash===h)return;try{history.replaceState(null,'',h)}catch(e){try{location.replace(h)}catch(e2){}}}
   function hasTab(name){return tabs.some(function(x){return x.name===name})}
   // Where a person lands with no address: their own work. Decisions, or Screens for one asked for the screens only.
@@ -422,23 +485,23 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function placeIds(n,name){for(var i=0;n.children&&i<n.children.length;i++){var c=n.children[i];if(c.id)known[c.id]=name;placeIds(c,name)}}
   // An address that names a tab shows the top of it, even where an element has that id (a group called decisions):
   // the browser's own jump to that element is undone, on load as well, since the browser may jump after this runs.
-  function followAddress(){var r=route(location.hash,known,defaultTab()),t=r.target?document.getElementById(r.target):null;showTab(r.tab,false);
+  function followAddress(){var r=route(location.hash,known,defaultTab()),t=r.target?document.getElementById(r.target):null;/*demo{*/if(r.tab==='mockup')mockOpen(r.target);/*}demo*/showTab(r.tab,false);
     if(t&&t.scrollIntoView)t.scrollIntoView({block:'start'});else if(location.hash===('#'+r.tab)&&tabList.scrollIntoView)tabList.scrollIntoView({block:'start'})}
   function moveTab(e){if(e.altKey||e.ctrlKey||e.metaKey)return;var i=0,n=tabs.length,j;tabs.forEach(function(x,k){if(x.name===tab)i=k});
     if(e.key==='ArrowRight')j=(i+1)%n;else if(e.key==='ArrowLeft')j=(i+n-1)%n;else if(e.key==='Home')j=0;else if(e.key==='End')j=n-1;else return;
     e.preventDefault();showTab(tabs[j].name,true);tabs[j].tab.focus()}
   // Each tab but Start says what is left to do there, in words.
-  function showCounts(d,asks){var c=tabCounts(cards,D.screens?D.screens.items:null,d,asks);
+  function showCounts(d,asks){var c=tabCounts(cards,D.screens?D.screens.items:null,d,asks/*demo{*/,D.demo.jobs,local.jobsDone/*}demo*/);
     tabs.forEach(function(x){var t=x.name==='start'?x.label:x.label+', '+(c[x.name]?c[x.name]+' to do':'none to do');if(x.tab.textContent!==t)x.tab.textContent=t})/*context{*/;
     var g=startGo(ownTab(),c,!!current);if(ui.go.textContent!==g)ui.go.textContent=g/*}context*/}
 
   // ---- build the page once ----
   function build(){
     app.appendChild(buildAsk());
-    var head=el('header','stack');ui.part=el('p','partline');ui.part.hidden=true;add(head,el('p','meta',D.meta),el('h1',null,D.heading||D.title),ui.part);app.appendChild(head);
+    var head=/*demo{*/ui.head=/*}demo*/el('header','stack');ui.part=el('p','partline');ui.part.hidden=true;add(head,el('p','meta',D.meta),el('h1',null,D.heading||D.title),ui.part);app.appendChild(head);
     tabList=el('div','tabs');tabList.setAttribute('role','tablist');tabList.setAttribute('aria-label','Parts of this review');tabList.addEventListener('keydown',moveTab);
     ui.top=el('div','bar-top');ui.top.hidden=true;panels=el('div');add(app,tabList,ui.top,panels);
-    var start=addTab('start','Start'),decide=addTab('decisions','Decisions');/*screens{*/var shotsTab=addTab('screens','Screens');/*}screens*/
+    var start=addTab('start','Start'),decide=addTab('decisions','Decisions');/*demo{*/addTab('mockup','Mock-up').appendChild(buildMock());/*}demo*//*screens{*/var shotsTab=addTab('screens','Screens');/*}screens*/
 
     /*context{*/
     // What a person reads before the questions: the problem, the proposal in its parts, and a button to their own work.
@@ -599,9 +662,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   var whoChosen=false;
   function save(){var st=null,kept=false,out=local,k;try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
     if(st&&st.drafts&&joinStored(st.drafts))syncControls();
-    /*context{*/local.begun=joinBegun(local.begun,st&&st.begun);
+    /*guide{*/joinNew(st&&st.whatsNew);
+    /*}guide*//*demo{*/local.jobsDone=joinBegun(local.jobsDone,st&&st.jobsDone);
+    /*}demo*//*context{*/local.begun=joinBegun(local.begun,st&&st.begun);
     /*}context*/if(!whoChosen&&st&&typeof st.who==='string'){out={};for(k in local)if(mergeHas(local,k))out[k]=local[k];out.who=st.who;if(st.reading===true)out.reading=true;else delete out.reading}
-    try{var text=JSON.stringify(out);localStorage.setItem(KEY,text);kept=localStorage.getItem(KEY)===text;if(kept){seen=draftCopy(local.drafts);whoChosen=false}}catch(e){}
+    try{var text=JSON.stringify(out);localStorage.setItem(KEY,text);kept=localStorage.getItem(KEY)===text;if(kept){seen=draftCopy(local.drafts);whoChosen=false/*guide{*/;newMine={}/*}guide*/}}catch(e){}
     noStore=!kept}
   function readControls(){var d=draft(),now=Date.now();cards.forEach(function(c){var u=ui[c.id],pick='',old=d[c.id]||{};u.radios.forEach(function(r){if(r.checked)pick=r.value});
       var next={pick:pick,note:u.note.value.trim(),rev:(pick&&pick===old.pick&&old.rev)?old.rev:(c.rev||1)};if(old.stale&&!pick)next.stale=true;d[c.id]=editEntry(d[c.id],next,now)});/*screens{*/screenNotesRead(d,now);/*}screens*/save()}
@@ -702,19 +767,19 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // Previous is off. On Decisions they step through the cards, and on Screens through the screens. One that turns off
   // hands the focus to the other. ----
   var cardAt=-1,cardY=null;
-  function ownTab(){return partOf(D,reviewerName()).asks==='screens'&&hasTab('screens')?'screens':'decisions'}
+  function ownTab(){/*demo{*/if(partOf(D,reviewerName()).asks==='screens')return 'mockup';/*}demo*/return partOf(D,reviewerName()).asks==='screens'&&hasTab('screens')?'screens':'decisions'}
   function scrollTop(){return window.scrollY||window.pageYOffset||0}
   // The card being read: the last one whose top is in the upper third of the window. Where Previous or Next went,
   // while the page has not scrolled since (the end of the page can stop a card reaching the top), and without layout.
   function cardNow(){var c0=cards.length?ui[cards[0].id].card:null,h=window.innerHeight||0,at=-1;
     if(!c0||!c0.getBoundingClientRect||(cardY!==null&&Math.abs(scrollTop()-cardY)<2))return cardAt;
     cards.forEach(function(c,i){if(ui[c.id].card.getBoundingClientRect().top<=h/3)at=i});return at}
-  function navNow(){if(tab==='start')return [false,true];/*screens{*/if(tab==='screens')return [shotAt>0,shotAt<shots.length-1];/*}screens*/
+  function navNow(){if(tab==='start')return [false,true];/*demo{*/if(tab==='mockup')return mockNav();/*}demo*//*screens{*/if(tab==='screens')return [shotAt>0,shotAt<shots.length-1];/*}screens*/
     var i=cardNow();return [i>0,i<cards.length-1]}
-  function paintNav(){if(!ui.prev)return;var n=navNow();ui.prev.disabled=!n[0];ui.next.disabled=!n[1]}
+  function paintNav(){if(!ui.prev)return;var n=navNow();/*demo{*/setTwo(ui.prev,tab==='mockup'?'Back':'Previous','\u2190','bar-arrow');setTwo(ui.next,tab==='mockup'?'Skip to next step':'Next','\u2192','bar-arrow');/*}demo*/ui.prev.disabled=!n[0];ui.next.disabled=!n[1]}
   function stepNav(step){var b=step<0?ui.prev:ui.next,o=step<0?ui.next:ui.prev;
     if(tab==='start'){if(step>0){showTab(ownTab(),true);if(tabList.scrollIntoView)tabList.scrollIntoView({block:'start'})}}
-    /*screens{*/else if(tab==='screens')showScreen(shotAt+step,'bar');/*}screens*/
+    /*demo{*/else if(tab==='mockup')mockMove(step);/*}demo*//*screens{*/else if(tab==='screens')showScreen(shotAt+step,'bar');/*}screens*/
     else{var i=cardNow()+step;if(i>=0&&i<cards.length){var a=ui[cards[i].id].card;cardAt=i;setAddress('#'+a.id);if(a.scrollIntoView)a.scrollIntoView({block:'start'});cardY=scrollTop()}}
     paintNav();if(b.disabled&&!o.disabled)o.focus()}
   // Everyone else's note on a card or a screen, each with their name.
@@ -768,7 +833,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       if(x.caption)card.appendChild(el('p','prose',x.caption));
       var pic=el('button','shot-img'),img=document.createElement('img');pic.type='button';pic.setAttribute('aria-label','Open '+plain(x.title)+' at full size');
       img.loading='lazy';img.decoding='async';img.alt=plain(x.title);img.src=x.image;pic.appendChild(img);
-      pic.addEventListener('click',function(){openZoom(i)});card.appendChild(pic);
+      pic.addEventListener('click',function(){openZoom(i)});/*guide{*/if(newOnPicture(card,pic,x,img)){}else /*}guide*/card.appendChild(pic);
       var bar=el('div','shot-nav'),prev=el('button','ghost','Previous'),next=el('button','ghost','Next');
       prev.type=next.type='button';prev.disabled=i===0;next.disabled=i===n-1;
       prev.addEventListener('click',function(){showScreen(i-1,'prev')});next.addEventListener('click',function(){showScreen(i+1,'next')});add(bar,prev,next);card.appendChild(bar);
@@ -807,7 +872,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function showScreen(i,how){if(i<0||i>=shots.length)return;shotAt=i;var s=shots[i];
     shots.forEach(function(o,k){var on=k===i;if(on)o.card.hidden=false;else if(UNTIL)o.card.setAttribute('hidden','until-found');else o.card.hidden=true;
       if(on)o.link.setAttribute('aria-current','true');else o.link.removeAttribute('aria-current')});
-    screenList.toggle.textContent='Screens: '+(i+1)+' of '+shots.length;paintNav();
+    screenList.toggle.textContent='Screens: '+(i+1)+' of '+shots.length;paintNav();/*guide{*/newRepaint('screens');/*}guide*/
     if(!how)return;setAddress('#screen-'+s.x.id);if(how==='found')return;
     var r=s.card.getBoundingClientRect?s.card.getBoundingClientRect():null;
     if(how==='hash'||(r&&(r.top<0||r.top>window.innerHeight/2)))s.card.scrollIntoView({block:'start'});
@@ -847,7 +912,235 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       if(e.shiftKey||tab!=='screens'||typing(e.target))return;
       var j=shotAt+step;if(j<0||j>=shots.length)return;e.preventDefault();showScreen(j,'key')});
     window.addEventListener('hashchange',fromHash);fromHash()}
-/*}screens*/  function submit(){var name=who(),id=current;if(!id||id!==slug(name)){savedNote='Choose your name first.';refresh();openAsk();return}
+/*}screens*//*guide{*/  // ---- What's new, over a picture or a step: an outline and a tag on each area, and a list that says each in words.
+  // The choice is one for all pictures and one for the mock-up (local.whatsNew), kept in this browser. It is not an
+  // answer. newMine: the styles this tab chose for since its last save, so it never writes back another tab's choice.
+  var newViews=[],newMine={},NEW_STYLES=['mockup','screens'];
+  function newValid(v){return v===true||v===false||v==='off'||v==='new'||v==='changed'}
+  function newOf(w,style){var v=w&&typeof w==='object'&&mergeHas(w,style)?w[style]:undefined;return newValid(v)?v:undefined}
+  function newChoice(style){var v=newOf(local.whatsNew,style);return v===undefined?style==='screens':v}
+  function joinNew(theirs){var out={},any=false;NEW_STYLES.forEach(function(k){var a=newOf(theirs,k),b=newOf(local.whatsNew,k),v=newMine[k]||a===undefined?b:a;if(v!==undefined){out[k]=v;any=true}});
+    if(any)local.whatsNew=out;else delete local.whatsNew}
+  function newSet(style,v){var w={};NEW_STYLES.forEach(function(k){var o=newOf(local.whatsNew,k);if(o!==undefined)w[k]=o});w[style]=v;local.whatsNew=w;newMine[style]=true;save();newRepaint(style)}
+  function newRepaint(style){newViews.forEach(function(V){if(V.style===style)V.paint()})}
+  function newLetter(i){var s='';i++;while(i>0){s=String.fromCharCode(65+(i-1)%26)+s;i=Math.floor((i-1)/26)}return s}
+  // One view of areas: its switch (a menu when there are both kinds), its layer and its list. areas: {news, changed}, each
+  // {label, reason, rect()}, with rect in the layer's own pixels. room gives the layer's size and the margins around it.
+  function newView(style,room){var V={style:style,areas:{news:[],changed:[]},taken:[]},text=document.createElement('span'),state=document.createElement('span'),knob=document.createElement('i');
+    V.sw=document.createElement('button');V.sw.type='button';V.sw.className='ghost new-sw';V.sw.setAttribute('role','switch');text.textContent="Show what's new";state.setAttribute('aria-hidden','true');knob.setAttribute('aria-hidden','true');
+    add(V.sw,text,document.createTextNode(' '),knob,document.createTextNode(' '),state);V.sw.addEventListener('click',function(){newSet(style,!V.kind())});
+    V.pick=document.createElement('select');V.pick.className='new-pick';V.pick.setAttribute('aria-label',"Show what's new");
+    [['off','Off'],['new','New in the app'],['changed','Changed since the last round']].forEach(function(o){var n=document.createElement('option');n.value=o[0];n.textContent=o[1];V.pick.appendChild(n)});
+    // The menu is not an answer: its events stop here, before the page reads the cards.
+    V.pick.addEventListener('change',function(e){e.stopPropagation();newSet(style,V.pick.value)});V.pick.addEventListener('input',function(e){e.stopPropagation()});
+    V.tools=add(el('div','new-tools'),V.sw,V.pick);V.layer=el('div','new-layer');V.list=el('section','panel new-list');V.ul=el('ul');V.head=el('h3');add(V.list,V.head,V.ul);V.wrap=null;
+    V.kind=function(){var v=newChoice(style),n=V.areas.news.length,c=V.areas.changed.length;if(v===false||v==='off'||!(n||c))return '';return n&&c?(v==='changed'?'changed':'new'):n?'new':'changed'};
+    V.paint=function(){var n=V.areas.news.length,c=V.areas.changed.length,k=V.kind(),list=k==='new'?V.areas.news:k?V.areas.changed:[],word=k==='changed'?'Changed ':'New ';
+      V.sw.hidden=!(n||c)||!!(n&&c);V.pick.hidden=!(n&&c);V.tools.hidden=!(n||c);V.pick.value=k||'off';V.sw.setAttribute('aria-checked',String(!!k));if(state.textContent!==(k?'On':'Off'))state.textContent=k?'On':'Off';
+      V.list.hidden=!list.length;V.layer.hidden=!list.length;if(V.wrap)V.wrap.classList.toggle('on',!!list.length);V.head.textContent=k==='changed'?'Changed since the last round':"What's new here";V.ul.textContent='';
+      V.lines=list.map(function(a,i){var li=document.createElement('li');li.className='new-line';li.tabIndex=-1;li.textContent=word+newLetter(i)+': '+a.label+'. '+a.reason;V.ul.appendChild(li);return li});
+      V.draw(list,word)};
+    // A tag goes outside its outline, in the margin when it is near one, and over no other new area.
+    V.draw=function(list,word){V.layer.textContent='';V.taken=[];if(!list.length)return;var R=room(),B={x:-R.left,y:-R.top,w:R.w+R.left+R.right,h:R.h+R.top+R.bottom},rects=list.map(function(a){return a.rect()});
+      rects.forEach(function(r){var b=el('div','new-box');b.style.left=r.x-4+'px';b.style.top=r.y-4+'px';b.style.width=r.w+8+'px';b.style.height=r.h+8+'px';V.layer.appendChild(b)});
+      list.forEach(function(a,i){var t=document.createElement('button');t.type='button';t.className='new-tag';t.textContent=word+newLetter(i);t.setAttribute('aria-label',word+newLetter(i)+': '+a.label);
+        t.addEventListener('click',function(e){if(e.stopPropagation)e.stopPropagation();var li=V.lines[i];if(li.scrollIntoView)li.scrollIntoView({block:'nearest'});try{li.focus({preventScroll:true})}catch(x){}});
+        V.layer.appendChild(t);var size={w:t.offsetWidth||100,h:t.offsetHeight||44},r=rects[i],order=r.x<size.w?['margin-left','right','above','left','below']:['above','right','left','below'];
+        var at=place(r,size,V.taken,rects.filter(function(q,k){return k!==i}),B,order);t.style.left=at.x+'px';t.style.top=at.y+'px';V.taken.push({x:at.x,y:at.y,w:size.w,h:size.h})})};
+    newViews.push(V);return V}
+  function newPad(n){var cs=window.getComputedStyle?window.getComputedStyle(n):null;function p(k){return cs&&parseFloat(cs[k])||0}return {left:Math.max(0,p('paddingLeft')-4),right:Math.max(0,p('paddingRight')-4),top:Math.max(0,p('paddingTop')-4),bottom:Math.max(0,p('paddingBottom')-4)}}
+/*}guide*//*screens{*//*guide{*/  // A picture with new or changed areas: they are in percent of it.
+  function newOnPicture(card,pic,x,img){var n=x.new||[],c=x.changed||[];if(!n.length&&!c.length)return false;
+    var frame=el('div','new-frame'),stage=el('div','new-stage'),wrap=el('div','new-wrap'),V=newView('screens',function(){var p=newPad(frame);p.w=V.layer.clientWidth||0;p.h=V.layer.clientHeight||0;return p});
+    function areas(list){return list.map(function(a){return {label:a.label,reason:a.reason,rect:function(){var w=(V.layer.clientWidth||0)/100,h=(V.layer.clientHeight||0)/100;return {x:a.box[0]*w,y:a.box[1]*h,w:a.box[2]*w,h:a.box[3]*h}}}})}
+    V.areas={news:areas(n),changed:areas(c)};V.wrap=wrap;add(frame,add(stage,pic,V.layer));add(card,V.tools,add(wrap,frame,V.list));
+    img.addEventListener('load',V.paint);if(window.ResizeObserver)new ResizeObserver(function(){if(V.seen!==stage.clientWidth){V.seen=stage.clientWidth;V.paint()}}).observe(stage);V.paint();return true}
+/*}guide*//*}screens*//*demo{*/  // ---- the guided mock-up: the list of jobs, a job's page, and one step at a time. Each step is its own file, shown in
+  // a frame that can't run scripts. What a press or a typed value does is onPress and actionsDone in the guide's rules.
+  // What is typed and pressed stays in this page (typed, pressed): it is not an answer, and it is not kept or sent.
+  // The browser keeps only the jobs whose last step was reached (local.jobsDone). Every text is set as text.
+  var J=D.demo.jobs,M={view:J.length>1?'list':'job',job:0,at:0,last:{},ready:false,seq:0,viaText:false,scale:1},typed={},pressed={},stepOf={};
+  J.forEach(function(j,k){j.steps.forEach(function(s,i){stepOf[s.id]={job:k,at:i}})});
+  function tx(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;n.textContent=String(text==null?'':text);return n}
+  function btn(text,f,cls){var b=tx('button',cls,text);b.type='button';b.addEventListener('click',f);return b}
+  function mockStep(){return J[M.job].steps[M.at]}
+  function own(o,id){if(!mergeHas(o,id))o[id]=o===pressed?[]:{};return o[id]}
+  function mockDone(j){return mergeHas(local.jobsDone,j.id)&&local.jobsDone[j.id]===true}
+  function mockHash(){return M.view==='step'?'#mockup-'+mockStep().id:'#mockup'}
+  // The facts of a job as they stand at a step: each step's own change the ones before it.
+  function factsAt(j,at){var out=(j.facts||[]).map(function(f){return {name:f.name,text:f.text}});
+    for(var i=0;i<=at;i++)(j.steps[i].facts||[]).forEach(function(f){var old=out.filter(function(x){return x.name===f.name})[0];if(old)old.text=f.text;else out.push({name:f.name,text:f.text})});return out}
+  function factList(list){var d=el('dl');list.forEach(function(f){add(d,tx('dt',null,f.name),tx('dd',null,f.text))});return d}
+  function buildMock(){var R=M.root=el('div','mock');R.id='mock-jobs';
+    M.note=el('p','meta');M.note.hidden=true;M.note.setAttribute('role','status');
+    M.list=el('section','mock-list');M.page=el('section','panel mock-job');M.work=el('div','mock mock-wide');
+    M.title=el('strong');M.about=btn('About this job',function(){mockFull(false);M.view='job';mockPaint();mockAddress();focusOn(M.start)},'ghost');
+    M.bar=add(el('div','mock-row'),M.title,M.about);
+    M.now=el('div','mock-now');M.now.setAttribute('role','status');M.now.tabIndex=-1;M.where=el('div','mock-where');M.act=el('div','mock-act');M.say=el('div','mock-say');M.say.hidden=true;add(M.now,M.where,M.act,M.say);
+    M.holder=el('div','mock-holder');M.stage=el('div','mock-stage');M.layer=el('div','mock-layer');add(M.holder,M.stage);M.news=newView('mockup',function(){var p=newPad(M.holder);p.w=mockStep().width*M.scale;p.h=mockStep().height*M.scale;return p});add(M.layer,M.news.layer);M.news.paint();
+    M.fail=el('div','panel mock-fail');M.fail.hidden=true;M.side=el('div','mock-side');M.guide=el('div','panel');add(M.side,M.guide,M.news.list);add(M.bar,M.news.tools);
+    add(M.work,M.bar,add(el('div','mock-work'),add(el('div','mock-left'),M.now,M.holder,M.fail),M.side));
+    if(window.ResizeObserver)new ResizeObserver(mockFit).observe(M.holder);
+    M.tall=tx('p','changed','This step is taller than its frame, so part of it is hidden.');M.tall.hidden=true;add(M.holder.parentNode,M.tall);
+    M.point=el('div','new-layer mock-point');M.point.setAttribute('aria-hidden','true');add(M.layer,M.point);
+    M.back=btn('Back',function(){mockMove(-1)},'ghost');M.skip=btn('Skip to next step',function(){mockMove(1)},'ghost');M.back.hidden=M.skip.hidden=true;
+    M.full=btn('Full window',function(){mockFull(!M.isFull)},'ghost');M.full.setAttribute('aria-pressed','false');M.actual=btn('Actual size',function(){M.isActual=!M.isActual;set(M.actual,M.isActual?'Fit the window':'Actual size');mockFit()},'ghost');M.actual.hidden=true;add(M.bar,M.back,M.skip,M.actual,M.full);
+    add(R,M.note,M.list,M.page,M.work);mockPaint();return R}
+  // Full window. What is behind it can't be reached while it is on. Leaving it by Esc puts the focus on its button.
+  function mockFull(on,keyed){if(M.isFull===on||(!on&&!M.isFull))return;M.isFull=on;M.work.classList.toggle('mock-full',on);M.full.setAttribute('aria-pressed',String(on));M.full.textContent=on?'Leave full window':'Full window';
+    M.back.hidden=M.skip.hidden=!on;M.actual.hidden=!on||window.innerWidth<700;M.isActual=false;set(M.actual,'Actual size');[ui.bar,ui.top,ui.head,tabList].forEach(function(n){if(n)n.inert=on});if(keyed)focusOn(M.full);mockFit()}
+  function focusOn(n){if(n&&n.focus)try{n.focus({preventScroll:true})}catch(e){}}
+  // An address names the list ('') or a step. One that is not there any more opens the list, and says so.
+  function mockOpen(id){if(id&&mergeHas(stepOf,id)){var s=stepOf[id];if(M.view!=='step'||M.job!==s.job||M.at!==s.at)mockGo(s.job,s.at);return}
+    mockFull(false);M.view=J.length>1?'list':'job';M.gone=id?'That step isn\'t in this mock-up any more.':'';mockPaint()}
+  function mockAddress(){if(tab==='mockup')setAddress(mockHash())}
+  // The tab came into view: a step that was not loaded yet is loaded now.
+  function mockShown(){if(M.view==='step'&&!M.frame)mockLoad();mockFit();mockInView()}
+  // Going to a step never leaves the instruction out of view. Under 1000 px, where the screen is under it, it goes to the top.
+  function mockInView(){if(!M.moved||tab!=='mockup'||M.view!=='step'||!M.now.scrollIntoView)return;M.moved=false;var r=M.now.getBoundingClientRect?M.now.getBoundingClientRect():null,foot=window.innerHeight-(M.isFull?0:ui.bar&&ui.bar.offsetHeight||0);
+    if(window.innerWidth<1000||(r&&(r.top<0||r.bottom>foot)))M.now.scrollIntoView({block:'start'})}
+  function mockGo(job,at,inFrame){M.view='step';M.job=job;M.at=at;M.last[job]=at;M.gone='';M.inFrame=!!inFrame;M.moved=true;M.read=null;M.frame=null;say('');
+    if(at===J[job].steps.length-1&&!mockDone(J[job])){var m={};m[J[job].id]=true;local.jobsDone=joinBegun(local.jobsDone,m);if(M.ready){save();refresh()}}
+    mockPaint();mockAddress();if(tab==='mockup'){mockLoad();mockInView()}paintNav()}
+  function mockMove(step,inFrame){if(M.view==='step'){var j=J[M.job],to=step<0?M.at-1:M.at+1;if(to>=0&&to<j.steps.length)mockGo(M.job,to,inFrame)}
+    else if(M.view==='job'){if(step>0)mockGo(M.job,0);else if(J.length>1){M.view='list';mockPaint();mockAddress()}}paintNav()}
+  function mockNav(){if(M.view==='step')return [M.at>0,M.at<J[M.job].steps.length-1];return M.view==='job'?[J.length>1,true]:[false,false]}
+  function mockPage(k){mockFull(false);M.view='job';M.job=k;M.gone='';mockPaint();mockAddress();paintNav();focusOn(M.start)}
+  function mockList(){mockFull(false);M.view='list';M.gone='';mockPaint();mockAddress();paintNav();focusOn(M.first)}
+  function mockAgain(){J[M.job].steps.forEach(function(s){delete typed[s.id];delete pressed[s.id]});mockGo(M.job,0);focusOn(M.now)}
+  function mockPaint(){M.list.hidden=M.view!=='list';M.page.hidden=M.view!=='job';M.work.hidden=M.view!=='step';
+    var g=M.gone||'';if(M.note.textContent!==g)M.note.textContent=g;M.note.hidden=!g;
+    if(M.view==='list')paintList();else if(M.view==='job')paintPage();else paintStep()}
+  function paintList(){M.list.textContent='';M.first=null;add(M.list,el('h2',null,'Jobs'));
+    J.forEach(function(j,k){var b=btn('Open this job',function(){mockPage(k)});b.setAttribute('aria-label','Open this job: '+j.title);if(!M.first)M.first=b;
+      add(M.list,add(el('div','panel'),tx('h3',null,j.title),tx('p',null,j.goal),tx('p',mockDone(j)?'readonly':'meta',mockDone(j)?'Done':'Not done yet'),b))})}
+  function paintPage(){var j=J[M.job],on=mergeHas(M.last,M.job);M.page.textContent='';
+    var judge=el('ul');j.judge.forEach(function(q){judge.appendChild(tx('li',null,q))});
+    M.start=btn(on?'Go on with the job':'Start the job',function(){mockGo(M.job,on?M.last[M.job]:0);focusOn(M.now)});
+    var row=add(el('div','mock-row'),M.start);if(J.length>1)add(row,btn('All jobs',mockList,'ghost'));
+    add(M.page,tx('h2',null,j.title),tx('p',null,j.who+' '+j.what),tx('p',null,j.goal));if(j.facts&&j.facts.length)M.page.appendChild(factList(j.facts));
+    add(M.page,tx('p',null,j.done),el('h3',null,'While you do it, judge'),judge,tx('p','meta',j.steps.length+(j.steps.length===1?' short step.':' short steps.')+' The bar over the screen says what to do next, and a pointer on the screen shows where.'),row)}
+  function say(t){if(M.say.textContent!==t)M.say.textContent=t;M.say.hidden=!t}
+  function set(n,t){if(n.textContent!==t)n.textContent=t}
+  // The instruction over the screen, and the panel beside it.
+  function paintStep(){mockPoint();M.back.disabled=M.at===0;M.skip.disabled=M.at===J[M.job].steps.length-1;var j=J[M.job],s=mockStep(),list=s.actions||[],n=actionsDone(list,own(typed,s.id),own(pressed,s.id)),last=M.at===j.steps.length-1,G=M.guide;
+    set(M.title,j.title);set(M.where,'Step '+(M.at+1)+' of '+j.steps.length+(list.length>1&&n<list.length?', action '+(n+1)+' of '+list.length:''));
+    set(M.act,last?'Job done.':list[n]?list[n].say:'');
+    G.textContent='';add(G,tx('h2',null,'Step '+(M.at+1)+' of '+j.steps.length+': '+s.title));
+    if(last)G.appendChild(tx('p',null,'The job is done. '+s.situation));else G.appendChild(tx('p',null,s.situation));
+    if(list.length){var ol=el('ol','mock-steps');list.forEach(function(a,i){var t=tx('span','mock-tick',i<n?'\u2713':String(i+1));t.setAttribute('aria-hidden','true');
+        add(ol,add(el('li',i<n?'done':i===n?'cur':null),t,tx('span',null,a.say+(i<n?' (done)':''))))});add(G,el('h3',null,'Do this'),ol)}
+    add(G,el('h3',null,'Judge'),tx('p',null,s.ask));
+    var f=factsAt(j,M.at);if(f.length)add(G,el('h3',null,'What you know'),factList(f));
+    if(last){var next=null;for(var k=1;k<J.length&&!next;k++){var o=J[(M.job+k)%J.length];if(!mockDone(o))next=o}
+      var row=el('div','mock-row');if(next)add(row,btn('Next job: '+next.title,function(){mockPage(J.indexOf(next))}));
+      add(row,btn('Start the job again',mockAgain,next?'ghost':null));if(J.length>1)add(row,btn('All jobs',mockList,'ghost'));G.appendChild(row)}}
+  // The only place the page reads a frame's document. null when there is none. marks are what a press or an action
+  // names, and fields what can be typed, chosen or ticked, each with the marks it belongs to: its own, and
+  // those around it that hold only this one. The builder counts fields the same way (isAnyField in demo-check.mjs).
+  function readStep(doc){if(!doc||!doc.body)return null;var out={doc:doc,marks:[],fields:[],news:[],changed:[],height:Math.max(doc.body.scrollHeight||0,doc.documentElement&&doc.documentElement.scrollHeight||0)},front=null;
+    function kids(n){return n.children||[]}
+    function kind(n){var t=String(n.tagName).toUpperCase(),y=String(n.type||'').toLowerCase();if(t==='TEXTAREA'||t==='SELECT')return 'text';if(t!=='INPUT')return '';
+      return y==='checkbox'||y==='radio'?'tick':/^(button|submit|reset|image|hidden|file|color|range)$/.test(y)?'':'text'}
+    function fieldsIn(n){var c=kind(n)==='text'?1:0;for(var i=0;i<kids(n).length;i++)if(kids(n)[i].getAttribute)c+=fieldsIn(kids(n)[i]);return c}
+    function walk(n,up){if(!n.getAttribute)return;var m=n.getAttribute('data-mark'),path=up.concat([n]);
+      if(m)out.marks.push({name:m,label:n.getAttribute('data-label')||m,el:n});
+      if(n.getAttribute('data-front')!==null)front=n;
+      [['data-new','news'],['data-changed','changed']].forEach(function(k){var why=n.getAttribute(k[0]);if(why)out[k[1]].push({label:n.getAttribute('data-label')||'',reason:why,el:n,path:path})});
+      var k=kind(n);if(k){var keys=[];if(k==='text')for(var i=path.length-1;i>=0;i--){var q=path[i].getAttribute('data-mark');if(q&&fieldsIn(path[i])===1)keys.push(q)}
+        if(!keys.length)keys.push('#'+out.fields.length);out.fields.push({key:keys[0],keys:keys,kind:k,el:n})}
+      for(var c=0;c<kids(n).length;c++)walk(kids(n)[c],path)}
+    walk(doc.body,[]);out.marks.forEach(function(m){m.inside=[];for(var n=m.el;n&&n.getAttribute;n=n.parentNode)m.inside.push(n)});
+    // With something in front, such as a dialog, only that and what is in it counts as new.
+    if(front)['news','changed'].forEach(function(k){out[k]=out[k].filter(function(a){return a.path.indexOf(front)>=0})});return out}
+  function fieldValue(n){if(String(n.tagName).toUpperCase()!=='SELECT')return String(n.value||'');var o=(n.options||[])[n.selectedIndex];return o?String(o.textContent).replace(/\s+/g,' ').trim():''}
+  // A frame that was read as something else (a page that says it isn't there) lacks the marks its actions name.
+  function isStep(r,s){return !!r&&(r.marks.length||kidsOf(r.doc.body))&&(s.actions||[]).every(function(a){return r.marks.some(function(m){return m.name===a.mark})})}
+  function kidsOf(n){return n.children&&n.children.length}
+  function mockLoad(){M.tall.hidden=true;var s=mockStep(),f=M.frame=document.createElement('iframe'),seq=++M.seq;M.read=null;mockNews();M.fail.hidden=true;M.holder.hidden=false;
+    f.title='The screen of step '+(M.at+1)+': '+s.title;f.setAttribute('sandbox','allow-same-origin');f.setAttribute('scrolling','no');f.style.width=s.width+'px';f.style.height=s.height+'px';
+    f.addEventListener('load',function(){mockFrame(f,seq,s)});
+    if(M.viaText){f.waiting=true;M.stage.textContent='';add(M.stage,f,M.layer);mockText(f,seq,s)}else{f.src=s.file;M.stage.textContent='';add(M.stage,f,M.layer)}
+    mockFit()}
+  function mockFrame(f,seq,s){if(seq!==M.seq||f.waiting)return;var r=null;try{r=readStep(f.contentDocument)}catch(e){}
+    if(isStep(r,s)){M.read=r;mockRefill(r,s);mockListen(r,seq);paintStep();mockNews();mockTall(r,s);mockFonts(r,seq,s);mockFit();if(M.inFrame)focusOn(f);return}
+    if(f.srcdoc===undefined||!M.viaText||!f.asText){M.viaText=true;f.waiting=true;mockText(f,seq,s)}else mockFailed(s)}
+  // A frame whose file can't be read from here: the file is fetched and set as the frame's own text, with the stylesheet
+  // in it and every address made whole.
+  function mockText(f,seq,s){var get=function(u){return Promise.resolve().then(function(){return window.fetch(u)}).then(function(r){if(!r.ok)throw new Error(String(r.status));return r.text()})};
+    Promise.all([get(s.file),get('demo/demo.css')]).then(function(a){if(seq!==M.seq)return;
+      var base=new URL('demo/',document.baseURI).href,css=a[1].replace(/<\//g,'<\\/').replace(/url\(\s*(["']?)(?!["']?(?:data:|#|[a-z]+:|\/))/gi,function(all,q){return 'url('+q+base});
+      var html=a[0].replace(/<link\b[^>]*demo\.css[^>]*>/i,function(){return '<base href="'+new URL(s.file,document.baseURI).href.replace(/[^\/]*$/,'')+'"><style>'+css+'</style>'});
+      f.asText=true;f.waiting=false;f.srcdoc=html}).then(null,function(){if(seq===M.seq)mockFailed(s)})}
+  function mockFailed(s){M.read=null;mockNews();mockPoint();M.tall.hidden=true;M.holder.hidden=true;M.fail.textContent='';M.fail.hidden=false;add(M.fail,tx('p',null,'This step couldn\'t be shown.'));
+    var x=(D.screens?D.screens.items:[]).filter(function(i){return i.id===s.screen})[0];if(x){var img=document.createElement('img');img.src=x.image;img.alt=x.title;M.fail.appendChild(img)}}
+  function mockListen(r,seq){var d=r.doc;function live(){return seq===M.seq&&M.read===r}
+    d.addEventListener('click',function(e){var links=false;for(var n=e.target;n&&n.getAttribute;n=n.parentNode){var t=String(n.tagName).toUpperCase();if(t==='A'||t==='AREA'||t==='BUTTON'||(t==='INPUT'&&/^(submit|image|reset)$/.test(String(n.type).toLowerCase())))links=true}
+      if(links)e.preventDefault();if(live())mockPress(e.target)});
+    d.addEventListener('submit',function(e){e.preventDefault()});
+    d.addEventListener('keydown',function(e){if(live())mockKey(e,true)});d.addEventListener('scroll',function(){if(live())mockFit()});
+    ['input','change'].forEach(function(t){d.addEventListener(t,function(e){if(live())mockTyped(r,e.target)})})}
+  // What was typed, chosen or ticked on this step before, and what is too tall for its frame: the frame is laid out at the
+  // step's own height and doesn't scroll. A font that arrives late can change both the height and where things are.
+  function mockRefill(r,s){var v=own(typed,s.id);r.fields.forEach(function(f){if(!mergeHas(v,f.key))return;if(f.kind==='tick'){f.el.checked=v[f.key]===true;return}
+      if(String(f.el.tagName).toUpperCase()!=='SELECT'){f.el.value=v[f.key];return}
+      for(var i=0;i<(f.el.options||[]).length;i++)if(String(f.el.options[i].textContent).replace(/\s+/g,' ').trim()===v[f.key]){f.el.selectedIndex=i;return}})}
+  function mockTall(r,s){M.tall.hidden=!(r.height>s.height)}
+  function mockFonts(r,seq,s){var f=r.doc.fonts;if(f&&f.ready&&f.ready.then)f.ready.then(function(){if(seq!==M.seq||M.read!==r)return;var again=null;try{again=readStep(r.doc)}catch(e){}if(again)mockTall(again,s);mockFit()},function(){})}
+  // The pointer: an outline around the thing the current action is for, and a tag that says what to do. The bar over the
+  // screen says it in words, so a screen reader hears it there.
+  function mockPoint(){M.point.textContent='';var r=M.read;if(M.view!=='step'||!r)return;var s=mockStep(),a=(s.actions||[])[actionsDone(s.actions,own(typed,s.id),own(pressed,s.id))],m=a&&r.marks.filter(function(x){return x.name===a.mark})[0];if(!m)return;
+    var t=rectOf(m.el),b=el('div','point-box'),g=tx('div','point-tag',a.do==='press'?'Click here':(a.do==='type'?'Type ':'Choose ')+a.text);
+    b.style.left=t.x-5+'px';b.style.top=t.y-5+'px';b.style.width=t.w+10+'px';b.style.height=t.h+10+'px';add(M.point,b,g);
+    var p=newPad(M.holder),B={x:-p.left,y:-p.top,w:s.width*M.scale+p.left+p.right,h:s.height*M.scale+p.top+p.bottom},others=r.marks.filter(function(x){return x!==m&&m.inside.indexOf(x.el)<0&&x.inside.indexOf(m.el)<0}).map(function(x){return rectOf(x.el)});
+    var at=place({x:t.x-8,y:t.y-8,w:t.w+16,h:t.h+16},{w:g.offsetWidth||120,h:g.offsetHeight||44},M.news.taken,others,B,['right','above','left','below']);g.style.left=at.x+'px';g.style.top=at.y+'px';
+    // A line joins the tag to the thing, from the nearest point of each.
+    var W=g.offsetWidth||120,H=g.offsetHeight||44,ax=Math.max(at.x+12,Math.min(t.x+t.w/2,at.x+W-12)),ay=Math.max(at.y,Math.min(t.y+t.h/2,at.y+H)),bx=Math.max(t.x,Math.min(ax,t.x+t.w)),by=Math.max(t.y,Math.min(ay,t.y+t.h)),l=el('div','point-line');
+    l.style.left=ax+'px';l.style.top=ay-2+'px';l.style.width=Math.hypot(bx-ax,by-ay)+'px';l.style.transform='rotate('+Math.atan2(by-ay,bx-ax)+'rad)';M.point.insertBefore(l,g)}
+  function mockTyped(r,n){var f=r.fields.filter(function(x){return x.el===n})[0];if(!f)return;
+    var v=own(typed,mockStep().id);
+    // A radio button that another one turned off says nothing itself, so all of them are read.
+    if(f.kind==='tick')r.fields.forEach(function(x){if(x.kind==='tick')v[x.key]=!!x.el.checked});else f.keys.forEach(function(k){v[k]=fieldValue(n)});
+    if(f.kind==='text')say('');paintStep()}
+  function mockPress(n){var s=mockStep(),path=[],i,r=M.read;for(var p=n;p&&p.getAttribute;p=p.parentNode)path.push(p);
+    // A click into a field is not a press. A label's click comes again, on its field.
+    for(i=0;i<path.length;i++){var t=String(path[i].tagName).toUpperCase();if(t==='SELECT'||t==='OPTION'||r.fields.some(function(f){return f.el===path[i]&&f.kind==='text'}))return;
+      if(t==='LABEL'&&path[i].control&&path[i].control!==n)return}
+    var list=s.actions||[],vals=own(typed,s.id),did=own(pressed,s.id),a=list[actionsDone(list,vals,did)],hit=null;
+    // A label that is apart from its field is pressed on the field.
+    (n&&n.labels?[].slice.call(n.labels):[]).forEach(function(l){for(var q=l;q&&q.getAttribute;q=q.parentNode)if(path.indexOf(q)<0)path.push(q)});
+    path.forEach(function(x){if(!hit&&a&&a.do==='press'&&x.getAttribute('data-mark')===a.mark)hit=x});
+    for(i=0;i<path.length&&!hit;i++)if(path[i].getAttribute('data-mark')||path[i].getAttribute('data-go'))hit=path[i];
+    var index={};J[M.job].steps.forEach(function(x,k){index[x.id]=k});
+    var mark=hit&&hit.getAttribute('data-mark')||'',res=onPress(s,vals,mark,hit&&hit.getAttribute('data-go')||'',index,did);
+    if(res.go){mockGo(stepOf[res.go].job,stepOf[res.go].at,true);return}
+    if(!res.say)did.push(mark);say(res.say);paintStep()}
+  // The new and changed areas of the step that was read, where they are in it.
+  function mockNews(){function at(list){return list.map(function(a){return {label:a.label,reason:a.reason,rect:function(){return rectOf(a.el)}}})}
+    M.news.areas=M.read?{news:at(M.read.news),changed:at(M.read.changed)}:{news:[],changed:[]};M.news.paint()}
+  function rectOf(n){var r=n.getBoundingClientRect();return {x:r.left*M.scale,y:r.top*M.scale,w:r.width*M.scale,h:r.height*M.scale}}
+  // The screen is laid out at the step's own size, then scaled to the room there is.
+  function mockFit(){if(M.view!=='step'||!M.frame)return;var s=mockStep(),cs=window.getComputedStyle?window.getComputedStyle(M.holder):null,room=M.holder.clientWidth-(cs?parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight):0);
+    M.scale=M.isFull&&(M.isActual||window.innerWidth<700)?1:room>0?Math.min(1,room/s.width):1;M.frame.style.transform='scale('+M.scale+')';M.stage.style.width=Math.round(s.width*M.scale)+'px';M.stage.style.height=Math.round(s.height*M.scale)+'px';if(M.read){M.news.paint();mockPoint()}}
+  // Esc leaves full window. Left and Right go back and forward, where the focus isn't in a field (arrowsMove).
+  function mockKey(e,inFrame){if(tab!=='mockup'||M.view!=='step'||asking||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;var t=e.target||{},role=t.getAttribute?t.getAttribute('role'):'';
+    if(e.key==='Escape'){if(M.isFull){e.preventDefault();mockFull(false,true)}return}
+    if((e.key!=='ArrowLeft'&&e.key!=='ArrowRight')||role==='tab'||t.isContentEditable||!arrowsMove(t.tagName,t.type))return;
+    e.preventDefault();mockMove(e.key==='ArrowLeft'?-1:1,inFrame===true)}
+  // A republish reloads an open page. The viewer's update hook, where there is one, is given where the reviewer is and what
+  // was typed and pressed, and gives it back on the next load: at once (data), or later (ready). A step whose rev changed
+  // opens fresh, and one that is gone opens the list. Nothing of it is kept in the browser or sent.
+  function mockHand(){var all={};J.forEach(function(j){j.steps.forEach(function(s){if(mergeHas(typed,s.id)||mergeHas(pressed,s.id))all[s.id]={rev:s.rev||1,values:own(typed,s.id),pressed:own(pressed,s.id)}})});
+    var s=M.view==='step'?mockStep():null;return {tab:tab,step:s?s.id:'',rev:s?s.rev||1:0,values:s?own(typed,s.id):{},pressed:s?own(pressed,s.id):[],steps:all}}
+  function mockTake(id,d){if(!d||typeof d!=='object'||!mergeHas(stepOf,id))return false;var s=J[stepOf[id].job].steps[stepOf[id].at],v={},k;if(d.rev!==undefined&&d.rev!==(s.rev||1))return true;
+    if(d.values&&typeof d.values==='object')for(k in d.values)if(mergeHas(d.values,k)&&(typeof d.values[k]==='string'||typeof d.values[k]==='boolean'))v[k]=d.values[k];
+    typed[id]=v;pressed[id]=Array.isArray(d.pressed)?d.pressed.filter(function(x){return typeof x==='string'}):[];return true}
+  function mockRestore(d){if(!d||typeof d!=='object'||Array.isArray(d))return;var all=d.steps&&typeof d.steps==='object'?d.steps:{},id=typeof d.step==='string'?d.step:'',here=d.tab===undefined||d.tab==='mockup';
+    for(var k in all)if(mergeHas(all,k))mockTake(k,all[k]);
+    if(!id)return;if(mergeHas(stepOf,id)){mockTake(id,d);var s=stepOf[id];M.frame=null;if(here)showTab('mockup',false);mockGo(s.job,s.at)}else if(here){mockOpen(id);showTab('mockup',true)}}
+  function mockBoot(){document.addEventListener('keydown',function(e){mockKey(e)});var hot=window.claude&&window.claude.hot;if(!hot)return;
+    if(typeof hot.snapshot==='function')hot.snapshot(mockHand);if(typeof hot.ready==='function')hot.ready(mockRestore);else mockRestore(hot.data)}
+/*}demo*/  function submit(){var name=who(),id=current;if(!id||id!==slug(name)){savedNote='Choose your name first.';refresh();openAsk();return}
     if(saving||!db)return;
     // Nothing touched, nothing sent: answers without save times would replace the whole saved record.
     var answers=toSend(),sent=sentEntries(draft(),IDS,answers);if(!Object.keys(answers).length){savedNote='Nothing to send yet.';refresh();return}
@@ -880,7 +1173,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       function(){mode='local';refresh()})}
 
   build();followAddress();window.addEventListener('hashchange',followAddress);
-  window.addEventListener('load',function(){if(location.hash==='#'+tab&&tabList.scrollIntoView)tabList.scrollIntoView({block:'start'})});loadControls();/*screens{*/screensReady();/*}screens*/
+  window.addEventListener('load',function(){if(location.hash==='#'+tab&&tabList.scrollIntoView)tabList.scrollIntoView({block:'start'})});loadControls();/*screens{*/screensReady();/*}screens*//*demo{*/M.ready=true;mockBoot();/*}demo*/
   // Printing shows every tab, so every picture loads first.
   window.addEventListener('beforeprint',function(){var im=document.getElementsByTagName('img');for(var i=0;i<im.length;i++)im[i].loading='eager'});
   // A change of name never reads the controls: they still show the previous reviewer's picks at that moment.

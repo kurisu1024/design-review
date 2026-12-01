@@ -1,0 +1,175 @@
+{
+ "jobs": [
+  {
+   "id": "helpers",
+   "title": "Fill in the list for the first time",
+   "who": "You help run a school fair.",
+   "what": "You have just opened the list of helpers for the day.",
+   "goal": "Say how many helpers each booth has:",
+   "facts": [
+    {
+     "name": "Face painting",
+     "text": "12 helpers"
+    },
+    {
+     "name": "Book stall",
+     "text": "4 helpers"
+    }
+   ],
+   "done": "You're done when the list says Ready.",
+   "judge": [
+    "Is it clear what each line asks for?",
+    "Would you notice a wrong number?"
+   ],
+   "steps": [
+    {
+     "id": "helpers-1",
+     "title": "Open the list",
+     "file": "steps/helpers-1.html",
+     "width": 1280,
+     "height": 720,
+     "rev": 1,
+     "situation": "This is the list's page.",
+     "actions": [
+      {
+       "say": "Press Open the list",
+       "do": "press",
+       "mark": "open-list"
+      }
+     ],
+     "ask": "Is it clear that no booth has helpers yet?",
+     "next": "helpers-2",
+     "screen": "F1"
+    },
+    {
+     "id": "helpers-2",
+     "title": "Enter the numbers",
+     "file": "steps/helpers-2.html",
+     "width": 1280,
+     "height": 900,
+     "rev": 1,
+     "situation": "You asked both booths this morning.",
+     "actions": [
+      {
+       "say": "Type 12 for Face painting",
+       "do": "type",
+       "mark": "helpers-face",
+       "text": "12"
+      },
+      {
+       "say": "Type 4 for Book stall",
+       "do": "type",
+       "mark": "helpers-books",
+       "text": "4"
+      },
+      {
+       "say": "Press Check and share",
+       "do": "press",
+       "mark": "review"
+      }
+     ],
+     "ask": "Is blank different from none?",
+     "next": "helpers-3",
+     "facts": [
+      {
+       "name": "Book stall",
+       "text": "4 helpers, asked at noon"
+      }
+     ],
+     "screen": "F2"
+    },
+    {
+     "id": "helpers-3",
+     "title": "Ready",
+     "file": "steps/helpers-3.html",
+     "width": 1280,
+     "height": 720,
+     "rev": 1,
+     "situation": "Both booths have a number.",
+     "ask": "Anything you would change?"
+    }
+   ]
+  },
+  {
+   "id": "move",
+   "title": "Move a helper to another booth",
+   "who": "You help run a school fair.",
+   "what": "One booth has too many helpers.",
+   "goal": "Move one helper:",
+   "facts": [
+    {
+     "name": "From",
+     "text": "South hall"
+    }
+   ],
+   "done": "You're done when the move says Saved.",
+   "judge": [
+    "Is the direction clear?"
+   ],
+   "steps": [
+    {
+     "id": "move-1",
+     "title": "Choose the place",
+     "file": "steps/move-1.html",
+     "width": 1280,
+     "height": 720,
+     "rev": 1,
+     "situation": "You are at the fair.",
+     "actions": [
+      {
+       "say": "Choose South",
+       "do": "choose",
+       "mark": "from-place",
+       "text": "South"
+      },
+      {
+       "say": "Press Next",
+       "do": "press",
+       "mark": "next-move"
+      }
+     ],
+     "ask": "Is the list in a useful order?",
+     "next": "move-2"
+    },
+    {
+     "id": "move-2",
+     "title": "Say how long",
+     "file": "steps/move-2.html",
+     "width": 1280,
+     "height": 720,
+     "rev": 2,
+     "situation": "The booth has room for one.",
+     "actions": [
+      {
+       "say": "Press Whole day",
+       "do": "press",
+       "mark": "whole"
+      },
+      {
+       "say": "Press I asked them",
+       "do": "press",
+       "mark": "sure"
+      },
+      {
+       "say": "Press Save the move",
+       "do": "press",
+       "mark": "save-move"
+      }
+     ],
+     "ask": "Would you notice half a day?",
+     "next": "move-3"
+    },
+    {
+     "id": "move-3",
+     "title": "Saved",
+     "file": "steps/move-3.html",
+     "width": 1280,
+     "height": 720,
+     "rev": 1,
+     "situation": "The move is saved.",
+     "ask": "Is it clear what moved?"
+    }
+   ]
+  }
+ ]
+}

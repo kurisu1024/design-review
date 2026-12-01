@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Design review page tools. No dependencies. Every command reads the same review.json:
-//   node build.mjs build    <review.json> -o <page.html> [--addendum "Title=file.md"]...
+//   node build.mjs build    <review.json> -o <page.html> [--addendum "Title=file.md"]... [--previous <folder of the last publish>]
 //   node build.mjs markdown <review.json> -o <comment.md> [--mention @login] [--page-url <url>] [--addendum "Title=file.md"]...
 //   node build.mjs round    <review.json> <answers dir or .json> [-o <round.md>] [--round <n>]
 //   node build.mjs enter    <review.json> <pasted.txt> --name <First name> -o <reviewer.json> [--page <answers dir>]
@@ -15,6 +15,7 @@
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkDemo, sincePublish, DEMO_PATH } from './demo-check.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const die = (msg) => { console.error(msg); process.exit(1); };
@@ -42,6 +43,7 @@ function args(argv) {
     else if (a === '--addendum') out.addendum.push(argv[++i]);
     else if (a === '--mention') out.mention = argv[++i];
     else if (a === '--page-url') out.pageUrl = argv[++i];
+    else if (a === '--previous') out.previous = argv[++i];
     else if (a === '--round') out.round = argv[++i];
     else if (a === '--name') out.name = argv[++i];
     else if (a === '--page') out.page = argv[++i];
@@ -59,8 +61,9 @@ function load(path) {
 }
 
 // The contract. Every miss is listed, then the command stops. With `base`, the folder review.json is in, each screen's
-// image file must also be there; only `build` needs the images, so the other commands check the fields alone.
-function check(d, base) {
+// image file must also be there, and the demo's files are read; only `build` needs them, so the other commands check the
+// fields alone. `found` gets the demo, for the page.
+function check(d, base, found = {}) {
   const bad = [];
   const need = (ok, msg) => { if (!ok) bad.push(msg); };
   const text = (v, where) => { if (typeof v === 'string' && /<\/?[a-z][^>]*>/i.test(v)) bad.push(`${where}: plain text only (use **bold** and \`code\`), found an HTML tag`); };
@@ -128,6 +131,10 @@ function check(d, base) {
   }
   checkContext(d, need);
   if (d.screens != null) checkScreens(d.screens, ids, base, need);
+  if (d.demo != null) {
+    if (base) { Object.assign(found, checkDemo(d, base)); bad.push(...found.faults); }
+    else need(d.demo === 'demo/demo.json', DEMO_PATH);
+  }
   const answerable = (d.groups || []).reduce((n, g) => n + (Array.isArray(g?.cards) ? g.cards.length : 0), 0) + (Array.isArray(d.screens?.items) ? d.screens.items.length : 0);
   need(answerable <= ANSWERS_MAX, `cards and screens: at most ${ANSWERS_MAX}, because the Google path keeps 200 answers`);
   walk(d, 'review');
@@ -205,6 +212,7 @@ function checkScreens(s, cardIds, base, need) {
     need(!cardIds.has(x?.id), `${w}: ${x?.id} is also a card id; a screen's note is stored under its id, so the two must differ`);
     need(typeof x?.title === 'string' && x.title.trim(), `${w}: title`);
     need(x?.caption == null || typeof x.caption === 'string', `${w}: caption is text`);
+    for (const kind of ['new', 'changed']) checkBoxes(x?.[kind], kind, w, need);
     const img = x?.image;
     const shape = typeof img === 'string' && IMAGE_PATH.test(img) && !img.includes('..') && !img.includes('//');
     need(shape, `${w}: image is a relative path from the folder review.json is in, such as screens/F1.png (letters, digits, - _ . /; no leading /, no .., not a web address)`);
@@ -213,7 +221,20 @@ function checkScreens(s, cardIds, base, need) {
     if (base) { const f = join(base, img); need(existsSync(f) && statSync(f).isFile(), `${w}: ${img}: no such file beside review.json`); }
   }
 }
+// The new, or changed, areas of a picture: each a box in percent of the picture, what it is called and why it is there.
+function checkBoxes(list, kind, w, need) {
+  if (list == null) return;
+  if (!Array.isArray(list)) return need(false, `${w}: ${kind}: a list of {"box": [x, y, w, h], "label", "reason"}`);
+  list.forEach((a, i) => {
+    const at = `${w}: ${kind} box ${i + 1}`, b = a?.box;
+    for (const k of ['label', 'reason']) need(typeof a?.[k] === 'string' && a[k].trim() && a[k].length <= 300, `${at}: ${k}: text, at most 300 characters`);
+    if (!Array.isArray(b) || b.length !== 4 || !b.every((n) => typeof n === 'number' && Number.isFinite(n))) return need(false, `${at}: box: four numbers, [x, y, w, h], in percent of the picture`);
+    if (!(b[2] > 0 && b[3] > 0)) return need(false, `${at} has no size`);
+    need(b[0] >= 0 && b[1] >= 0 && b[0] + b[2] <= 100 + 1e-9 && b[1] + b[3] <= 100 + 1e-9, `${at} is outside the picture`);
+  });
+}
 const screensOf = (d) => d.screens?.items || [];
+const hasBoxes = (d) => screensOf(d).some((x) => x.new?.length || x.changed?.length);
 const screenImages = (d) => screensOf(d).map((x) => x.image);
 
 // The template marks each optional part with /*<name>{*/ ... /*}<name>*/. A review without that part's field is built
@@ -248,37 +269,58 @@ function addenda(d, list, base) {
   return out;
 }
 
+// The limits of a published page. They are the viewer's, as its publish tool gives them, and not this plugin's. A page
+// counts as one of its files. Checked only on a review with a demo, which adds files that a review never had.
+const MB = 1024 * 1024, PUBLISH_FILES = 255, PUBLISH_TEXT = 16 * MB, PUBLISH_OTHER = 15 * MB, PUBLISH_ALL = 64 * MB;
+const isText = (p) => /\.(html|css|svg|js|json|txt|md|csv|xml)$/i.test(p);
+function overLimits(html, files, base) {
+  const bad = [], page = Buffer.byteLength(html);
+  if (1 + files.length > PUBLISH_FILES) bad.push(`over the limits of a published page: ${1 + files.length} files, and the most is ${PUBLISH_FILES}`);
+  if (page > PUBLISH_TEXT) bad.push('the page: over 16 MB');
+  let all = page;
+  for (const f of files) { const n = statSync(join(base, f)).size; all += n; if (n > (isText(f) ? PUBLISH_TEXT : PUBLISH_OTHER)) bad.push(`${f}: over ${isText(f) ? 16 : 15} MB`); }
+  if (all > PUBLISH_ALL) bad.push(`over the limits of a published page: ${Math.ceil(all / MB)} MB in all, and the most is 64 MB`);
+  if (bad.length) die(`review.json breaks the page contract:\n- ${bad.join('\n- ')}`);
+}
+
 // ---- build ----
 function build(a) {
   const base = dirname(resolve(a._[1] || '.'));
-  const d = load(a._[1]); const ids = check(d, base);
+  const d = load(a._[1]), found = {}; const ids = check(d, base, found);
   if (!a.o) die('build needs -o <page.html>');
+  if (found.demo) d.demo = found.demo;
+  const since = d.demo && a.previous ? sincePublish(d.demo.jobs, base, a.previous) : { faults: [], untagged: [] };
+  if (since.faults.length) die(`review.json breaks the page contract:\n- ${since.faults.join('\n- ')}`);
   d.addenda = addenda(d, a.addendum);
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);
   const json = JSON.stringify(d).replace(/</g, '\\u003c').split(LS).join('\\u2028').split(PS).join('\\u2029');
   // Marked parts (see part()): google, the Google save path, kept with a submitUrl. github, the GitHub save path, kept
   // with an issueUrl. owner, words for a save path that counts only the listed reviewers, kept with either. designurl, the link to the full design. screens, the Screens section.
-  // context, the problem and the proposal on Start and the line on each card.
+  // context, the problem and the proposal on Start and the line on each card. guide, the rules a demo needs, and new or
+  // changed areas on a picture. demo, the Mock-up tab.
   let tpl2 = readFileSync(join(here, 'template.html'), 'utf8');
-  for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['owner', d.submitUrl || d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens], ['context', hasContext(d)]]) tpl2 = part(tpl2, name, !!keep);
+  for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['owner', d.submitUrl || d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens], ['context', hasContext(d)], ['guide', d.demo || hasBoxes(d)], ['demo', d.demo]]) tpl2 = part(tpl2, name, !!keep);
   tpl2 = tpl2.replace('/*__GITHUB_TEXT__*/', () => readFileSync(join(here, 'github-text.js'), 'utf8'));
   // Every page gets the merge rule, the draft (edit times, taking in the saved answers, joining tabs) and the tally.
   tpl2 = tpl2.replace('/*__MERGE_JS__*/', () => readFileSync(join(here, 'merge.js'), 'utf8'));
   tpl2 = tpl2.replace('/*__DRAFT_JS__*/', () => readFileSync(join(here, 'draft.js'), 'utf8'));
   tpl2 = tpl2.replace('/*__STATE_JS__*/', () => readFileSync(join(here, 'state.js'), 'utf8'));
+  tpl2 = tpl2.replace('/*__GUIDE_JS__*/', () => readFileSync(join(here, 'guide.js'), 'utf8'));
   const html = tpl2.replace('__TITLE__', () => esc(d.title)).replace('__DATA__', () => json);
+  if (d.demo) overLimits(html, [...screenImages(d), ...found.files], base);
   writeFileSync(a.o, html);
   console.log(`Built ${a.o}: ${ids.length} cards, ${d.reviewers.length} reviewers (${d.reviewers.join(', ')}), ${d.addenda.length} addenda, ${(html.length / 1024).toFixed(0)} KB.`);
   if (!d.addenda.length) console.log('Note: no addendum. The research report belongs here: --addendum "Research report=<path>".');
   if (d.submitUrl) console.log('Submit saves to Google: the page opens submitUrl with the answers in the link.');
   if (d.issueUrl) console.log(`Submit on GitHub: reviewers paste their answers as a comment on ${d.issueUrl}. Read them with build.mjs github.`);
-  if (d.screens) {
-    // The images are not copied or inlined: each is published as a file of the page, at the path the page asks for.
-    const imgs = screenImages(d);
-    console.log(`Screens: ${imgs.length}. Publish the page with these ${imgs.length} image files, each at its path (the Artifact files map):`);
-    console.log(JSON.stringify(Object.fromEntries(imgs.map((p) => [p, join(base, p)]))));
-  }
+  // The images and the demo's files are not copied or inlined: each is published as a file of the page, at the path the
+  // page asks for.
+  const imgs = screenImages(d), demoFiles = found.files || [], all = [...imgs, ...demoFiles];
+  if (d.screens && !demoFiles.length) console.log(`Screens: ${imgs.length}. Publish the page with these ${imgs.length} image files, each at its path (the Artifact files map):`);
+  else if (demoFiles.length) console.log(`Screens: ${imgs.length}. Mock-up files: ${demoFiles.length}. Publish the page with these ${all.length} files, each at its path (the Artifact files map):`);
+  if (all.length) console.log(JSON.stringify(Object.fromEntries(all.map((p) => [p, join(base, p)]))));
+  for (const id of since.untagged) console.log(`UNTAGGED ${id}`);
   // The same on every publish: leaving capabilities out of a republish keeps the ones the page had, comments included.
   console.log('Publish with capabilities {"db": {}, "user": {}}.');
   noContext(d);

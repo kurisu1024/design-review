@@ -244,7 +244,10 @@ ok "a comment without context names no part" '! grep -q "Part of the proposal\|#
 
 # the skill asks for them, and the version says so
 sk=skills/design-review/SKILL.md; rj=skills/design-review/page/review-json.md
-ok "the version is 0.5.0" '[ "$(jq -r .version .claude-plugin/plugin.json)" = "0.5.0" ]'
+ok "the version is 0.6.0" '[ "$(jq -r .version .claude-plugin/plugin.json)" = "0.6.0" ]'
+ok "the skill names the mock-up's file, the saved publishes and the check against the last one" 'grep -qF "demo.json" "$sk" && grep -qF "published/" "$sk" && grep -qF -- "--previous" "$sk" && grep -qF "UNTAGGED" "$sk"'
+ok "the skill asks and tries again before every publish that changes the mock-up, and sends the changed files" 'grep -qF "before its first publish and before any publish that changes it" "$sk" && grep -qF "whenever any of them changed" "$sk"'
+ok "the field guide lists every field and tag of the mock-up, and the HTML a step may use" 'for w in "\`demo\`" "\`who\`" "\`judge\`" "\`situation\`" "\`ask\`" "\`actions\`" "\`next\`" "\`rev\`" "data-mark" "data-label" "data-go" "data-front" "data-new" "data-changed" "\`new\`, \`changed\`" "What HTML a step may use"; do grep -qF -- "$w" "$rj" || { echo "FAIL missing in the field guide: $w"; bad=1; }; done'
 ok "the skill names the notice and the fields" 'grep -qF "NO CONTEXT" "$sk" && grep -qF "start.problem" "$sk" && grep -qF "start.proposal" "$sk" && grep -qF "\`about\`" "$sk"'
 ok "the skill shows the words before any publish that adds or changes them" 'grep -qF "Before the first publish that has them, and before any publish that changes them" "$sk"'
 ok "the field guide names the fields and their limits" 'grep -qF "| \`start.problem\` |" "$rj" && grep -qF "| \`start.proposal\` |" "$rj" && grep -qF "| \`about\` |" "$rj" && grep -qF "at most 600 characters" "$rj" && grep -qF "at most 40 characters" "$rj" && grep -qF "at most 300 characters" "$rj" && grep -qF "One to eight" "$rj"'
