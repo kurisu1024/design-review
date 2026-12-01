@@ -465,4 +465,78 @@ for bad_ in '{"name": ' '{"version":3}' '{"name":"Alex","answers":[]}' '[]'; do 
   ok "a record that can't be read stops the build: $bad_" '[ ! -e "$tmp/d/o.html" ] && grep -q "reviewers/alex.json cannot be read as a reviewer.s record. Nothing was written." "$tmp/out"'; done; rm "$tmp/built/reviewers/alex.json"
 ans --answers "$tmp/none"; ok "an --answers folder that does not exist stops the build" '[ ! -e "$tmp/d/o.html" ] && grep -qF "The --answers folder $tmp/none does not exist. Nothing was written." "$tmp/out"'
 
+# ---- what a reviewer saw (D.seen), and where a pin is drawn ----
+cp -R "$fx" "$tmp/s"; jq '.pins=true' "$fx/review.json" >"$tmp/s/review.json"
+seen(){ rm -f "$tmp/s/o.html"; node "$b" build "$tmp/s/review.json" -o "$tmp/s/o.html" >"$tmp/out" 2>&1; sed -n 's|^<script type="application/json" id="review-data">\(.*\)</script>$|\1|p' "$tmp/s/o.html" | jq -c .seen; }
+was="$(seen)"
+ok "D.seen has every step and picture, eight hex characters each" '[ "$(printf "%s" "$was" | jq -c "[keys, (map_values(test(\"^[0-9a-f]{8}$\"))|all)]")" = "[[\"F1\",\"F2\",\"helpers-1\",\"helpers-2\",\"helpers-3\",\"move-1\",\"move-2\",\"move-3\"],true]" ]'
+ok "each is its own" '[ "$(printf "%s" "$was" | jq "[.[]]|unique|length")" = 8 ] || [ "$(cmp -s "$fx/screens/F1.png" "$fx/screens/F2.png" && echo same)" = same ]'
+ok "building again gives the same" '[ "$(seen)" = "$was" ]'
+changes(){ # what, the ids whose hash changes
+  local now diff_; now="$(seen)"; diff_="$(jq -nc --argjson a "$was" --argjson b "${now:-null}" '[$a|keys[]|select($a[.]!=$b[.])]' 2>&1)"; local want="$2"; ok "what a reviewer saw changes with $1" '[ "$diff_" = "$want" ] || { echo "$diff_"; head -3 "$tmp/out"; false; }'
+  rm -rf "$tmp/s"; cp -R "$fx" "$tmp/s"; jq '.pins=true' "$fx/review.json" >"$tmp/s/review.json"; }
+steps='["helpers-1","helpers-2","helpers-3","move-1","move-2","move-3"]'
+printf '\n.x{color:red}\n' >>"$tmp/s/demo/demo.css"; changes "the stylesheet" "$steps"
+font="$(ls "$tmp/s/demo/files" | grep woff2)"; printf 'x' >>"$tmp/s/demo/files/$font"; changes "a font the stylesheet names" "$steps"
+sed 's#</body>#<!-- x --></body>#' "$fx/demo/steps/helpers-2.html" >"$tmp/s/demo/steps/helpers-2.html"; changes "its own file, and no other step's" '["helpers-2"]'
+for k in width height; do jq ".jobs[0].steps[0].$k += 1" "$fx/demo/demo.json" >"$tmp/s/demo/demo.json"; changes "its $k" '["helpers-1"]'; done
+jq '.jobs[0].steps[0].rev = 4 | .jobs[0].steps[0].title = "Other"' "$fx/demo/demo.json" >"$tmp/s/demo/demo.json"; changes "nothing else of it" '[]'
+printf 'x' >>"$tmp/s/screens/F2.png"; changes "a picture's file" '["F2"]'
+img(){ mkdir -p "$tmp/s/demo/files"; printf '%s' "$1" >"$tmp/s/demo/files/p.png"; sed 's#</body>#<img src="../files/p.png" alt="" srcset="../files/p.png 1x">\n</body>#' "$fx/demo/steps/move-2.html" >"$tmp/s/demo/steps/move-2.html"; }
+img one; was1="$was"; was="$(seen)"; img two; changes "a picture in it" '["move-2"]'; was="$was1"
+jq '.demo=null | del(.demo)' "$tmp/s/review.json" >"$tmp/x"; mv "$tmp/x" "$tmp/s/review.json"; ok "with no demo it has the pictures" '[ "$(seen | jq -c keys)" = "[\"F1\",\"F2\"]" ]'
+ok "a page without pins has no seen and no marks" '! grep -qE "\"(seen|marks|wasMarks)\":" "$tmp/nopins.html"'
+node "$b" build "$tmp/pins.json" -o "$tmp/o.html" >/dev/null 2>&1; cp -R "$fx" "$tmp/m"; jq '.pins=true' "$fx/review.json" >"$tmp/m/review.json"; cp -R "$tmp/m" "$tmp/mprev"
+marks(){ node "$b" build "$tmp/m/review.json" -o "$tmp/m/o.html" ${1+"$@"} >"$tmp/out" 2>&1; sed -n 's|^<script type="application/json" id="review-data">\(.*\)</script>$|\1|p' "$tmp/m/o.html" | jq -c '[.marks["helpers-2"], .wasMarks]'; }
+ok "the data has each step's marks and their labels" '[ "$(marks | jq -c ".[0]|keys|length > 2")" = true ] && [ "$(marks | jq -c ".[1]")" = null ] && [ "$(marks | jq -r ".[0][\"helpers-face\"]|length > 0")" = true ]'
+sed 's/ data-mark="cancel-x"//' "$fx/demo/steps/helpers-2.html" >"$tmp/m/demo/steps/helpers-2.html"
+ok "a mark that is gone keeps its last label, from the last publish" '[ "$(marks --previous "$tmp/mprev" | jq -r ".[1][\"helpers-2\"][\"cancel-x\"]")" = "$(sed -n "s/.*data-mark=\"cancel-x\" data-label=\"\([^\"]*\)\".*/\1/p" "$fx/demo/steps/helpers-2.html")" ] && [ "$(marks | jq -c ".[1]")" = null ]'
+
+cat >"$tmp/place.js" <<'JS'
+const fs = require('fs'), assert = require('assert'), pg = process.argv[2];
+const P = new Function(['merge.js', 'draft.js', 'pins.js'].map((f) => fs.readFileSync(pg + '/' + f, 'utf8')).join('\n') + '\nreturn {pinPlace: pinPlace, pinFrom: pinFrom, pinRect: pinRect, pinResize: pinResize, pinPack: pinPack, pinRead: pinRead};')();
+const t = (name, f) => { try { f(); } catch (e) { console.log('FAIL node: ' + name + ': ' + String(e.message).slice(0, 300)); } };
+const pin = (o) => ({ words: 'x', on: 'helpers-2', mark: 'booths', box: [1, 2], rev: 1, hash: 'aaaaaaaa', to: '', ...o }), now = (o) => ({ there: true, rev: 1, hash: 'aaaaaaaa', marks: { booths: true }, ...o });
+const SPOT = { draw: 'spot', why: '' }, MARK = { draw: 'mark', why: 'This screen has changed since.' }, CHANGED = { draw: 'none', why: 'This spot changed. Open the current step.' }, GONE = { draw: 'none', why: "This screen isn't in the review any more." };
+const OLD = { draw: 'spot', why: 'This was written on an earlier version.' };
+for (const [name, p, n, want] of [
+  ['the same hash', pin(), now(), SPOT], ['the same hash, on no mark', pin({ mark: '-' }), now(), SPOT], ['the same hash, the whole step', pin({ mark: '*', box: null }), now(), SPOT],
+  ['a row was added: another hash, the mark there', pin(), now({ hash: 'bbbbbbbb' }), MARK], ['another hash and the mark gone', pin(), now({ hash: 'bbbbbbbb', marks: {} }), CHANGED],
+  ['another hash, the mark there, a later version', pin(), now({ hash: 'bbbbbbbb', rev: 2 }), CHANGED], ['another hash, on no mark', pin({ mark: '-' }), now({ hash: 'bbbbbbbb' }), CHANGED],
+  ['another hash, the whole step', pin({ mark: '*', box: null }), now({ hash: 'bbbbbbbb' }), MARK], ['the whole step at a later version', pin({ mark: '*', box: null }), now({ hash: 'bbbbbbbb', rev: 2 }), CHANGED],
+  ['a picture with another file', pin({ on: 'F1', mark: '-' }), now({ hash: 'bbbbbbbb', marks: {} }), CHANGED], ['gone', pin(), now({ there: false }), GONE],
+  ['the same hash at a later version', pin(), now({ rev: 2 }), OLD], ['a mark called constructor', pin({ mark: 'constructor' }), now({ hash: 'bbbbbbbb', marks: {} }), CHANGED]
+]) t('pinPlace: ' + name, () => assert.deepStrictEqual(P.pinPlace(p, n), want));
+const screen = { w: 1000, h: 800 }, card = { name: 'card', x: 100, y: 100, w: 400, h: 300, depth: 2 }, one = { name: 'one', x: 120, y: 120, w: 100, h: 50, depth: 3 }, two = { name: 'two', x: 300, y: 120, w: 100, h: 50, depth: 3 }, marks = [card, one, two];
+const from = (x, y, w, h, m, s) => P.pinFrom({ x, y, w: w || 0, h: h || 0 }, m || marks, s || screen);
+t('pinFrom: a spot in a button in a card takes the button', () => assert.deepStrictEqual(from(170, 145), { mark: 'one', box: [50, 50] }));
+t('pinFrom: a drag over two buttons takes the card that holds both', () => assert.deepStrictEqual(from(140, 130, 220, 30), { mark: 'card', box: [10, 10, 55, 10] }));
+t('pinFrom: a drag over the whole page takes none', () => assert.deepStrictEqual(from(0, 0, 1000, 800), { mark: '-', box: [0, 0, 100, 100] }));
+t('pinFrom: a spot outside every mark', () => assert.deepStrictEqual(from(900, 80), { mark: '-', box: [90, 10] }));
+t('pinFrom: a spot on the exact edge is inside', () => { assert.deepStrictEqual(from(120, 120), { mark: 'one', box: [0, 0] }); assert.deepStrictEqual(from(220, 170), { mark: 'one', box: [100, 100] }); assert.strictEqual(from(221, 171).mark, 'card'); });
+t('pinFrom: two of one size: the deepest', () => { const a = { ...one, name: 'a', depth: 3 }, b = { ...one, name: 'b', depth: 5 }; assert.strictEqual(from(170, 145, 0, 0, [a, b]).mark, 'b'); assert.strictEqual(from(170, 145, 0, 0, [b, a]).mark, 'b'); });
+t('pinFrom: a mark with no size, or called -, is none', () => assert.strictEqual(from(170, 145, 0, 0, [{ ...one, w: 0 }, { ...one, name: '-' }]).mark, '-'));
+t('pinFrom: a drag that leaves the screen is cut to it', () => assert.deepStrictEqual(from(950, 700, 200, 400), { mark: '-', box: [95, 87.5, 5, 12.5] }));
+t('pinFrom: a spot outside the screen is on its edge', () => assert.deepStrictEqual(from(-5, 900), { mark: '-', box: [0, 100] }));
+t('pinFrom: no marks', () => assert.deepStrictEqual(from(500, 400, 0, 0, []), { mark: '-', box: [50, 50] }));
+t('pinFrom: what it gives reads back', () => { for (let i = 0; i < 400; i++) { const r = from((i * 37) % 1000 + 0.3, (i * 53) % 800 + 0.7, i % 2 ? (i * 11) % 400 : 0, i % 2 ? (i * 7) % 300 : 0); assert.ok(P.pinRead(P.pinPack(pin(r))), JSON.stringify(r)); } });
+for (const k of [1, 0.52, 0.26]) t('pinFrom and pinRect, there and back at scale ' + k, () => {
+  const sc = { w: screen.w * k, h: screen.h * k }, ms = marks.map((m) => ({ ...m, x: m.x * k, y: m.y * k, w: m.w * k, h: m.h * k }));
+  for (const [x, y, w, h] of [[170, 145, 0, 0], [133.3, 151.7, 0, 0], [140, 130, 220, 30], [10, 600, 333, 111], [999, 799, 0, 0]]) {
+    const at = P.pinFrom({ x: x * k, y: y * k, w: w * k, h: h * k }, ms, sc), p = pin(at), r = P.pinRect(p, ms, sc), m = ms.find((q) => q.name === at.mark) || { ...sc };
+    for (const [got, want, of] of [[r.x, x * k, m.w], [r.y, y * k, m.h], [r.w, w * k, m.w], [r.h, h * k, m.h]]) assert.ok(Math.abs(got - want) <= of * 0.005, JSON.stringify([at, r]));
+    const full = P.pinRect(p, marks, screen), re = P.pinFrom(full, marks, screen); assert.strictEqual(re.mark, at.mark, 'the same mark at scale 1');
+  }
+});
+t('pinRect: a mark that is not there, and the whole step', () => { assert.strictEqual(P.pinRect(pin({ mark: 'gone' }), marks, screen), null); assert.strictEqual(P.pinRect(pin({ mark: '*', box: null }), marks, screen), null); });
+const size = (b, h, x, y) => P.pinResize(b, h, x, y), B = [40, 40, 20, 20];
+t('pinResize: each handle', () => { assert.deepStrictEqual(size(B, 'se', 5, 6), [40, 40, 25, 26]); assert.deepStrictEqual(size(B, 'nw', 5, 6), [45, 46, 15, 14]); assert.deepStrictEqual(size(B, 'ne', 5, 6), [40, 46, 25, 14]); assert.deepStrictEqual(size(B, 'sw', 5, 6), [45, 40, 15, 26]); });
+t('pinResize: stops at the edge', () => { assert.deepStrictEqual(size(B, 'se', 500, 500), [40, 40, 60, 60]); assert.deepStrictEqual(size(B, 'nw', -500, -500), [0, 0, 60, 60]); });
+t('pinResize: at least 2 percent each way', () => { assert.deepStrictEqual(size(B, 'se', -500, -500), [40, 40, 2, 2]); assert.deepStrictEqual(size(B, 'nw', 500, 500), [58, 58, 2, 2]); });
+t('pinResize: one near the far edge keeps 2 percent inside', () => { assert.deepStrictEqual(size([99, 99, 1, 1], 'se', 0, 0), [98, 98, 2, 2]); assert.deepStrictEqual(size([0, 0, 1, 1], 'nw', 0, 0), [0, 0, 2, 2]); });
+t('pinResize: what it gives reads back', () => { let b = [33.3, 12.7, 20.1, 8.8]; ['nw', 'ne', 'sw', 'se'].forEach((h, i) => { for (let k = 0; k < 40; k++) { b = size(b, h, (k % 5 - 2) * 1.37, (k % 3 - 1) * 2.11 + i * 0.1); assert.ok(P.pinRead(P.pinPack(pin({ box: b }))), JSON.stringify(b)); assert.ok(b[2] >= 2 && b[3] >= 2, JSON.stringify(b)); } }); });
+console.log('ran');
+JS
+node "$tmp/place.js" "$pg" >"$tmp/place.out" 2>&1; ok "where a pin is drawn" '[ "$(cat "$tmp/place.out")" = ran ] || { cut -c1-300 "$tmp/place.out"; false; }'
+
 [ "$bad" = 0 ] && echo "design-review pins ok" || exit 1

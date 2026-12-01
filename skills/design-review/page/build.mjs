@@ -12,6 +12,7 @@
 // applies too (build inlines it). `enter` turns a reviewer's pasted Copy answers text into the
 // document the page would have saved, for a reviewer whose view could not save. `github` does the same for answers
 // posted as comments on the design issue, counting only listed reviewers' own comments.
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -318,14 +319,34 @@ function builtIn(d, path) {
   return { built, submitted: Object.keys(docs).filter((w) => hasSubmitted(cards, docs[w])).sort() };
 }
 
+// What a reviewer sees on each step and picture, as a short hash, so a pin is drawn only on what it was put on. For a step:
+// its file, demo.css, every file either names, its width and its height. For a picture: its file.
+function seenOf(d, base, found) {
+  const hash = (parts) => { const h = createHash('sha256'); for (const x of parts) { h.update(`${Buffer.byteLength(x)}:`); h.update(x); } return h.digest('hex').slice(0, 8); };
+  const out = {};
+  for (const s of (found.demo?.jobs || []).flatMap((j) => j.steps)) {
+    const own = s.file.replace(/^demo\//, ''), all = new Set([own, 'demo.css']);
+    for (const f of all) for (const to of found.uses.get(f) || []) all.add(to);
+    const rest = [...all].filter((f) => f !== own && f !== 'demo.css').sort();
+    out[s.id] = hash([...[own, 'demo.css', ...rest].map((f) => readFileSync(join(base, 'demo', f))), String(s.width), String(s.height)]);
+  }
+  for (const x of screensOf(d)) out[x.id] = hash([readFileSync(join(base, x.image))]);
+  return out;
+}
+
 function build(a) {
   const base = dirname(resolve(a._[1] || '.'));
   const d = load(a._[1]), found = {}; const ids = check(d, base, found);
   if (!a.o) die('build needs -o <page.html>');
   if (found.demo) d.demo = found.demo;
-  const since = d.demo && a.previous ? sincePublish(d.demo.jobs, base, a.previous) : { faults: [], untagged: [] };
+  const since = d.demo && a.previous ? sincePublish(d.demo.jobs, base, a.previous) : { faults: [], untagged: [], gone: {} };
   if (since.faults.length) die(`review.json breaks the page contract:\n- ${since.faults.join('\n- ')}`);
   d.addenda = addenda(d, a.addendum);
+  if (d.pins === true) {
+    d.seen = seenOf(d, base, found);
+    if (d.demo) d.marks = found.marks;
+    if (Object.keys(since.gone).length) d.wasMarks = since.gone;
+  }
   if (a.answers !== undefined) Object.assign(d, builtIn(d, a.answers));
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);

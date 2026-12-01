@@ -139,3 +139,59 @@ function savedSize(saved, sending) {
   var none = !sending || !Object.keys(sending).length;
   return JSON.stringify(none ? saved || {} : mergeAnswers(saved, sending, 0)).length;
 }
+
+// ---- where a pin is drawn ----
+
+/**
+ * Where a pin may be drawn on what its step or picture is now: {draw, why}. now is {there, rev, hash, marks}, marks
+ * being the names of the step's marks. What the reviewer saw (the same hash) gives its exact spot. When it changed, a
+ * pin on a mark that is still there at the same version, or on the whole step, gives the mark. Otherwise it's drawn
+ * nowhere, and why says so.
+ */
+function pinPlace(p, now) {
+  if (!now.there) return { draw: 'none', why: "This screen isn't in the review any more." };
+  if (p.hash === now.hash) return { draw: 'spot', why: p.rev === now.rev ? '' : 'This was written on an earlier version.' };
+  if (p.rev === now.rev && (p.mark === '*' || mergeHas(now.marks, p.mark))) return { draw: 'mark', why: 'This screen has changed since.' };
+  return { draw: 'none', why: 'This spot changed. Open the current step.' };
+}
+
+/**
+ * What a spot or a drag is on: {mark, box}. point is {x, y, w, h}, w and h 0 for a spot, and marks [{name, x, y, w, h,
+ * depth}], in the screen's own pixels. It's on the smallest mark that holds all of it, the deepest on a tie, and
+ * otherwise on none ('-'). box is in percent of the mark, or of the screen.
+ */
+function pinFrom(point, marks, screen) {
+  var x1 = pinClamp(point.x, screen.w), y1 = pinClamp(point.y, screen.h), x2 = pinClamp(point.x + point.w, screen.w), y2 = pinClamp(point.y + point.h, screen.h);
+  var best = null;
+  marks.forEach(function (m) {
+    if (!(m.w > 0 && m.h > 0) || m.name === '-' || x1 < m.x || y1 < m.y || x2 > m.x + m.w || y2 > m.y + m.h) return;
+    var d = best ? m.w * m.h - best.w * best.h : -1;
+    if (d < 0 || (d === 0 && m.depth > best.depth)) best = m;
+  });
+  var of = best || { x: 0, y: 0, w: screen.w, h: screen.h }, box = [(x1 - of.x) / of.w * 100, (y1 - of.y) / of.h * 100];
+  if (point.w > 0 || point.h > 0) box.push((x2 - x1) / of.w * 100, (y2 - y1) / of.h * 100);
+  return { mark: best ? best.name : '-', box: pinBox(box) };
+}
+
+function pinClamp(v, max) {
+  return Math.max(0, Math.min(v, max));
+}
+
+/** Where a pin's box is in the screen's own pixels: {x, y, w, h}. null when its mark isn't there, or it has no box. */
+function pinRect(p, marks, screen) {
+  var of = p.mark === '-' ? { x: 0, y: 0, w: screen.w, h: screen.h } : marks.filter(function (m) { return m.name === p.mark; })[0], b = p.box;
+  if (!of || !b) return null;
+  return { x: of.x + of.w * b[0] / 100, y: of.y + of.h * b[1] / 100, w: b.length > 2 ? of.w * b[2] / 100 : 0, h: b.length > 2 ? of.h * b[3] / 100 : 0 };
+}
+
+/** An area with one corner moved by dx and dy percent: at least 2 percent each way, and inside 0 to 100. */
+function pinResize(box, handle, dx, dy) {
+  function side(from, size, moved, low) {
+    var a = pinTenths(from), z = Math.min(1000, a + pinTenths(size)), d = Math.round(moved * 10);
+    if (low) { a = Math.max(0, Math.min(a + d, z - 20)); z = Math.max(z, a + 20); }
+    else { z = Math.min(1000, Math.max(z + d, a + 20)); a = Math.min(a, z - 20); }
+    return [a / 10, (z - a) / 10];
+  }
+  var x = side(box[0], box[2], dx, handle.charAt(1) === 'w'), y = side(box[1], box[3], dy, handle.charAt(0) === 'n');
+  return [x[0], y[0], x[1], y[1]];
+}
