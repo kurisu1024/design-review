@@ -372,4 +372,97 @@ console.log('ran');
 JS
 node "$tmp/send.js" "$pg" "$gg" >"$tmp/send.out" 2>&1; ok "what is sent" '[ "$(cat "$tmp/send.out")" = ran ] || { cut -c1-400 "$tmp/send.out"; false; }'
 
+# ---- the general comment, GEN1: through the three paths like a picture's note ----
+takes "comments true" '.comments=true'
+takes "comments and no screens" '.comments=true | del(.screens) | del(.demo) | del(.parts)'
+for v in '"yes"' false; do refuses "comments $v" ".comments=$v" 'comments: true or left out'; done
+refuses "a card called GEN1, with comments" '.comments=true | .groups[0].cards[0].id="GEN1"' '"GEN1" is the general comment'"'"'s id'
+refuses "a picture called GEN1, with comments" '.comments=true | del(.demo) | .screens.items[1].id="GEN1"' '"GEN1" is the general comment'"'"'s id'
+takes "a card called GEN1, without" '.groups[0].cards[0].id="GEN1"'
+refuses "159 cards and screens with pins and comments" "$(cards 156) | .comments=true" 'at most 159 cards and screens'
+takes "158 of them" "$(cards 155) | .comments=true"
+refuses "199 cards and screens with comments" "$(cards 196) | del(.pins) | .comments=true" 'cards and screens: at most 199'
+takes "198 of them" "$(cards 195) | del(.pins) | .comments=true"
+for v in '"yes"' false; do refuses "blind $v" ".blind=$v" 'blind: true or left out'; refuses "reveal $v" ".blind=true | .reveal=$v" 'reveal: true or left out'; done
+takes "blind and reveal" '.blind=true | .reveal=true'
+
+jq '.comments=true' "$tmp/nopins.json" >"$tmp/gen.json"
+node - "$tmp/rows" <<'JS'
+const fs = require('fs'), T = 1790000000000, put = (n, v) => fs.writeFileSync(process.argv[2] + '/' + n + '.json', JSON.stringify(v));
+const sys = (at) => ({ pick: '', note: 'times1 bbbbbbb C1:' + (T + 1000).toString(36) + ' GEN1:' + (T + at * 1000).toString(36), rev: 1 }), C1 = { pick: 'Accept', note: '', rev: 1 };
+put('gen', { SYS1: sys(1), C1, GEN1: { pick: '', note: 'All good', rev: 1 } });
+put('gencleared', { SYS1: sys(9), C1 });
+put('genpick', { SYS1: sys(1), C1, GEN1: { pick: 'Accept', note: 'x', rev: 1 } });
+put('genlong', { SYS1: sys(1), C1, GEN1: { pick: '', note: 'x'.repeat(4001), rev: 1 } });
+put('genrev', { SYS1: sys(1), C1, GEN1: { pick: '', note: 'x', rev: 2 } });
+JS
+genenter(){ paste "$1"; rm -rf "$tmp/e"; mkdir "$tmp/e"; node "$b" enter "${R:-$tmp/gen.json}" "$tmp/paste.txt" --name Sam -o "$tmp/e/sam.json" ${2+--page "$2"} >"$tmp/out" 2>&1; }
+genenter gen
+ok "enter keeps a general comment and its time" '[ "$(jq -r .answers.GEN1.note "$tmp/e/sam.json")" = "All good" ] && jq -r .answers.SYS1.note "$tmp/e/sam.json" | grep -q " GEN1:"'
+rm -rf "$tmp/pg3"; mkdir -p "$tmp/pg3"; cp "$tmp/e/sam.json" "$tmp/pg3/"; genenter gencleared "$tmp/pg3"
+ok "enter clears it" '[ "$(jq -c .answers.GEN1 "$tmp/e/sam.json")" = null ] && [ -s "$tmp/e/sam.json" ]'
+for x in "genpick:GEN1 takes a note, not a pick" "genlong:GEN1: the note is over 4,000 characters" "genrev:GEN1: a note here is version 1, got 2"; do
+  genenter "${x%%:*}"; ok "enter refuses ${x%%:*}" '[ ! -e "$tmp/e/sam.json" ] && grep -qF -- "- ${x#*:}" "$tmp/out"'; done
+R="$tmp/nopins.json" genenter gen
+ok "enter refuses it in a review without comments, as today" '[ ! -e "$tmp/e/sam.json" ] && grep -qF -- "- GEN1: no such card in this review" "$tmp/out"'
+R="$tmp/gen.json" gh_ "$(comment gen 100)"
+ok "github keeps it" '[ "$(jq -r .answers.GEN1.note "$tmp/o/sam.json")" = "All good" ]'
+R="$tmp/gen.json" gh_ "$(comment gen 100; comment gencleared 200)"
+ok "github clears it" '[ "$(jq -c .answers.GEN1 "$tmp/o/sam.json")" = null ]'
+for x in genpick genlong genrev; do R="$tmp/gen.json" gh_ "$(comment $x 100)"; ok "github refuses $x" 'grep -q "^CHECK @samdev .*GEN1" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'; done
+R="$tmp/nopins.json" gh_ "$(comment gen 100)"; ok "github refuses it without comments, as today" 'grep -q "^CHECK @samdev .*GEN1: no such card" "$tmp/out"'
+cat >"$tmp/gen.py" <<'PY'
+import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import sync
+tmp, rows = sys.argv[2], sys.argv[3]
+review, none = json.load(open(os.path.join(tmp, "gen.json"))), json.load(open(os.path.join(tmp, "nopins.json")))
+row = lambda n: {"name": "Sam", "savedAt": "2026-11-25T18:00:00.000Z", "answers": json.load(open(os.path.join(rows, n + ".json")))}
+
+
+def t(name, ok):
+    if not ok:
+        print("FAIL sync: " + name)
+
+
+r = sync.check(review, [row("gen")])
+t("keeps a general comment and its time", not r[1] and r[0]["sam"]["answers"]["GEN1"] == {"pick": "", "note": "All good", "rev": 1} and " GEN1:" in r[0]["sam"]["answers"]["SYS1"]["note"])
+r = sync.check(review, [row("gencleared")])
+t("keeps the time of a cleared one", not r[1] and "GEN1" not in r[0]["sam"]["answers"] and " GEN1:" in r[0]["sam"]["answers"]["SYS1"]["note"])
+for n in ("genpick", "genlong", "genrev"):
+    t("refuses " + n, sorted(sync.check(review, [row(n)])[1]) == [1])
+t("refuses it without comments, as today", "answers a card this review does not have (GEN1)" in sync.check(none, [row("gen")])[1][1])
+print("ran")
+PY
+python3 -I "$tmp/gen.py" "$gg" "$tmp" "$tmp/rows" >"$tmp/gen.out" 2>&1; ok "sync.py and the general comment" '[ "$(cat "$tmp/gen.out")" = ran ] || { cat "$tmp/gen.out"; false; }'
+
+# ---- build --answers: other people's answers, built in for reading ----
+mkdir -p "$tmp/built/reviewers"
+pin(){ printf '{"pick":"","note":"%s\\n[~helpers-2 - 1,2 r1 h7f3a91c2]","rev":1}' "$1"; }
+printf '{"name":"Sam","submittedAt":"2026-12-01T10:00:00.000Z","answers":{"SYS1":{"pick":"","note":"times1 bbbbbbb C1:mfokv9hc","rev":1},"C1":{"pick":"Accept","note":"sam on C1 </script><img src=x>","rev":1},"F1":{"pick":"","note":"sam on F1","rev":1},"GEN1":{"pick":"","note":"sam in general","rev":1},"PQX1":%s,"PQX2":{"pick":"","note":"broken","rev":1}}}' "$(pin "sam marked")" >"$tmp/built/reviewers/sam.json"
+printf '{"data":{"name":"Robin","answers":{"C1":{"pick":"Keep","note":"","rev":1},"F2":{"pick":"","note":"robin on F2","rev":1}}}}' >"$tmp/built/reviewers/robin.json"
+printf '{"name":"Jo Out","answers":{"D1":{"pick":"","note":"jo on D1","rev":1},"ZZ9":{"pick":"gone","note":"old card","rev":1}}}' >"$tmp/built/reviewers/jo-out.json"
+printf '{"sam":["PQX2"]}' >"$tmp/built/reviewers/aside.json"
+base='.parts={"Robin":{"asks":"screens"}} | .reviewers=["Alex","Sam","Robin"]'
+jq "$base"' | .pins=true | .comments=true' "$fx/review.json" >"$tmp/d/review.json"; cp "$fx/demo/demo.json" "$tmp/d/demo/demo.json"
+ans(){ rm -f "$tmp/d/o.html"; node "$b" build "$tmp/d/review.json" -o "$tmp/d/o.html" ${1+"$@"} >"$tmp/out" 2>&1; }
+data(){ sed -n 's|^<script type="application/json" id="review-data">\(.*\)</script>$|\1|p' "$tmp/d/o.html"; }
+ans; data >"$tmp/plain.json"; ok "with no --answers the data has nothing built in" '[ "$(jq -c "[has(\"built\"),has(\"submitted\")]" "$tmp/plain.json")" = "[false,false]" ]'
+ans --answers "$tmp/built"
+ok "--answers builds, though a note holds markup" '[ -s "$tmp/d/o.html" ] && ! data | grep -q "<img\|</script"'
+ok "it holds each person, without SYS1, an unreadable pin or a card the review lacks" '[ "$(data | jq -c "[(.built|keys), (.built.sam.answers|keys), .built[\"jo-out\"]]")" = "[[\"jo-out\",\"robin\",\"sam\"],[\"C1\",\"F1\",\"GEN1\",\"PQX1\"],{\"name\":\"Jo Out\",\"answers\":{\"D1\":{\"pick\":\"\",\"note\":\"jo on D1\",\"rev\":1}}}]" ]'
+ok "the words are what was written" '[ "$(data | jq -r .built.sam.answers.C1.note)" = "sam on C1 </script><img src=x>" ]'
+ok "not blind: the picks are there" '[ "$(data | jq -c "[.built.sam.answers.C1.pick,.built.robin.answers.C1.pick,.submitted]")" = "[\"Accept\",\"Keep\",[\"robin\",\"sam\"]]" ]'
+ok "nothing else in the data changed" '[ "$(data | jq -cS "del(.built,.submitted)")" = "$(jq -cS . "$tmp/plain.json")" ]'
+jq '.blind=true' "$tmp/d/review.json" >"$tmp/x" && mv "$tmp/x" "$tmp/d/review.json"; ans --answers "$tmp/built"
+ok "hidden: no pick is in what's built in, and every note is" '[ "$(data | jq -c "[.built[].answers[].pick]|unique")" = "[\"\"]" ] && [ "$(data | jq -c "[.built[].answers[].note|select(.!=\"\")]|length")" = 6 ]'
+ok "hidden: it says which cards have a pick, and who submitted, and not what" '[ "$(data | jq -c "[.built.robin.answers.C1, .built.sam.answers.C1.picked, .submitted]")" = "[{\"pick\":\"\",\"note\":\"\",\"rev\":1,\"picked\":true},true,[\"robin\",\"sam\"]]" ]'
+cp "$tmp/built/reviewers/sam.json" "$tmp/sam-good.json"; jq '.name="Alex"' "$tmp/sam-good.json" >"$tmp/built/reviewers/alex.json"; ans --answers "$tmp/built"
+ok "everyone who decides has submitted: the picks are there" '[ "$(data | jq -c "[.built.sam.answers.C1.pick,.built.alex.answers.C1.pick]")" = "[\"Accept\",\"Accept\"]" ]'
+jq '.reveal=true' "$tmp/d/review.json" >"$tmp/x" && mv "$tmp/x" "$tmp/d/review.json"; rm "$tmp/built/reviewers/alex.json"; ans --answers "$tmp/built"
+ok "revealed: the picks are there" '[ "$(data | jq -r .built.sam.answers.C1.pick)" = Accept ]'
+for bad_ in '{"name": ' '{"version":3}' '{"name":"Alex","answers":[]}' '[]'; do printf '%s' "$bad_" >"$tmp/built/reviewers/alex.json"; ans --answers "$tmp/built"
+  ok "a record that can't be read stops the build: $bad_" '[ ! -e "$tmp/d/o.html" ] && grep -q "reviewers/alex.json cannot be read as a reviewer.s record. Nothing was written." "$tmp/out"'; done; rm "$tmp/built/reviewers/alex.json"
+ans --answers "$tmp/none"; ok "an --answers folder that does not exist stops the build" '[ ! -e "$tmp/d/o.html" ] && grep -qF "The --answers folder $tmp/none does not exist. Nothing was written." "$tmp/out"'
+
 [ "$bad" = 0 ] && echo "design-review pins ok" || exit 1

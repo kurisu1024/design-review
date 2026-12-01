@@ -64,8 +64,9 @@ def cards_of(review):
 
 
 def screens_of(review):
-    """Screen ids. A screen takes a note, never a pick, and its note is stored under its id like a card's answer."""
-    return {s["id"] for s in (review.get("screens") or {}).get("items", [])}
+    """Screen ids. A screen takes a note, never a pick, and its note is stored under its id like a card's answer. In a
+    review with comments a person's general comment, GEN1, is kept the same way."""
+    return {s["id"] for s in (review.get("screens") or {}).get("items", [])} | ({"GEN1"} if review.get("comments") is True else set())
 
 
 def pin_fault(a):

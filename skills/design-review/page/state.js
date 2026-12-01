@@ -189,3 +189,27 @@ function barAway(coarse, tag, type) {
   if (t === 'TEXTAREA') return true;
   return t === 'INPUT' && /^(|text|search|email|url|tel|password|number)$/.test(String(type || '').toLowerCase());
 }
+
+/** Whether this saved record is a submission: a pick, of any version, on at least one of these cards. */
+function hasSubmitted(cards, doc) {
+  var ans = doc && doc.answers && typeof doc.answers === 'object' ? doc.answers : null, has = Object.prototype.hasOwnProperty;
+  for (var i = 0; ans && i < cards.length; i++) {
+    var a = has.call(ans, cards[i].id) ? ans[cards[i].id] : null;
+    if (a && typeof a.pick === 'string' && a.pick) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether other people's picks are hidden: on a blind review, until everyone who counts and is on the review has
+ * submitted, or its owner shows them (reveal). people is [{slug, name, counts}], docs each person's saved record by slug.
+ */
+function picksHidden(d, people, docs) {
+  if (d.blind !== true || d.reveal === true) return false;
+  var cards = [];
+  d.groups.forEach(function (g) { cards = cards.concat(g.cards); });
+  return people.some(function (p) {
+    var doc = docs && Object.prototype.hasOwnProperty.call(docs, p.slug) ? docs[p.slug] : null;
+    return p.counts !== false && d.reviewers.indexOf(p.name) >= 0 && !hasSubmitted(cards, doc);
+  });
+}

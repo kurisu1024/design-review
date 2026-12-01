@@ -252,4 +252,38 @@ ok "the skill names the notice and the fields" 'grep -qF "NO CONTEXT" "$sk" && g
 ok "the skill shows the words before any publish that adds or changes them" 'grep -qF "Before the first publish that has them, and before any publish that changes them" "$sk"'
 ok "the field guide names the fields and their limits" 'grep -qF "| \`start.problem\` |" "$rj" && grep -qF "| \`start.proposal\` |" "$rj" && grep -qF "| \`about\` |" "$rj" && grep -qF "at most 600 characters" "$rj" && grep -qF "at most 40 characters" "$rj" && grep -qF "at most 300 characters" "$rj" && grep -qF "One to eight" "$rj"'
 
+# hidden picks: who has submitted, and when other people's picks show (state.js)
+cat >"$tmp/hide.js" <<'JS'
+const fs = require('fs'), assert = require('assert');
+const { hasSubmitted, picksHidden } = new Function(fs.readFileSync('skills/design-review/page/state.js', 'utf8') + '\nreturn {hasSubmitted: hasSubmitted, picksHidden: picksHidden};')();
+const cards = []; for (let i = 1; i <= 20; i++) cards.push({ id: 'C' + i, rev: 2, options: [{ value: 'A', label: 'a' }, { label: 'B' }] });
+const D = { reviewers: ['Alex', 'Sam', 'Robin'], groups: [{ cards: cards.slice(0, 5) }, { cards: cards.slice(5) }] };
+const ppl = (extra) => [{ slug: 'alex', name: 'Alex', counts: true }, { slug: 'sam', name: 'Sam', counts: true }, { slug: 'robin', name: 'Robin', counts: false }].concat(extra || []);
+const doc = (answers) => ({ name: 'x', answers }), P = (pick, rev) => ({ pick, note: '', rev: rev || 2 });
+const all = doc(Object.fromEntries(cards.map((c) => [c.id, P('A')]))), one = doc({ C7: P('A') });
+const talk = doc({ SYS1: { pick: '', note: 'times1 bbbbbbb', rev: 1 }, C1: { pick: '', note: 'n', rev: 1 }, GEN1: { pick: '', note: 'n', rev: 1 }, PQX1: { pick: '', note: 'n', rev: 1 } });
+const blind = { ...D, blind: true }, t = (name, f) => { try { f(); } catch (e) { console.log('FAIL ' + name + ': ' + e.message); } };
+const is = (name, d, docs, want, people) => t(name, () => assert.strictEqual(picksHidden(d, people || ppl(), docs), want));
+is('no blind', D, {}, false); is('blind must be true', { ...D, blind: 'yes' }, {}, false);
+is('blind with nobody\'s record', blind, {}, true); is('no docs at all', blind, undefined, true);
+is('one of two', blind, { alex: one }, true); is('the other of two', blind, { sam: all }, true);
+is('both, 1 and 20 of 20 cards', blind, { alex: one, sam: all }, false);
+is('both, one with notes, pins and a general comment only', blind, { alex: all, sam: talk }, true);
+is('a pick at an older version counts', blind, { alex: doc({ C1: P('A', 1) }), sam: one }, false);
+is('a pick on an option that is gone counts', blind, { alex: doc({ C1: P('Z') }), sam: one }, false);
+is('a pick on a card that is gone does not', blind, { alex: doc({ X9: P('A') }), sam: one }, true);
+is('a person asked for the screens only is not waited for', blind, { alex: one, sam: one }, false);
+is('and their pick shows nothing', blind, { alex: one, robin: one }, true);
+is('a person not on the list is not waited for', blind, { alex: one, sam: one, jo: talk }, false, ppl([{ slug: 'jo', name: 'Jo', counts: true }]));
+is('and their pick shows nothing', blind, { alex: one, jo: one }, true, ppl([{ slug: 'jo', name: 'Jo', counts: true }]));
+is('reveal', { ...blind, reveal: true }, {}, false); is('reveal must be true', { ...blind, reveal: 'yes' }, {}, true);
+is('a card added after both submitted', { ...blind, groups: D.groups.concat([{ cards: [{ id: 'D1', options: [] }] }]) }, { alex: one, sam: one }, false);
+t('hasSubmitted', () => {
+  assert.deepStrictEqual([hasSubmitted(cards, one), hasSubmitted(cards, talk), hasSubmitted(cards, null), hasSubmitted(cards, {}), hasSubmitted(cards, doc(null)), hasSubmitted(cards, doc({ C1: { pick: 7 } })), hasSubmitted([], one)], [true, false, false, false, false, false, false]);
+  assert.strictEqual(hasSubmitted([{ id: 'constructor' }], doc({})), false);
+});
+console.log('ran');
+JS
+node "$tmp/hide.js" >"$tmp/hide.out" 2>&1; ok "who has submitted and when picks are hidden" '[ "$(cat "$tmp/hide.out")" = ran ] || { cat "$tmp/hide.out"; false; }'
+
 [ "$bad" = 0 ] && echo "design-review ok" || exit 1

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Design review page tools. No dependencies. Every command reads the same review.json:
-//   node build.mjs build    <review.json> -o <page.html> [--addendum "Title=file.md"]... [--previous <folder of the last publish>]
+//   node build.mjs build    <review.json> -o <page.html> [--addendum "Title=file.md"]... [--previous <folder of the last publish>] [--answers <answers dir>]
 //   node build.mjs markdown <review.json> -o <comment.md> [--mention @login] [--page-url <url>] [--addendum "Title=file.md"]...
 //   node build.mjs round    <review.json> <answers dir or .json> [-o <round.md>] [--round <n>]
 //   node build.mjs enter    <review.json> <pasted.txt> --name <First name> -o <reviewer.json> [--page <answers dir>]
@@ -24,10 +24,11 @@ const optValue = (o) => o.value || o.label;
 // The merge rule (merge.js), shared with the page and the Google script. SYS ids are kept for the page's own entries.
 const { readTimes, mergeRecord, mergeTimeOf } = new Function(readFileSync(join(here, 'merge.js'), 'utf8') + '\nreturn { readTimes: readTimes, mergeRecord: mergeRecord, mergeTimeOf: mergeTimeOf };')();
 // Each person's part and where a card stands (state.js), shared with the page.
-export const { partOf, cardState } = new Function(readFileSync(join(here, 'state.js'), 'utf8') + '\nreturn { partOf: partOf, cardState: cardState };')();
+export const { partOf, cardState, hasSubmitted, picksHidden } = new Function(readFileSync(join(here, 'state.js'), 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, hasSubmitted: hasSubmitted, picksHidden: picksHidden };')();
 // What a pin is (pins.js), shared with the page.
 const { isPin, pinRead } = new Function(readFileSync(join(here, 'pins.js'), 'utf8') + '\nreturn { isPin: isPin, pinRead: pinRead };')();
 const PINS_ANSWERS_MAX = 159; // so two full browsers of one person, at least 20 pins each, fit in ANSWERS_MAX
+const GENERAL = 'GEN1'; // a person's general comment, in a review with comments
 const ASIDE = 'aside.json'; // beside the records: the pins that could not be read, by person
 const screensOnly = (d, name) => partOf(d, name).asks === 'screens';
 const PART_LINE_MAX = 200;
@@ -48,6 +49,7 @@ function args(argv) {
     else if (a === '--mention') out.mention = argv[++i];
     else if (a === '--page-url') out.pageUrl = argv[++i];
     else if (a === '--previous') out.previous = argv[++i];
+    else if (a === '--answers') out.answers = argv[++i];
     else if (a === '--round') out.round = argv[++i];
     else if (a === '--name') out.name = argv[++i];
     else if (a === '--page') out.page = argv[++i];
@@ -105,6 +107,7 @@ function check(d, base, found = {}) {
     }
   }
   need(d.pins === undefined || d.pins === true, 'pins: true or left out');
+  for (const k of ['comments', 'blind', 'reveal']) need(d[k] === undefined || d[k] === true, `${k}: true or left out`);
   need(d.pins !== true || d.screens != null || d.demo != null, 'pins need screens or a demo');
   if (d.pins === true) for (const r of d.reviewers || []) need(slug(r) !== 'aside', `reviewers: "${r}" is the name of a file this keeps, in a review that takes pins`);
   if (d.parts != null) checkParts(d, need);
@@ -125,6 +128,7 @@ function check(d, base, found = {}) {
       need(/^[A-Z]{1,3}[0-9]{1,3}$/.test(c.id || ''), `${w}: id like C1 or D10`);
       need(!SYS_ID.test(c.id || ''), `${w}: SYS ids are kept for the page`);
       need(!(d.pins === true && isPin(c.id)), `${w}: "${c.id}" is a pin's id`);
+      need(!(d.comments === true && c.id === GENERAL), `${w}: "${GENERAL}" is the general comment's id`);
       need(!ids.has(c.id), `${w}: id used twice`); ids.add(c.id);
       need(c.title, `${w}: title (a short statement; "heading" may hold the question form)`);
       need(c.design || c.found, `${w}: at least one of design, found`);
@@ -138,12 +142,12 @@ function check(d, base, found = {}) {
     }
   }
   checkContext(d, need);
-  if (d.screens != null) checkScreens(d.screens, ids, base, need, d.pins === true);
+  if (d.screens != null) checkScreens(d.screens, ids, base, need, d);
   if (d.demo != null) {
     if (base) { Object.assign(found, checkDemo(d, base)); bad.push(...found.faults); }
     else need(d.demo === 'demo/demo.json', DEMO_PATH);
   }
-  const answerable = (d.groups || []).reduce((n, g) => n + (Array.isArray(g?.cards) ? g.cards.length : 0), 0) + (Array.isArray(d.screens?.items) ? d.screens.items.length : 0);
+  const answerable = (d.groups || []).reduce((n, g) => n + (Array.isArray(g?.cards) ? g.cards.length : 0), 0) + (Array.isArray(d.screens?.items) ? d.screens.items.length : 0) + (d.comments === true ? 1 : 0);
   need(answerable <= ANSWERS_MAX, `cards and screens: at most ${ANSWERS_MAX}, because the Google path keeps 200 answers`);
   need(d.pins !== true || answerable <= PINS_ANSWERS_MAX, `at most ${PINS_ANSWERS_MAX} cards and screens in a review that takes pins`);
   walk(d, 'review');
@@ -209,7 +213,7 @@ function noContext(d) {
 const SCREEN_ID = /^[A-Z]{1,3}[0-9]{1,3}$/;
 const SCREEN_NOTE_MAX = 4000;
 const IMAGE_PATH = /^[A-Za-z0-9_][A-Za-z0-9._/-]*$/;
-function checkScreens(s, cardIds, base, need, pins) {
+function checkScreens(s, cardIds, base, need, d) {
   if (!s || typeof s !== 'object' || Array.isArray(s)) return need(false, 'screens: an object with "items", one per frame of the design');
   if (!Array.isArray(s.items) || !s.items.length) return need(false, 'screens.items: at least one screen');
   const ids = new Set();
@@ -217,7 +221,8 @@ function checkScreens(s, cardIds, base, need, pins) {
     const w = `screen ${x?.id || '(no id)'}`;
     need(SCREEN_ID.test(x?.id || ''), `${w}: an id like F1 or SC12 (one to three capital letters, then one to three digits)`);
     need(!SYS_ID.test(x?.id || ''), `${w}: SYS ids are kept for the page`);
-    need(!(pins && isPin(x?.id)), `${w}: "${x?.id}" is a pin's id`);
+    need(!(d.comments === true && x?.id === GENERAL), `${w}: "${GENERAL}" is the general comment's id`);
+    need(!(d.pins === true && isPin(x?.id)), `${w}: "${x?.id}" is a pin's id`);
     need(!ids.has(x?.id), `${w}: id used twice`); ids.add(x?.id);
     need(!cardIds.has(x?.id), `${w}: ${x?.id} is also a card id; a screen's note is stored under its id, so the two must differ`);
     need(typeof x?.title === 'string' && x.title.trim(), `${w}: title`);
@@ -294,6 +299,25 @@ function overLimits(html, files, base) {
 }
 
 // ---- build ----
+// Everyone's answers, for reading on the page (--answers): {built, submitted}. A card's entry keeps its pick only where
+// picks aren't hidden: where they are, picked says that there is one. SYS1, a pin that can't be read and an id the review
+// doesn't have are left out. submitted is the people with a pick on a card.
+function builtIn(d, path) {
+  const docs = pageRecords(path, '--answers'), cards = d.groups.flatMap((g) => g.cards), rev = Object.fromEntries(cards.map((c) => [c.id, true]));
+  const people = d.reviewers.map((n) => ({ slug: slug(n), name: n, counts: !screensOnly(d, n) })), hide = picksHidden(d, people, docs);
+  const notes = new Set([...screensOf(d).map((x) => x.id), ...(d.comments === true ? [GENERAL] : [])]), built = {};
+  for (const who of Object.keys(docs).sort()) {
+    const answers = {};
+    for (const [id, x] of Object.entries(docs[who].answers)) {
+      const card = Object.hasOwn(rev, id), pick = card && typeof x?.pick === 'string' ? x.pick : '', note = typeof x?.note === 'string' ? x.note : '';
+      if (!(card || notes.has(id) || (d.pins === true && isPin(id) && pinRead(note)))) continue;
+      if (pick || note) answers[id] = { pick: hide ? '' : pick, note, rev: Number.isInteger(x.rev) && x.rev > 0 ? x.rev : 1, ...(hide && pick ? { picked: true } : {}) };
+    }
+    built[who] = { name: docs[who].name, answers };
+  }
+  return { built, submitted: Object.keys(docs).filter((w) => hasSubmitted(cards, docs[w])).sort() };
+}
+
 function build(a) {
   const base = dirname(resolve(a._[1] || '.'));
   const d = load(a._[1]), found = {}; const ids = check(d, base, found);
@@ -302,6 +326,7 @@ function build(a) {
   const since = d.demo && a.previous ? sincePublish(d.demo.jobs, base, a.previous) : { faults: [], untagged: [] };
   if (since.faults.length) die(`review.json breaks the page contract:\n- ${since.faults.join('\n- ')}`);
   d.addenda = addenda(d, a.addendum);
+  if (a.answers !== undefined) Object.assign(d, builtIn(d, a.answers));
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);
   const json = JSON.stringify(d).replace(/</g, '\\u003c').split(LS).join('\\u2028').split(PS).join('\\u2029');
@@ -478,6 +503,7 @@ function round(a) {
 export function checkAnswers(d, data, name) {
   const cards = Object.fromEntries(d.groups.flatMap((g) => g.cards).map((c) => [c.id, c]));
   const screens = Object.fromEntries(screensOf(d).map((x) => [x.id, x]));
+  if (d.comments === true) screens[GENERAL] = { id: GENERAL }; // the general comment is kept as a screen's note is
   const bad = [], aside = [], pin = (id) => d.pins === true && isPin(id), badPin = {};
   if (data.review !== d.id) bad.push(`the answers are for review "${data.review}", not "${d.id}"`);
   if (slug(data.name) !== slug(name)) bad.push(`the text says it is from "${data.name || '(no name)'}", not ${name}`);
@@ -502,9 +528,9 @@ export function checkAnswers(d, data, name) {
     if (pin(id)) { if (!badPin[id] && x.note) answers[id] = { pick: '', note: x.note, rev: 1 }; continue; }
     if (screens[id]) { // a screen: a note, no pick, no versions
       const note = typeof x?.note === 'string' ? x.note : '';
-      if (x?.pick) { bad.push(`${id} is a screen: it takes a note, not a pick`); continue; }
+      if (x?.pick) { bad.push(id === GENERAL && d.comments === true ? `${id} takes a note, not a pick` : `${id} is a screen: it takes a note, not a pick`); continue; }
       if (note.length > SCREEN_NOTE_MAX) { bad.push(`${id}: the note is over 4,000 characters`); continue; }
-      if (x?.rev !== 1) { bad.push(`${id}: a screen's note is version 1, got ${JSON.stringify(x?.rev)}`); continue; }
+      if (x?.rev !== 1) { bad.push(`${id}: a ${id === GENERAL && d.comments === true ? 'note here' : "screen's note"} is version 1, got ${JSON.stringify(x?.rev)}`); continue; }
       if (note) answers[id] = { pick: '', note, rev: 1 };
       continue;
     }
@@ -527,10 +553,10 @@ const DATA_LINE = /^\s*DATA \([^)]*\):\s*(.*?)\s*$/; // a cut-off line still mat
 // <dir>/*.json), each unwrapped from "data" or "fields" as round reads them. Empty without --page. A folder that does
 // not exist, or a file that cannot be read as a record, stops the run before anything is written: read as no record,
 // the next write would replace that person's answers.
-function pageRecords(path) {
+function pageRecords(path, flag = '--page') {
   const page = {};
-  if (!path) return page;
-  if (!existsSync(path) || !statSync(path).isDirectory()) die(`The --page folder ${path} does not exist. Nothing was written.`);
+  if (!path && flag === '--page') return page;
+  if (!path || !existsSync(path) || !statSync(path).isDirectory()) die(`The ${flag} folder ${path} does not exist. Nothing was written.`);
   const dir = existsSync(join(path, 'reviewers')) ? join(path, 'reviewers') : path;
   for (const f of readdirSync(dir)) {
     if (!f.endsWith('.json') || isAside(dir, f)) continue;
