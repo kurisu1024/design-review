@@ -213,8 +213,13 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
      them when there is something to say. Words that do not fit are kept for screen readers, with a short form shown. */
   .bar{padding-top:8px}
   .bar-in{gap:6px 8px}
-  .bar-who{order:1;flex:1 1 auto;min-width:0}
-  .bar-nav{order:2}
+  /* Who is answering is one line, beside Not you?: a long name is cut with an ellipsis, and the whole name is kept for
+     screen readers and shown on hover. The arrows are narrower, to leave the name more room. */
+  .bar-who{order:1;flex:1 1 0;min-width:0;flex-wrap:nowrap}
+  .bar .as{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bar .notyou{flex:none;white-space:nowrap}
+  .bar-nav{order:2;flex-wrap:nowrap}
+  .bar .barprev,.bar .barnext{padding-left:12px;padding-right:12px;min-width:44px}
   .bar-text{order:3;flex:1 1 100%}
   .bar-send{order:4;flex:1 1 100%}
   .bar .long{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -478,6 +483,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // and what a name not on the review is told, what is unsent, Previous and Next for the tab that is open, Submit and
   // Copy. A label too long for a phone keeps its long form for screen readers and shows a short one there. ----
   function setTwo(b,long,short,cls){if(b.long===long&&b.short===short)return b;b.long=long;b.short=short;b.textContent='';
+    if(long===short){b.textContent=long;return b}
     var t=el('span','short'+(cls?' '+cls:''),short);t.setAttribute('aria-hidden','true');add(b,el('span','long',long),t);return b}
   function buildBar(){var bar=ui.bar=el('div','bar'),inner=ui.barIn=el('div','bar-in'),whoBox=ui.whoBox=el('div','bar-who'),nav=ui.nav=el('div','bar-nav'),send=ui.send=el('div','bar-send');
     bar.setAttribute('role','region');bar.setAttribute('aria-label','Your answers');
@@ -580,8 +586,10 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 
   function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={},ppl=people(),d=draft();
     var part=partOf(D,reviewerName()),line=part.line,ro=part.asks==='screens';ui.part.hidden=!line;
-    ui.as.textContent='';if(current){var nm=el('b');nm.textContent=who();add(ui.as,el('span','long','Answering as '),nm)}else add(ui.as,el('span','long','No name chosen yet.'));
-    ui.notYou.textContent=current?'Not you?':'Choose your name';ui.outsider.hidden=!current||onReview(who());ui.outsider.textContent=outsider();if(asking)askNote();ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));showCounts(d);showWho();
+    // The name is one line in the bar on a phone, cut when long: its whole text is on hover, and screen readers read it all.
+    ui.as.textContent='';ui.as.long=ui.as.short=null;ui.as.title=current?'Answering as '+who():'';
+    if(current){var nm=el('b');nm.textContent=who();add(ui.as,el('span','long','Answering as '),nm)}else setTwo(ui.as,'No name chosen yet.','No name');
+    if(current)setTwo(ui.notYou,'Not you?','Not you?');else setTwo(ui.notYou,'Choose your name','Choose');ui.outsider.hidden=!current||onReview(who());ui.outsider.textContent=outsider();if(asking)askNote();ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));showCounts(d);showWho();
     cards.forEach(function(c){var u=ui[c.id],st=cardState(c,ppl,shared),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
       u.card.className='card'+(st.s==='waiting'?'':' '+st.s);u.chip.className='chip '+st.s;
       u.chip.textContent=st.s==='agreed'?'Agreed':st.s==='open'?'Not agreed':(st.waiting.length?'Waiting on '+st.waiting.join(', '):'Waiting');

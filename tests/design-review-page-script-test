@@ -146,7 +146,9 @@ function load(docs, storage, page, hash, noStore, opts) {
     typeName(n, enter) { opened(); for (let i = 1; i <= n.length; i++) { other.value = n.slice(0, i); ev('input', other); } if (enter !== false) keyOn(other, 'Enter'); },
     ask, askButton, press, reopen, esc: () => keyOn(ask, 'Escape'), leaveBox: () => ev('change', other),
     askNames: () => ask.find((e) => e.tagName === 'BUTTON').map((e) => e.textContent),
-    answeringAs: () => app.find((e) => e.className === 'as')[0].textContent,
+    // Who is answering, as a screen reader reads it: a short form shown only on a phone (aria-hidden) is left out.
+    answeringAs: () => { const read = (e) => (!(e instanceof El) ? e.textContent || '' : e.attrs['aria-hidden'] === 'true' ? '' : e._text + e.children.map(read).join('')); return read(app.find((e) => e.className === 'as')[0]); },
+    asEl: () => app.find((e) => e.className === 'as')[0],
     // What a name not on the review is told: in the dialog while it is typed, and in the bar after. '' when hidden.
     told: (where) => { const t = (where === 'bar' ? app.find((e) => e.className === 'outsider' && !ask.find((x) => x === e).length) : ask.find((e) => e.className === 'outsider'))[0]; return t.hidden ? '' : t.textContent; },
     card: (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0],
@@ -624,6 +626,16 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.deepStrictEqual([p.shownScreens(), p.nav(), p.location.hash], [['screen-F3'], [true, false], '#screen-F3']);
     p.docKey('ArrowLeft');
     assert.deepStrictEqual([p.shownScreens(), p.nav()], [['screen-F2'], [true, true]], 'the arrow keys keep the bar in step');
+  });
+  // I2: on a phone the bar keeps two rows of controls in every state. The name is on one line, cut with an ellipsis
+  // when long, and given in full to screen readers and on hover. With no name, the button and the words have short forms.
+  await check('the name in the bar: given in full on hover; with no name, short forms for a phone', async () => {
+    const p = load({}, {}, PLAIN); await tick();
+    p.esc(); await tick();
+    const short = (e) => e.find((x) => x.attrs['aria-hidden'] === 'true' && /\bshort\b/.test(x.className)).map((x) => x.textContent);
+    assert.deepStrictEqual([p.reopen.long, short(p.reopen), p.answeringAs(), short(p.asEl()), p.asEl().title || ''], ['Choose your name', ['Choose'], 'No name chosen yet.', ['No name'], '']);
+    p.typeName('Christopher Columbus-Smith'); await tick();
+    assert.deepStrictEqual([p.reopen.textContent, p.answeringAs(), p.asEl().title], ['Not you?', 'Answering as Christopher Columbus-Smith', 'Answering as Christopher Columbus-Smith']);
   });
   // R23: a window under 560 px tall (browser zoom gives one) keeps one row of buttons in the bar. Who is answering, the
   // line and Previous and Next move to a block at the top of the open tab, under the tabs. Nothing is hidden.

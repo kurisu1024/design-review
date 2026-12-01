@@ -734,6 +734,16 @@ check('a window under 560 px tall has its own rule for the bar, which keeps the 
   assert.ok(P.every((r) => prop(r, 'min-height') === undefined && prop(r, 'height') === undefined), 'a short window must not shrink a control below 44 px');
   assert.ok(css.lastIndexOf('@media (max-height:560px){') > css.indexOf('@media (max-width:760px){'), 'it comes after the phone rule, so it wins on a short phone');
 });
+// I2: on a phone the name stays on one line, cut with an ellipsis, beside Not you?, so the bar keeps two control rows.
+check('on a phone, who is answering stays on one line and a long name is cut with an ellipsis', () => {
+  const at = css.indexOf('@media (max-width:760px){'); assert.ok(at >= 0, 'no phone rule');
+  let depth = 0, j = css.indexOf('{', at);
+  do { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; } while (depth);
+  const P = rules(css.slice(css.indexOf('{', at) + 1, j - 1)), with_ = (x) => P.filter((r) => r.sel.split(',').map((y) => y.trim()).includes(x));
+  assert.ok(with_('.bar-who').some((r) => prop(r, 'flex-wrap') === 'nowrap'), '.bar-who may wrap');
+  const as = with_('.bar .as');
+  assert.deepStrictEqual(['white-space', 'overflow', 'text-overflow', 'min-width'].map((k) => as.map((r) => prop(r, k)).filter(Boolean)[0]), ['nowrap', 'hidden', 'ellipsis', '0']);
+});
 check('the bar steps aside with display none', () => {
   assert.ok(ruleWith('.bar.away').some((r) => prop(r, 'display') === 'none'), 'no .bar.away rule');
 });
