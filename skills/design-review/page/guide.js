@@ -108,11 +108,13 @@ function jobsLeft(jobs, done) {
 var PICTURE_MIN = 900, PICTURE_SIDE = 356;
 
 /**
- * How a picture is laid out in this much room: {beside, pad}. beside is whether what is written about it (panel: there is
- * some) goes beside it and not under it, and pad the room left at each side for its tags (tags: how wide the widest is,
- * 0 for none). Each only while the picture is still drawn at 900 px or more.
+ * How a picture or a step is laid out in this much room: {beside, pad}. beside is whether what is written about it (panel:
+ * there is some) goes beside it and not under it, and pad the room left at each side for its tags (tags: how wide the
+ * widest is, 0 for none). Each only while it is still drawn at 900 px or more, or at its full size. full is a step's own
+ * width, which it is never drawn over: what is left is room at its sides too. A picture has none.
  */
-function pictureRoom(room, panel, tags) {
-  var beside = !!panel && room - PICTURE_SIDE >= PICTURE_MIN, left = beside ? room - PICTURE_SIDE : room;
-  return { beside: beside, pad: tags > 0 && left - 2 * tags >= PICTURE_MIN ? tags : 0 };
+function pictureRoom(room, panel, tags, full) {
+  var least = full > 0 ? Math.min(PICTURE_MIN, full) : PICTURE_MIN, beside = !!panel && room - PICTURE_SIDE >= least, left = beside ? room - PICTURE_SIDE : room;
+  var pad = tags > 0 && left - 2 * tags >= least ? tags : 0;
+  return { beside: beside, pad: full > 0 && left > full ? Math.max(pad, Math.floor((left - full) / 2)) : pad };
 }

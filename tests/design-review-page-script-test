@@ -2140,11 +2140,11 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   await check('notes: this screen\'s, the reviewer\'s first, with the number, the author, what it is on and the words', async () => {
     const docs = crowd(), { p } = await atStep({ docs }); await tick();
     assert.deepStrictEqual(heads(p), ['You, on Cancel', 'Alex, on Check and share', 'Alex, on something that is not there any more']);
-    assert.deepStrictEqual(rowsOf(p).map((r) => r.find((e) => e.tagName === 'BUTTON')[0].textContent), ['1', '2', '3']);
+    assert.deepStrictEqual(rowsOf(p).map((r) => r.find((e) => e.tagName === 'BUTTON')[0].textContent), ['3', '1', '2']);
     assert.deepStrictEqual(rowsOf(p).map((r) => (boxOf(r) ? boxOf(r).value : by(r, 'pin-words')[0].textContent)), ['sam marked', 'alex marked <img src=x onerror=1>', 'alex on an old one']);
-    assert.deepStrictEqual(numbers(p), ['1', '2 A']); assert.ok(/This spot changed/.test(shownText(rowsOf(p)[2])));
+    assert.deepStrictEqual(numbers(p), ['3', '1 A']); assert.ok(/This spot changed/.test(shownText(rowsOf(p)[2])));
     assert.ok(rowsOf(p)[1].find((e) => e.tagName === 'IMG').length === 0 && !boxOf(rowsOf(p)[1]), 'another person\'s is text only');
-    assert.strictEqual(seenBy(layer(p), 'pin-dot')[1].attrs['aria-label'], 'Spot 2, Alex, on Check and share');
+    assert.strictEqual(seenBy(layer(p), 'pin-dot')[1].attrs['aria-label'], 'Spot 1, Alex, on Check and share');
   });
   await check('notes: other people\'s change when the store does, and an unreadable one shows nothing', async () => {
     const docs = crowd(), { p } = await atStep({ docs }); await tick();
@@ -2230,7 +2230,7 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   const linkOf = (p) => JSON.parse(Buffer.from(/[?&]d=([^&]+)/.exec(p.submitEl().attrs.href)[1], 'base64url').toString());
   await check('built in: signed out, other people\'s notes on cards, screens and in general show, and their spots', async () => {
     const { p } = await open2('#mockup-helpers-2', BUILT, { noStore: true }); arrive(p, PSTEP());
-    assert.deepStrictEqual(heads(p), ['Yours, from another browser, on Cancel', 'Alex, on Check and share']); assert.deepStrictEqual(numbers(p), ['1', '2 A']); assert.deepStrictEqual(numbers(p).length, 2);
+    assert.deepStrictEqual(heads(p), ['Yours, from another browser, on Cancel', 'Alex, on Check and share']); assert.deepStrictEqual(numbers(p), ['2', '1 A']); assert.deepStrictEqual(numbers(p).length, 2);
     const c1 = sayIn(p.card('c1')); assert.ok(c1.includes('Alex: alex on C1') && c1.includes('Jo Out: jo on C1') && c1.includes('Yours, from another browser: sam elsewhere on C1'), c1);
     const t = sayIn(panelOf(p, 'comments')); ['alex in general <b>', 'alex on F1', 'jo on C1', 'alex marked <img src=x onerror=1>', 'alex on the picture', 'sam elsewhere in general', 'sam elsewhere on D1'].forEach((x) => assert.ok(t.includes(x), x + ' in ' + t));
     assert.ok(sayIn(shot(p, 'F1')).includes('Alex: alex on F1')); assert.ok(!boxOf(rowOf(p, /sam marked elsewhere/)), 'read only'); assert.strictEqual(p.tabs()[4], 'Comments, 10');
@@ -2393,9 +2393,14 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   });
   await check('hidden: beside Submit on GitHub the page says who can read a comment, until they are shown, and no text says that everyone sees the picks', async () => {
     const WORDS = 'A comment on GitHub shows your picks to everyone who can read the issue.', docs = { alex: one('Alex', 'Accept') }, p = load(docs, asWho(BLINDBOTH, 'Robin'), BLINDBOTH, '#decisions'); await tick();
-    assert.ok(sayIn(p.bar).includes(WORDS), sayIn(p.bar)); assert.ok(panelOf(p, 'start').textContent.includes(WORDS), 'and on Start, where a phone has the button'); docs.sam = one('Sam', 'Accept'); p.hear(); await tick(); assert.ok(!sayIn(p.bar).includes(WORDS)); assert.ok(!by(panelOf(p, 'start'), 'blind-note').some((e) => !hiddenUp(e) && e.textContent));
-    const q = load({}, asWho(BLIND, 'Sam'), BLIND, '#decisions'); await tick(); assert.ok(!/Everyone on this review sees your picks/.test(q.app.textContent) && /once everyone has submitted/.test(q.app.textContent)); assert.ok(!sayIn(q.bar).includes(WORDS), 'a page with no GitHub has no such words');
-    assert.ok(!/Other people's picks appear/.test(p.app.textContent) || true); const r = load({}, asWho(BLINDBOTH, 'Sam'), BLINDBOTH, '#decisions', true); await tick(); assert.ok(!/picks appear (here|on the cards) after the next sync/.test(r.app.textContent), 'nor that they come after the next sync');
+    const start = (x) => by(panelOf(x, 'start'), 'blind-note').some((e) => !e.hidden && e.textContent === WORDS), bar = (x) => sayIn(x.bar).includes(WORDS);
+    assert.deepStrictEqual([bar(p), start(p)], [false, false], 'a person with no pick has none to show'); p.pick('C1', 'Accept'); await tick(); assert.deepStrictEqual([bar(p), start(p)], [true, true]); p.type('D1', 'x');
+    assert.ok(/(^| )second( |$)/.test(by(p.bar, 'blind-note')[0].className), 'in the bar it goes with the button'); docs.sam = one('Sam', 'Accept'); p.hear(); await tick(); assert.deepStrictEqual([bar(p), start(p)], [false, false], 'gone once they show');
+    const s = load({ alex: one('Alex', 'Accept') }, asWho(BLINDBOTH, 'Alex'), BLINDBOTH, '#decisions'); await tick(); assert.ok(bar(s), 'a pick in the saved copy counts'); assert.deepStrictEqual([s.sendState().line, by(s.bar, 'bar-text')[0].className.split(' ').includes('only-blind')], ['', true], 'on a phone it leaves no empty line in the bar'); s.type('C1', 'x'); s.copy(); await tick();
+    const g = load({}, asWho(BLINDBOTH, 'Sam'), BLINDBOTH, '#decisions'), n = load({}, asWho(BLINDBOTH, 'Sam'), BLINDBOTH, '#decisions'); await tick(); n.type('C1', 'a note is no pick'); await tick(); assert.deepStrictEqual([bar(g), bar(n)], [false, false]);
+    const d = JSON.parse(BLINDBOTH.DATA); delete d.submitUrl; const gh = load({}, asWho(BLINDBOTH, 'Sam'), { DATA: JSON.stringify(d), CODE: BLINDBOTH.CODE }, '#decisions', true); await tick(); gh.pick('C1', 'Accept'); await tick(); assert.ok(bar(gh) && !/(^| )second( |$)/.test(by(gh.bar, 'blind-note')[0].className), 'where GitHub is the way to send, its button is in the bar on a phone too');
+    const q = load({}, asWho(BLIND, 'Sam'), BLIND, '#decisions'); await tick(); q.pick('C1', 'Accept'); assert.ok(!/Everyone on this review sees your picks/.test(q.app.textContent) && /once everyone has submitted/.test(q.app.textContent)); assert.ok(!bar(q), 'a page with no GitHub has no such words');
+    const r = load({}, asWho(BLINDBOTH, 'Sam'), BLINDBOTH, '#decisions', true); await tick(); assert.ok(!/picks appear (here|on the cards) after the next sync/.test(r.app.textContent), 'nor that they come after the next sync');
   });
 
 
@@ -2421,6 +2426,26 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   });
   await check('pins: where the help would be out of view, pressing Mark a spot brings the screen into view, and only then', async () => {
     for (const [top, want] of [[100, 0], [-400, 1], [860, 1]]) { const { p } = await atStep({ load: { innerWidth: 720, innerHeight: 900 } }), n = by(p.mock(), 'mock-now')[0]; let moved = 0; n.scrollIntoView = () => moved++; n.getBoundingClientRect = () => ({ top, bottom: top + 88 }); p.press(markBtn(p.mock())); assert.strictEqual(moved, want, String(top)); }
+  });
+  await check('pins: on a touch screen the help is for a finger, and Mark a spot pressed again stops', async () => {
+    const { p, store } = await marking({ load: { coarse: true } }); assert.strictEqual(spotHint(p), 'Tap what you mean. Make it an area is under its note. Press Mark a spot again to stop.');
+    p.press(markBtn(p.mock())); assert.deepStrictEqual([isMarking(p), markBtn(p.mock()).attrs['aria-pressed'], spotHint(p), pinsOf(store, PINS, 'sam')], [false, 'false', '', []]);
+    const s = await onPicture('F1', { load: { coarse: true } }); s.p.press(markBtn(s.s)); assert.ok(/^Tap what you mean\./.test(spotHint(s.p))); s.p.press(markBtn(s.s)); assert.ok(!isMarking(s.p) && spotHint(s.p) === '');
+  });
+  await check('pins: numbers are by the pin\'s time, then its author and id, and a new pin or an edit changes none', async () => {
+    const docs = crowd(), later = (who, id, at) => { docs[who].answers.SYS1.note = docs[who].answers.SYS1.note.replace(new RegExp(' ' + id + ':[a-z0-9]{8}'), ' ' + id + ':' + t36(at)); };
+    docs.sam.answers.PQX2 = pinNote('sam second', 'helpers-2', 'review', [1, 1]); docs.sam.answers.SYS1.note = 'times1 bbbbbbb PQX1:' + t36(50) + ' PQX2:' + t36(100); later('alex', 'PZZ4', 900);
+    const { p } = await atStep({ docs }); await tick(); const nums = () => Object.fromEntries(rowsOf(p).map((r) => [r.find((e) => e.tagName === 'B')[0].textContent + ' ' + (boxOf(r) ? boxOf(r).value : by(r, 'pin-words')[0].textContent).slice(0, 11), r.find((e) => e.tagName === 'BUTTON')[0].textContent]));
+    const first = { 'You, on Cancel sam marked': '1', 'You, on Check and share sam second': '3', 'Alex, on Check and share alex marked': '2', 'Alex, on something that is not there any more alex on an ': '4' }; assert.deepStrictEqual(nums(), first);
+    p.press(markBtn(p.mock())); tap(p, 700, 500); write(p, rowOf(p, /on the screen/), 'new one'); await tick(); assert.deepStrictEqual(nums(), { ...first, 'You, on the screen new one': '5' });
+    write(p, rowOf(p, /sam marked/), 'sam marked!'); await tick(); assert.strictEqual(nums()['You, on Cancel sam marked!'], '1'); docs.alex.answers.PZZ6 = pinNote('alex came', 'helpers-2', 'cancel-x', [2, 2]); docs.alex.answers.SYS1.note += ' PZZ6:' + t36(10); p.hear(); await tick(); assert.deepStrictEqual([nums()['Alex, on Cancel alex came'], nums()['You, on the screen new one']], ['6', '5'], 'one that comes later gets the next number');
+    const { p: q } = await open2('#comments', COMM, { docs: crowd() }), t = sayIn(panelOf(q, 'comments')); assert.ok(t.includes('1. Alex, on Check and share') && t.includes('3. You, on Cancel'), t); assert.ok(!/[0-9]\. Alex alex on C1/.test(t));
+  });
+  await check('a step is drawn as large as it can be: the panel goes beside it only while it is 900 px, or its full size', async () => {
+    for (const page of [DEMO, PINS]) { const p = await openDemo('#mockup-helpers-2', { page }), work = by(p.mock(), 'mock-wide')[0], holder = by(p.mock(), 'mock-holder')[0], has = (c) => work.className.split(' ').includes(c); arrive(p, PSTEP());
+      const at = (w) => { work.clientWidth = w; p.press(mockButton(p, 'Full window')); p.press(mockButton(p, 'Leave full window')); return [has('mock-stacked'), parseInt(holder.style.paddingLeft, 10)]; };
+      assert.deepStrictEqual([at(1168), at(1259), at(1260), at(358)], [[true, 0], [true, 140], [false, 0], [true, 0]]); assert.deepStrictEqual(at(1600), [false, 140], 'the pointer\'s tag has its room where 900 px is left'); }
+    const d = JSON.parse(DEMO.DATA); d.demo.jobs[0].steps[1].width = 400; const p = await openDemo('#mockup-helpers-2', { page: { DATA: JSON.stringify(d), CODE: DEMO.CODE } }), work = by(p.mock(), 'mock-wide')[0]; arrive(p, PSTEP()); work.clientWidth = 1040; p.press(mockButton(p, 'Full window')); p.press(mockButton(p, 'Leave full window')); assert.ok(!work.className.split(' ').includes('mock-stacked'), 'a small step at its full size has the panel beside it');
   });
   await check('pins: a picture\'s two buttons are in one row', async () => { const p = await openPins('#screen-F1'), row = by(shot(p, 'F1'), 'pin-slot')[0]; assert.ok(markBtn(row) && newSwitch(row)); });
   await check('pins: the notes and What\'s new go under a picture, unless it is drawn at 900 px or more with them beside it', async () => {

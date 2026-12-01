@@ -745,6 +745,8 @@ check('jobsLeft', () => {
     const P2 = (w, panel, tag) => { const r = G(w, panel, tag); return [r.beside, r.pad]; };
     assert.deepStrictEqual([P2(844, true, 0), P2(844, true, 110), P2(1084, true, 0), P2(1084, true, 56), P2(1084, true, 110)], [[false, 0], [false, 0], [false, 0], [false, 56], [false, 0]]);
     assert.deepStrictEqual([P2(1255, true, 0), P2(1256, true, 0), P2(1276, true, 110), P2(1276, false, 110), P2(1500, true, 56), P2(1500, true, 130)], [[false, 0], [true, 0], [true, 0], [false, 110], [true, 56], [true, 0]]);
+    const P3 = (w, tag, full) => { const r = G(w, true, tag, full); return [r.beside, r.pad]; };
+    assert.deepStrictEqual([P3(756, 0, 400), P3(755, 0, 400), P3(900, 60, 400), P3(1256, 0, 1440), P3(1255, 0, 1440), P3(1600, 100, 1440), P3(1600, 0, 1000)], [[true, 0], [false, 177], [true, 72], [true, 0], [false, 0], [true, 100], [true, 122]]);
     assert.deepStrictEqual([P2(0, true, 50), P2(undefined, true, 50), P2(340, true, 110)], [[false, 0], [false, 0], [false, 0]]);
   }); }
 process.exit(failed ? 1 : 0);
@@ -909,15 +911,14 @@ check('full window fills the window at any width: the wide rule does not narrow 
   const r = ruleWith('#panel-mockup .mock-full'); assert.deepStrictEqual(r.map((x) => [prop(x, 'width'), prop(x, 'margin-left')]), [['auto', '0']]);
   assert.ok(css.indexOf('#panel-mockup .mock-full{') > css.indexOf('#panel-mockup .mock-wide{'), 'after the rule it undoes');
 });
-check('under 1000 px a step is the instruction, the screen, the buttons, then the panel', () => {
-  const at = css.indexOf('@media screen and (max-width:999px){.mock-wide>.mock-work{'); assert.ok(at >= 0, 'no rule for it');
-  let depth = 0, k = css.indexOf('{', at); do { if (css[k] === '{') depth++; else if (css[k] === '}') depth--; k++; } while (depth);
-  const N = rules(css.slice(css.indexOf('{', at) + 1, k - 1)), of = (sel, key) => { const r = N.filter((x) => x.sel === sel); assert.strictEqual(r.length, 1, sel); return prop(r[0], key); };
-  assert.deepStrictEqual([of('.mock-wide>.mock-work', 'display'), of('.mock-left', 'order'), of('.mock-wide>.mock-row', 'order'), of('.mock-side', 'order')], ['contents', '1', '2', '3']);
+check('stacked, a step is the instruction, the screen, the buttons, then the panel', () => {
+  const of = (sel, key) => { const r = ruleWith(sel); assert.strictEqual(r.length, 1, sel); return prop(r[0], key); };
+  assert.deepStrictEqual([of('.mock-stacked>.mock-work', 'display'), of('.mock-stacked .mock-left', 'order'), of('.mock-stacked>.mock-row', 'order'), of('.mock-stacked .mock-side', 'order')], ['contents', '1', '2', '3']);
+  assert.ok(!/@media[^{]*\{[^}]*\.mock-holder\{padding/.test(css) && prop(ruleWith('.mock-holder')[0], 'padding') === undefined, 'the side padding is what the tags need');
 });
 check('in full window the buttons come first at every width', () => {
   const r = ruleWith('.mock-full>.mock-row'); assert.deepStrictEqual(r.map((x) => prop(x, 'order')), ['0']);
-  assert.ok(css.indexOf('.mock-full>.mock-row{') > css.indexOf('.mock-wide>.mock-row{'), 'after the rule it undoes');
+  assert.ok(css.indexOf('.mock-full>.mock-row{') > css.indexOf('.mock-stacked>.mock-row{'), 'after the rule it undoes');
   assert.ok(!css.slice(css.lastIndexOf('}\n', css.indexOf('.mock-full>.mock-row{')), css.indexOf('.mock-full>.mock-row{')).includes('@media'), 'at every width');
 });
 // The button on Start that leads to the work, and the line on each card that names its part of the proposal. Both keep
@@ -1058,6 +1059,11 @@ check('the help covers the instruction or the top of the card, and moves nothing
 check('nothing is selected or dragged while marking', () => ['.pins-marking .new-stage', '.pins-marking .mock-stage'].forEach((x) => { const r = ruleWith(x); assert.deepStrictEqual(r.map((y) => prop(y, 'user-select')), ['none'], x); assert.strictEqual(prop(r[0], '-webkit-user-select'), 'none'); }));
 check('the Comments tab\'s headings are in the sentence as written', () => { const r = ruleWith('.remarks h4'); assert.deepStrictEqual(r.map((x) => [prop(x, 'text-transform'), prop(x, 'letter-spacing'), prop(x, 'color')]), [['none', '0', 'var(--text)']]); });
 check('a picture has no padding of its own, at any width', () => { const r = ruleWith('.new-frame'); assert.strictEqual(r.length, 1); assert.strictEqual(prop(r[0], 'padding'), undefined); assert.strictEqual(ruleWith('.new-wrap.on').length, 0); });
+check('on a phone the words about a GitHub comment are only where its button is', () => {
+  const at = css.indexOf('@media (max-width:760px){'); let depth = 0, j = css.indexOf('{', at); do { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; } while (depth);
+  const P = rules(css.slice(css.indexOf('{', at) + 1, j - 1)), of = (x) => P.filter((r) => r.sel.split(',').includes(x)).map((r) => prop(r, 'display'));
+  assert.deepStrictEqual([of('.bar .blind-note.second').concat(of('.bar .bar-text.only-blind')), of('.blind-start'), ruleWith('.blind-start').map((r) => prop(r, 'display')).sort()], [['none', 'none'], ['block'], ['block', 'none']]);
+});
 check('Mark a spot says that it is pressed by more than a color', () => { const r = ruleWith('.pin-tool[aria-pressed="true"]'); assert.strictEqual(r.length, 1); assert.ok(/solid/.test(prop(r[0], 'outline') || '')); });
 
 check('no rule uses opacity on the page, whatever the state', () => assert.strictEqual(R.filter((r) => prop(r, 'opacity') !== undefined).map((r) => r.sel).join('; '), ''));

@@ -310,12 +310,12 @@ function builtIn(d, path) {
   const people = d.reviewers.map((n) => ({ slug: slug(n), name: n, counts: !screensOnly(d, n) })), hide = picksHidden(d, people, docs);
   const notes = new Set([...screensOf(d).map((x) => x.id), ...(d.comments === true ? [GENERAL] : [])]), built = {};
   for (const who of Object.keys(docs).sort()) {
-    const answers = {};
+    const answers = {}, times = (readTimes(docs[who].answers) || { times: {} }).times;
     for (const id of Object.keys(docs[who].answers).sort()) { // in one order, so it says nothing of a pick
       const x = docs[who].answers[id];
       const card = Object.hasOwn(rev, id), pick = card && typeof x?.pick === 'string' ? x.pick : '', note = typeof x?.note === 'string' ? x.note : '';
       if (!(card || notes.has(id) || (d.pins === true && isPin(id) && pinRead(note)))) continue;
-      if (pick || note) answers[id] = { pick: hide ? '' : pick, note, rev: Number.isInteger(x.rev) && x.rev > 0 ? x.rev : 1, ...(hide && pick ? { picked: true } : {}) };
+      if (pick || note) answers[id] = { pick: hide ? '' : pick, note, rev: Number.isInteger(x.rev) && x.rev > 0 ? x.rev : 1, ...(hide && pick ? { picked: true } : {}), ...(isPin(id) && times[id] > 0 ? { t: times[id] } : {}) };
     }
     built[who] = { name: docs[who].name, answers };
   }
