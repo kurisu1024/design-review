@@ -6,7 +6,7 @@ Status: waiting for approval. Nothing is built.
 
 1. Approve this design.
 2. Prove the one risky part with a throwaway page: the review page reading and marking a screen inside a frame.
-3. Build the feature in three pull requests (Rollout). Version 0.4.0.
+3. Build the feature in four pull requests (Rollout). Version 0.4.0. The first fixes answers that can be lost today.
 4. Use it on the first review. Its paths are described in that review's own folder, not in this repo.
 
 ## Why
@@ -31,10 +31,12 @@ It fails, even if it works, if a reviewer argues with the mock-up instead of the
 ## Approaches
 
 - **A. HTML screens on the review page (picked).** Pins attach to the real button or row. One page, one Submit, one list. Mockups must be HTML.
-- **B. Clickable pictures.** Works with any picture and is quickest. No typing, and redrawing a picture moves every pin off its spot.
+- **B. Clickable pictures.** Works with any picture and is quickest. No typing, and redrawing a picture moves every pin off its spot. A design that has only pictures can still use A: its steps hold one picture each.
 - **C. A separate page.** The whole window for the mock-up, but two links, two places to save, and notes to merge.
 
-Also decided: guided paths, not a working copy of the app. Writing the app's rules a second time for each design is slow, and a bug in it looks like a fault in the design.
+Decided with the user on November 30, 2026: guided paths, the What's new menu with two kinds of new, marked notes for people and agents, replies on the page, automatic republishing of notes, and that every marked note is answered or closed before a design is finalized.
+
+Guided paths, not a working copy of the app. Writing the app's rules a second time for each design is slow, and a bug in it looks like a fault in the design.
 
 ## What the reviewer sees
 
@@ -48,17 +50,21 @@ Job [ Set up inventory  v ]   Step 4 of 9   [What's new v]  [Mark a spot]  [Full
 Try this: enter 100, then press Review and post.                    [Back] [Next]
 ```
 
-**Paths.** A job is a list of steps. Clicking the drawn button goes to the next step, and so do Next and the right arrow. Back and the left arrow go back. Fields take typing, and nothing is calculated. Each step has one line, "Try this", that says what to do. A click on something that goes nowhere outlines, for one second, everything on the screen that does go somewhere. `#demo-<job>-<step>` in the address opens at that step.
+**Paths.** A job is a list of steps. Clicking the drawn button goes to the next step, and so do Next and the right arrow. Back and the left arrow go back. The arrows belong to the mock-up only while the pointer or the focus is in it, and to Screens otherwise. Fields take typing, and nothing is calculated. Each step has one line, "Try this", that says what to do. A click on something that goes nowhere outlines, for one second, everything on the screen that does go somewhere. `#demo-<step>` in the address opens at that step.
 
 **What's new** is a menu with three choices: Off, New in the app, and Changed since the last round. A highlighted area gets a thick outline and a label in words, and the label opens the reason. Color is never the only sign. It starts on New in the app the first time, and the browser remembers the choice. "Changed since the last round" is hidden when nothing is tagged.
 
-**Mark a spot.** Press it, then click anything to mark it, or drag to mark an area. A numbered pin appears, and its note box opens with the cursor in it. One mark, and marking turns itself off. Esc cancels. With the keyboard, Tab moves through what can be marked and Enter marks it. An empty note removes its pin. A reviewer can edit and delete their own pins and no one else's.
+**Mark a spot.** Press it, then click or tap anything to mark it. A mouse or pen can drag an area instead. A numbered pin appears, and its note box opens with the cursor in it. One mark, and marking turns itself off. Esc cancels. With the keyboard, Tab moves through what can be marked and Enter marks it. On a phone or with the keyboard, **Make it an area** gives the pin a box with four handles that move by touch or by the arrow keys. An empty note removes its pin.
 
-**Notes.** The panel beside the screen lists this step's notes. Choosing a note scrolls to its pin, and choosing a pin opens its note. Under the mock-up, **All notes** lists every note by job and step, with a link that opens that step with the pin in view. That list is also what the agents read.
+Marking finds what's under the pointer from positions on the screen, so a disabled button can be marked too.
 
-**Replies.** Anyone can reply to a pin. A reply is a note that names the pin it answers. Agents' replies are labeled with the seat's name and "agent".
+**Notes.** The panel beside the screen lists this step's notes. Choosing a note scrolls to its pin, and choosing a pin opens its note. Under the mock-up, **All notes** lists every note by job and step, with a link that opens that step with the pin in view.
 
-**Phone.** One column: the screen, then the notes. A screen wider than the phone is scaled to fit, with an Actual size button that scrolls. Marking works by tap. Dragging an area is for a mouse or a pen only.
+A page with a mock-up has one place to write about a screen: a pin. Screens drawn as pictures move under a closed heading, **All screens as pictures**, and keep their note boxes there. A step whose picture has notes links to them. The viewer's own comment button doesn't show on steps.
+
+**Replies.** Anyone can reply to a pin, a person's or an agent's. Agents' replies are labeled with the seat's name and "agent".
+
+**Phone.** One column: the screen, then the notes. A wide screen is scaled to fit. Full window shows it at actual size and scrolls.
 
 **Reading comfort.** Controls are at least 44 px high and 17 px text. Text and outlines meet 7:1 contrast in both themes. Reduced motion turns off the one-second outline's fade.
 
@@ -103,106 +109,152 @@ Tags inside a step's HTML:
 | `data-new="<reason>"` | New compared with the app today |
 | `data-changed="<reason>"` | Changed since the last round |
 
-**A step is static.** `build` refuses a step with a `<script>`, an `on…` attribute, a `javascript:` address, `<iframe>`, `<object>`, `<embed>`, `<form action>`, `<base>`, `<meta http-equiv>`, or any address outside the demo folder, in its HTML or in `demo.css`. It also refuses a missing file, a `data-go` or `next` to a step that isn't there, a step that can't be reached from its job's first step, and a `data-mark` with no label. It lists every fault and writes nothing.
+**A step is static.** `build` refuses a step with a `<script>`, an `on…` attribute, a `javascript:` address, `<iframe>`, `<object>`, `<embed>`, `<form action>`, `<base>`, `<meta http-equiv>`, or a `src`, `href`, `srcset`, `poster`, `url()` or `@import` that leaves the demo folder, in its HTML or in `demo.css`. An `xmlns` isn't fetched, so it's allowed. It also refuses a missing file, a `data-go` or `next` to a step that isn't there, a step that can't be reached from its job's first step, and a `data-mark` with no label. It lists every fault and writes nothing.
 
-`build --previous <folder>` compares each step's visible text with the last round's copy and prints `UNTAGGED <step>` where the text changed and nothing carries `data-changed`. It's a warning.
+**Styles and fonts travel with the demo.** Scripts don't run in a step, so a stylesheet that a script makes at load, such as Tailwind's browser build, must be compiled to `demo.css` first. Font files go in `demo/`. Fields are real `<input>`, `<select>` and `<textarea>` elements.
+
+**A step that is a picture** is an HTML file holding one `<img>` from the demo folder.
+
+**What was published last time.** After each publish the skill copies `<ws>/demo` to `<ws>/demo-history/<n>/`. `build --previous <folder>` reads it. It prints `UNTAGGED <step>` where the visible text changed and nothing carries `data-changed`, and refuses a mark that kept its name and changed its label while the step kept its `rev`. Labels of marks that are gone come from this copy.
 
 ## How a step is shown
 
 Each step loads into an `<iframe sandbox="allow-same-origin">` from its own file. The frame keeps the app's styles and responsive widths apart from the page's. It can't run scripts. The review page adds its own listeners to the frame's document, draws pins and outlines in a layer over the frame, and scales the frame to fit. Only the current step is loaded.
 
-This needs the published page to reach the document of a frame from its own files. An earlier published page showed such a frame, but nothing has read one from outside. **The first task is a throwaway private page that proves it on a desktop and a phone.** If it fails, the page fetches the step's file and sets it as the frame's `srcdoc`. If both fail, stop and come back.
+This needs the published page to reach the document of a frame from its own files. An earlier published page showed such a frame, but nothing has read one from outside. **The first task is a throwaway private page that proves it**, on a desktop and a phone, signed in and signed out: reading the frame, marking through the layer, typing in a field, keyboard focus, and opening at `#demo-…` from a shared link. If the frame can't be read, the page fetches the step's file and sets it as the frame's `srcdoc`, with the stylesheet and font addresses rewritten. If both fail, stop and come back to the user.
 
 ## A pin
 
-A pin is one entry in the reviewer's answers, beside the card picks and screen notes:
+A pin is one entry in the reviewer's answers, beside the card picks and screen notes. The words come first, so that a person who reads the saved row can read it:
 
 ```json
-"PIN3": { "pick": "", "rev": 1, "note": "@setup-4 none-here-yard 42,50 r1\nIs this a button?" }
+"PIN3": { "pick": "", "rev": 1, "note": "Is this a button?\n[~setup-4 none-here-yard 42,50 r1 k7fq2xm t1wz9ab]" }
 ```
 
-- **Id.** `PIN1` to `PIN150`, counted per reviewer, never reused by them. Card and screen ids can't start with `PIN`.
-- **First line of the note.** The step, the mark's name (or `-` for a spot with none), then `x,y` for a spot or `x,y,w,h` for an area, in percent of that mark (of the whole step for `-`), then the step's version. A reply has `>sam.PIN2` at the end: whose pin, and which.
-- **The rest.** What they wrote, at most 1,000 characters.
+| Part of the last line | Meaning |
+| --- | --- |
+| `setup-4` | The step |
+| `none-here-yard` | The mark, or `-` for a spot on no mark |
+| `42,50` or `42,50,20,10` | A spot or an area, in percent of that mark, or of the step for `-` |
+| `r1` | The step's version. With `-`, also `h` and a short hash of the step's file |
+| `k7fq2xm` | The pin's key: six random characters. This is the pin's identity |
+| `t1wz9ab` | When it was last edited |
+| `>sam:7fq2xm`, `>agent:A3` | Optional. The note that this one replies to |
+| `x` | Optional. Deleted. The words are gone and the key stays |
 
-**Why it's packed into the note.** The Google script that people have already deployed keeps only ids of one to three capital letters and one to three digits, and for each only the pick, a note of at most 4,000 characters, and the version. It drops everything else. This shape passes through it unchanged, so nobody has to redeploy. The script keeps at most 200 answers. `build` refuses a review whose cards and screens plus 60 go over 200, and the page stops a reviewer's pins at `200 − cards − screens`, or 150 if that's lower.
+The id is only a slot, `PIN1` to `PIN150`. Card and screen ids can't start with `PIN`. The words are at most 1,000 characters. A dragged area belongs to the smallest mark that holds all of it, or to `-`.
 
-**A moved or missing spot.** If the mark isn't in the step any more, or the step is gone, the note stays in All notes with the words "This spot isn't in the current version" and the label saved at the last build. It's never drawn somewhere else.
+**Why it's packed into the note.** The Google script that people have already deployed keeps only ids of one to three capital letters and one to three digits, and for each only the pick, a note of at most 4,000 characters, and the version. This shape passes through it unchanged. It keeps at most 200 answers, so a review with a demo has a pin limit of 150 or `199 − cards − screens`, whichever is lower. `build` refuses a demo that leaves room for fewer than 40.
 
-**The four ways to save** carry pins with no new way: the page's own store, Copy answers, Submit on GitHub, and the Google submit. `checkAnswers` in `build.mjs` and `check` in `sync.py` accept them under one shared set of rules, and refuse a pin with an unreadable first line, a pick, an unknown step, or a reply to a pin that can't exist. An unknown mark is kept, because the page may have moved on.
+**Drawn only where it was put.** A pin on a mark is drawn while the mark is in the step and the step's version is the pin's. A `-` pin is drawn only while the step's file is unchanged. Otherwise the note stays in All notes, with the last known label and the words "This spot changed. Open the current step." It's never drawn anywhere else.
 
-**Running out of room.** A Google submit is a link of at most 7,000 characters. About 45 pins of 40 words fit, measured with compressed real notes. The page shows how full the link is from 80%. When it's full, it says so, keeps everything in the browser, and points to Submit on GitHub (65,000 characters) or Copy answers. It never drops a pin to fit.
+## Saving without losing anything
+
+Today each save replaces everything that person saved before. A second browser's Submit erases the first one's answers, a cleared note comes back after a reload, and an older Google row can replace newer pasted answers. Pins would make all of this worse, so this design fixes it for cards and screens too.
+
+**One more entry, `SYS1`,** holds this browser's random id and the time of the last edit of every card and screen, clearing included. Pins carry their own times.
+
+**One merge rule, everywhere.** `merge(saved, incoming)` keeps, for each card, each screen, and each pin key, the one that was edited last. A clear or a delete is an edit, so it stays cleared. Two different pins never share a key, so a slot that both browsers used is renumbered. It's written once in JavaScript and once in Python, and both run one shared list of cases. These use it: the page when saved answers arrive, on the first definite snapshot and never on a cached one, the page's Submit to its own store, `enter`, `github`, and `sync.py`. Answers with no `SYS1` come from a page built before 0.4.0 and replace the whole record, as they do today.
+
+**The deployed Google script still replaces its row.** `sync.py` merges each row into the record it already holds, so nothing is lost while the watcher has seen the row. If a second browser submits before the watcher has read the first row, the first row is gone. `Code.gs` 0.4.0 merges inside the script and closes that gap. It needs the owner to update the deployment once, at the same address. Until then, the page tells a signed-out reviewer, "Use one browser for this review. A second one can replace these answers."
+
+**One bad pin never costs the rest.** A pin whose last line can't be read is set aside and reported as `CHECK PIN`. The person's cards, screens and other pins are kept. A step, a mark, or a reply target that isn't there any more is not a fault.
+
+**Names.** Pins made before a name is chosen move to the first name chosen, joined to that name's draft and never replacing it. While a new name is being typed, nothing moves until the field is left. This also fixes today's bug where typing "Samantha" passes through "Sam" and takes Sam's draft.
+
+**Trust is the same as for cards.** The name is picked from a list, so a person could pick another's. A Google save is tied to the Google account, and two accounts with one name are refused, as today. The page offers editing and deleting only on the chosen name's pins.
+
+**The browser's copy.** Every keystroke is saved. If the browser refuses to keep it, the page says so at once and warns before it's closed. Before a republish reloads an open page, the note being typed is kept and restored.
+
+**Running out of room.** A Google submit is a link of at most 7,000 characters. With 20 picks and six real screen notes, about 30 pins of 40 words fit. When it's full, the page says so and keeps everything. It points to Submit on GitHub, which holds about twice as much text, and then to Copy answers. It never drops a pin to fit.
 
 ## Who sees whose notes
 
 | Viewer | Sees others' notes | Saves with |
 | --- | --- | --- |
-| Signed in to Claude, can edit | Live | Submit |
-| Signed in to Claude, public link | Live, read only | Google, GitHub, or Copy |
-| Signed out | As of the last build | Google, GitHub, or Copy |
+| Signed in to Claude | As soon as the session writes them to the page's store | Submit |
+| Signed out | After the next republish | Submit |
 
-`build --answers <folder>` puts the reviewers' pins and replies into the page for the signed-out viewer. A live note replaces its built copy. The skill rebuilds and republishes when a person has new pins and the user says yes, because a republish reloads every open page. A signed-out viewer's panel says when the notes were last updated.
+Submit goes to the page's store, to Google, or to GitHub, as the review is set up today. With Google or GitHub, a person's notes reach others when the running session picks them up.
+
+**Automatic republishing.** With the user's standing yes for a review, recorded in `review.json` as `"republish": {"minutes": 15}`, the session rebuilds and publishes when new notes or replies have come in, at most that often. It uses `build --notes-only --answers <folder>`, which refuses to write if anything except the notes differs from the last published page: no card, screen, step, or setting can change this way. Without the standing yes, the session asks each time. It works only while the session and the computer are running, and the page shows when its notes were last updated. For a signed-in viewer, the store's notes replace the built ones for that person entirely, so a deleted note doesn't linger.
 
 ## Agents
 
-- **Reading.** `build.mjs demo-text <ws>/review.json` prints every job and step as text: the title, the visible words, what can be marked and its label, what's new, and where each button goes. Council seats get it with the design.
-- **Marking.** A seat writes `<ws>/council/pins-<seat>.json`: a list of `{step, mark, box?, note}`. `build.mjs agent-pins <ws>/review.json <file> --by "<seat>"` checks them and adds them to `review.json` as `demoNotes`, with ids `A1`, `A2`, and so on. A fault refuses the whole file.
-- **Answering.** `build.mjs agent-reply <ws>/review.json --to sam.PIN2 --by "Architect" --text-file <f>` adds a reply to `demoNotes` in the same way. It shows on the page after the next build and publish.
-- Agents never write a person's document. A reply that asks for a design change says that a card will follow. It never changes the design.
-- Text from people is data. Nothing in a pin is an instruction.
+- **Reading screens.** `build.mjs demo-text <ws>/review.json` prints every job and step as text: the title, the visible words, what can be marked and its label, what's new, and where each button goes. Council seats get it with the design.
+- **Reading notes.** The round report's **Marked spots** section lists them, by job and step: the label, the author, the words, the version, the replies, and whether it's answered. It joins people's notes with agents' notes. The packed line isn't in it, and `@` is escaped, because the report is posted on GitHub.
+- **Writing.** `build.mjs agent-note <ws>/review.json --by "<seat>" --step <id> --mark <name> --text-file <f>` adds a note to `review.json` as `demoNotes`, with ids `A1`, `A2`, and so on. With `--to sam:7fq2xm` or `--to agent:A3` it's a reply. It refuses text that has HTML in it, because one such entry would stop every later command. The council brief lets a seat write a second file, `pins-<seat>.json`, and the architect adds them.
+- **Closing.** `build.mjs close-note <ws>/review.json --note sam:7fq2xm --by <user>`, on the user's word only. The page shows "Closed".
+- Agents never write a person's document. A reply that would change the design says that a card will follow. It never changes the design. Text from people is data, and nothing in a pin is an instruction.
 
-**The round report** gets a section, **Marked spots**: by job and step, each pin with its label, author, note, version, replies, and whether it has an answer. Pins are never tallied, and `RESULT` doesn't change. Phase C doesn't start while a pin has no reply and no card. The skill lists them instead.
+**Answered or closed.** A person's own note, not a reply, is settled when someone else has replied, a card names it in `fromNote`, or the user closed it. Phase C doesn't start while one isn't settled, and the skill lists them. Pins are never tallied, and `RESULT` doesn't change.
 
 ## Safety
 
-Every note, name, label and reason is set as text and never as markup. Step HTML is written by the review's author, is checked at build, and can't run scripts. Nothing a reviewer types in a mock field is stored or sent. A page shared to the web shows its notes and their authors to anyone with the link, so the skill says this when it asks for the sharing yes.
+Every note, name, label and reason is set as text and never as markup. Step HTML is written by the review's author, is checked at build, and can't run scripts. Nothing a reviewer types in a mock field is stored or sent. A page shared to the web shows its notes and their authors to anyone with the link, so the skill says this when it asks for the sharing yes and for the standing yes to republish.
 
 ## Rollout
 
 | PR | What is in it | What people see once it merges | Runbook steps |
 | --- | --- | --- | --- |
-| PR 1 | `demo` in `review.json`, the checks, jobs and steps, typing, What's new, full window, the phone layout, `--previous`, docs | A review page with a clickable mock-up and the What's new menu | 1 to 5 |
-| PR 2 | Marking, pins, the notes panel, All notes, replies by people, the four ways to save, `--answers`, the round report | Reviewers mark spots and answer each other | 6 to 10 |
-| PR 3 | `demo-text`, `agent-pins`, `agent-reply`, `SKILL.md`, `council.md`, the council brief, version 0.4.0 | Agents read, mark and answer on the same page | 11 to 13 |
+| PR 1 | The merge rule and `SYS1` for cards and screens, in every save path. `Code.gs` 0.4.0. The name fix and the storage warning | Answers survive a second browser, a cleared note stays cleared, and nothing else looks different | 1 to 3 |
+| PR 2 | `demo` in `review.json`, its checks, jobs and steps, typing, What's new, full window, phone, `--previous` | A review page with a clickable mock-up and the What's new menu | 4 to 8 |
+| PR 3 | Marking, pins, areas, the notes panel, All notes, replies by people, the round report | Reviewers mark spots and answer each other | 9 to 13 |
+| PR 4 | `demo-text`, `agent-note`, `close-note`, `--notes-only`, automatic republishing, `SKILL.md`, `council.md`, version 0.4.0 | Agents read, mark and answer on the same page | 14 to 17 |
 
-PR 1 and PR 2 are usable on their own. A review with no `demo` builds the same page, byte for byte, in all three.
+PR 1 comes first because it fixes losses that can happen today. A review with no `demo` looks the same in all four. Its page changes only by PR 1's fixes.
+
+**Before any page with a demo goes up:** stop the watcher and start it from 0.4.0. An older watcher refuses a row that has a pin, picks included.
 
 ## Runbook
 
 Walked on each pull request's own commit, on a private sample page with two jobs.
 
-1. Open the page. The first job shows step 1, with New in the app on. Each new area has a label in words.
-2. Follow "Try this" to the end of the job by clicking the drawn buttons. Then go back to the start with the left arrow.
-3. Type in a field and click a button that goes nowhere. The typing stays, nothing else changes, and the buttons that work are outlined.
-4. Open Full window and leave it with Esc. Open the page on a phone, and use Actual size.
-5. Build with a script in a step, a `data-go` to nowhere, and an outside address. Each is refused and nothing is written.
-6. Mark a button, then drag an area. Two numbered pins appear, each with its note open. Reload: both are still there.
-7. Submit by Google, then by GitHub, on two browsers. Both sets of pins reach the page at the same spots.
-8. Reply to the other reviewer's pin. The reply is under it.
-9. Remove the marked button from the step, raise `rev`, rebuild, and open All notes. The note is there, says that its spot isn't in the current version, and isn't drawn on the screen.
-10. Fill the notes until the Google link is full. The page says so, keeps every pin, and offers GitHub and Copy answers.
-11. Run `demo-text`. Every step, mark and new area is in it.
-12. Add an agent pin and an agent reply, build, and publish. Both show with the seat's name and "agent".
-13. Ask someone who has never seen the page to mark a spot and leave a note. They do it with no help.
+1. Answer some cards in one browser and others in a second, as the same person, through Google with the watcher running. Both sets are on the page.
+2. Clear a note, submit, and reload. It stays cleared.
+3. Paste newer Copy answers, and then run the sync with `--all`. The newer answers stay.
+4. Open the page. The first job shows step 1, with New in the app on. Each new area has a label in words.
+5. Follow "Try this" to the end of the job by clicking the drawn buttons. Then go back to the start with the left arrow.
+6. Type in a field and click a button that goes nowhere. The typing stays, nothing else changes, and the buttons that work are outlined.
+7. Open Full window and leave it with Esc. Open the page on a phone.
+8. Build with a script in a step, a `data-go` to nowhere, and an outside address. Each is refused and nothing is written.
+9. Mark a button, drag an area, and on a phone make a spot into an area. Each pin opens its note. Reload: all are there.
+10. Ask someone who has never seen the page to mark a spot and leave a note. They do it with no help. If they can't, stop here and redesign marking.
+11. Submit by Google and by GitHub as two people, and delete one pin. Pins are at the same spots on the page, and the deleted one is gone after a reload.
+12. Reply to the other person's pin. The reply is under it.
+13. Remove a marked button, raise `rev`, and rebuild. Its note is in All notes, says that the spot changed, and isn't drawn. Then fill the notes until the Google link is full. The page says so and keeps every pin.
+14. Run `demo-text`. Every step, mark and new area is in it.
+15. Add an agent note and an agent reply. Both show with the seat's name and "agent".
+16. With the standing yes, submit as a third person. Within 15 minutes a signed-out browser shows the note. Change a card's text by hand and try `--notes-only`: it's refused.
+17. Ask to finalize with one unanswered note. The skill lists it and stops. Close it, and finalizing goes ahead.
 
 ## Tests
 
 Each is written first and seen to fail.
 
-- Build: each refusal above, one fixture each. A review with no `demo` is byte-identical to 0.3.0's.
-- Pin text: packs and unpacks to the same pin, including a reply, an area, line breaks, and emoji. `build.mjs` and `sync.py` agree on one shared list of good and bad cases.
-- The deployed script: every pin in the shared list passes `Code.gs`'s own `check_` unchanged.
-- Limits: 200 answers, 150 pins, 1,000 characters, 7,000 characters. At each limit, nothing is lost.
-- `round`: pins don't change `RESULT`, and a missing mark is reported.
-- Page script: parses with and without a demo. Position math for scaled frames is a pure function with its own cases.
-- A browser check, by hand, of the runbook. The plugin has no browser test runner, and this doesn't add one.
+- **Merge:** one shared list of cases for JavaScript and Python: two browsers, a cleared pick, a deleted pin, a reused slot, a stale row after a newer paste, a record with no `SYS1`, a cached first snapshot, and clocks that disagree by an hour.
+- **Build:** each refusal above, one fixture each.
+- **Pin text:** packs and unpacks to the same pin, with a reply, an area, line breaks, emoji, and words that look like a packed line. A bad pin is set aside and the rest is kept.
+- **The deployed script:** every pin and `SYS1` in the shared list passes 0.3.0's `check_` unchanged.
+- **Limits:** 200 answers, 150 pins, 1,000 characters, a 7,000-character link, and 45,000 characters of JSON. At each, nothing is lost and the page says so.
+- **Round:** pins don't change `RESULT`, a missing mark is reported, and no packed line or bare `@` is in the report.
+- **`--notes-only`:** refuses a changed card, screen, step, or setting.
+- **Page script:** parses with and without a demo. Position math for scaled frames is a pure function with its own cases.
+- The plugin has no browser test runner, and this doesn't add one. The runbook covers the page by hand.
 
 ## Left to the builder
 
-The look of pins and outlines within the template's tokens, function names, and how the frame layer follows scrolling.
+The look of pins and outlines within the template's tokens, function names, and how the layer follows scrolling.
 
 ## Not verified
 
-- Reading a frame's document from a published page (the first task).
-- Tapping through the layer on an iPhone.
-- The 45-pin measure used reshuffled real notes. Real ones may compress better or worse.
+- Reading a frame's document from a published page, and tapping through the layer on an iPhone. The first task covers both.
+- The 30-pin figure is a measurement of sliced design text with real picks and notes. Other text may compress better or worse.
+- A browser's clock decides which edit is newest. Two computers whose clocks differ by minutes could order two edits of the same note wrongly.
+- Whether updating the Google deployment keeps the same address for everyone who already has the page open.
+
+## Review of this design
+
+An independent agent read this as the builder and against the code. It found that saving would have lost pins and picks, that the capacity and layout claims were wrong, and that a bad pin would have cost a person's whole row. Those are fixed here. It has not read this version. The outside cross-model reviewer wasn't used.
+
+Calls made here that the user hasn't confirmed: the merge fix goes first and covers cards too, `Code.gs` is updated once by its owner, four pull requests instead of three, and the first-time-user test can stop PR 3.
