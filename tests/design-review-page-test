@@ -119,9 +119,34 @@ check('adopt: a newer unsent entry stays unsent', () => {
   assert.deepStrictEqual(r.draft.C1, draft.C1);
   assert.deepStrictEqual(r.replaced, []);
 });
-check('adopt: an unsent entry equal to the saved one takes its time and is no longer unsent', () => {
-  const r = L.adopt({ C1: { pick: 'A', note: '', rev: 1, t: T + 300, u: true } }, { SYS1: sys({ C1: T + 200 }), C1: { pick: 'A', note: '', rev: 1 } }, IDS);
-  assert.deepStrictEqual(r.draft.C1, { pick: 'A', note: '', rev: 1, t: T + 200 });
+// R15: an unsent entry equal to the saved one keeps its own later time and stays unsent. It takes the saved time only
+// when its own is not later.
+check('adopt: an unsent entry equal to the saved one keeps its later time and stays unsent (R15)', () => {
+  const later = { pick: 'A', note: '', rev: 1, t: T + 300, u: true };
+  const r = L.adopt({ C1: { ...later } }, { SYS1: sys({ C1: T + 200 }), C1: { pick: 'A', note: '', rev: 1 } }, IDS);
+  assert.deepStrictEqual(r.draft.C1, later);
+  assert.deepStrictEqual(r.replaced, []);
+});
+check('adopt: an unsent entry equal to the saved one and not later takes the saved time and is no longer unsent', () => {
+  for (const t of [T + 100, T + 200]) {
+    const r = L.adopt({ C1: { pick: 'A', note: '', rev: 1, t: t, u: true } }, { SYS1: sys({ C1: T + 200 }), C1: { pick: 'A', note: '', rev: 1 } }, IDS);
+    assert.deepStrictEqual(r.draft.C1, { pick: 'A', note: '', rev: 1, t: T + 200 }, 'own time ' + (t - T));
+  }
+});
+// The final review's sequence (I2): one person, a phone and a laptop on one store. The last edit is the laptop's B.
+check('phone and laptop: the last edit wins even when it lands on the saved answer (R15)', () => {
+  let saved = { SYS1: sys({ F1: T + 187 }), F1: { pick: 'B', note: '', rev: 1 } };
+  let phone = { F1: { pick: 'B', note: '', rev: 1, t: T + 187 } };                       // the phone saved B at 187
+  phone.F1 = L.editEntry(phone.F1, { pick: 'C', note: '', rev: 1 }, T + 204);              // then C at 204, not sent
+  let laptop = { F1: { pick: 'A', note: '', rev: 1, t: T + 100 } };                       // the laptop held an older state
+  laptop.F1 = L.editEntry(laptop.F1, { pick: 'B', note: '', rev: 1 }, T + 354);            // B at 354: the last edit
+  laptop = L.adopt(laptop, saved, IDS).draft;                                               // a snapshot reaches the laptop
+  assert.deepStrictEqual(laptop.F1, { pick: 'B', note: '', rev: 1, t: T + 354, u: true }, 'the laptop\'s B stays unsent');
+  saved = L.mergeAnswers(saved, L.draftAnswers(phone, IDS, 'ppppppp'), 0);                 // the phone submits C
+  assert.strictEqual(saved.F1.pick, 'C');
+  laptop = L.adopt(laptop, saved, IDS).draft;                                               // the laptop hears of it
+  saved = L.mergeAnswers(saved, L.draftAnswers(laptop, IDS, 'lllllll'), 0);                // and submits
+  assert.strictEqual(saved.F1.pick, 'B');
 });
 check('adopt: with no saved document every entry with content is kept and marked unsent', () => {
   const draft = { C1: { pick: 'A', note: '', rev: 1, t: T }, D1: { pick: '', note: '', rev: 1 }, F1: { pick: '', note: 'old page', rev: 1 } };

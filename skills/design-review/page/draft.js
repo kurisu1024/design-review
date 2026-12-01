@@ -76,10 +76,10 @@ function draftFromSaved(a, times, id) {
 
 /**
  * The saved answers (or null when there are none) taken into the draft, for these ids. Entries not yet sent merge
- * with the saved ones by the merge rule: one equal to the saved one takes its time and is no longer unsent, a newer
- * one stays unsent, and an older one is replaced, its note listed in replaced so the page can show it. An entry seen
- * saved takes the saved one, or is marked unsent when the saved answers no longer mention it or hold an older time
- * for it. With no saved answers, every entry with content is marked unsent.
+ * with the saved ones by the merge rule: one equal to the saved one and not later takes its time and is no longer
+ * unsent, a newer one stays unsent, and an older one is replaced, its note listed in replaced so the page can show
+ * it. An entry seen saved takes the saved one, or is marked unsent when the saved answers no longer mention it or hold
+ * an older time for it. With no saved answers, every entry with content is marked unsent.
  */
 function adopt(draft, saved, ids) {
   var out = draftCopy(draft) || {}, replaced = [], id, i;
@@ -109,7 +109,9 @@ function adopt(draft, saved, ids) {
       continue;
     }
     if (!mentioned) continue;
-    if (draftSame(sa, a)) { out[id] = draftFromSaved(sa, savedTimes, id); continue; }
+    // Equal to the saved one: it takes the saved time, unless its own is later. A later edit that lands on the saved
+    // answer stays unsent with its time, so it still beats an older edit another browser has not sent yet.
+    if (draftSame(sa, a) && !(a.t > (mergeHas(savedTimes, id) ? savedTimes[id] : 0))) { out[id] = draftFromSaved(sa, savedTimes, id); continue; }
     if (draftSame(mergeHas(merged, id) ? merged[id] : undefined, a)) continue; // the unsent entry is the newer one
     if (a.note && a.note !== ((sa && sa.note) || '')) replaced.push({ id: id, note: a.note });
     out[id] = draftFromSaved(sa, savedTimes, id);
