@@ -346,7 +346,7 @@ The look within the template's tokens, function names, how the layer follows scr
 - The fetch fallback on a published page. It wasn't needed.
 - Marking by tap through the layer on an iPhone.
 - On a phone-size window, the example's pointer and tags covered some of the screen.
-- How many pins fit a Google link with this shorter line. The November 30 figure was about 30, with the longer one.
+- How many pins fit a Google link, with a real reviewer's words. Measured with sentences from this document: 78 pins of 80 characters beside 20 picks fill the 7,000 characters, and 60 pins take about 5,600.
 - Whether a person who hasn't seen the design can do a job with no help. Only the user has tried it. Runbook 1 is the test.
 
 ## Review of this design
