@@ -1,10 +1,10 @@
 # An easier review page, with guided mock-ups
 
-Status: waiting for approval. Nothing is built.
+Status: approved by the user on November 30, 2026, including the calls listed at the end. Nothing is built. PR 1 and PR 2 are planned first. The mock-up, PR 3 to PR 5, is weighed again before it's planned.
 
 ## Plan
 
-1. Approve this design.
+1. Approve this design. Done.
 2. Fix answers that can be lost today (PR 1).
 3. Make the page easier to use (PR 2). Stopping here is fine: PR 1 and PR 2 are useful without the mock-up.
 4. Prove the one risky part of the mock-up with a throwaway page: the review page reading and marking a screen inside a frame.
@@ -298,6 +298,6 @@ The look of pins and outlines within the template's tokens, function names, and 
 
 An independent agent read this as the builder and against the code. It found that saving would have lost pins and picks, that the capacity and layout claims were wrong, and that a bad pin would have cost a person's whole row. Those are fixed here. It has not read this version. The outside cross-model reviewer wasn't used.
 
-Calls made here that the user hasn't confirmed: the merge fix goes first and covers cards too, `Code.gs` is updated once by its owner, five pull requests, the first-time-user test can stop PR 4, and Submit stays on as Send again until the saved copy is seen.
+Calls made here, approved with the design: the merge fix goes first and covers cards too, `Code.gs` is updated once by its owner, five pull requests, the first-time-user test can stop PR 4, and Submit stays on as Send again until the saved copy is seen.
 
 Left out on purpose, from the same call: a queue of changes to send together, swiping between screens, showing a note as "being fixed" (nothing is changed from a note), and video.
