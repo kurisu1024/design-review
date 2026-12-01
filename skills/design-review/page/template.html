@@ -186,6 +186,8 @@ a.btn[aria-disabled="true"]{background:transparent;color:var(--text-2);border:2p
 /* The Screens tab uses the window's width: from 1000 px its list and screen grow past the 1040 px column to the window
    less a 16 px gutter each side, at most 1600 px, centred. Start and Decisions keep the column. */
 @media screen and (min-width:1000px){#panel-screens .withindex{width:min(100vw - 32px,1600px);max-width:none;margin-left:calc((100% - min(100vw - 32px,1600px)) / 2)}}
+/* The screens list has two filters above it, so it is that much shorter: its end stays clear of the bar. */
+@media screen and (min-width:1000px){.index.two ol{max-height:calc(100vh - 180px - var(--bar-h,140px))}}
 /* One screen at a time. The others are hidden until found where the browser has that, which keeps their box: it has
    no padding or border on screen, so it takes no room. */
 @media screen{.shot[hidden]{padding:0;border:0}}
@@ -339,8 +341,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
           names.forEach(function(n,k){var dot=el('span','dot person-'+color[n]);dot.textContent=initial(n);dot.setAttribute('aria-hidden','true');
             if(k)E.who.appendChild(document.createTextNode(', '));E.who.appendChild(add(el('span','person'),dot,document.createTextNode(' '+n)))});
           E.who.hidden=!names.length;E.unseen.hidden=seen}
-        E.li.hidden=!skip&&L.box.checked&&seen;if(!E.li.hidden)left++});
-      L.none.hidden=skip||!(L.box.checked&&!left)})}
+        E.li.hidden=!skip&&L.box.checked&&seen;/*screens{*/if(L.notes&&L.notes.checked&&!noted(E.id,d))E.li.hidden=true;/*}screens*/if(!E.li.hidden)left++});
+      L.none.hidden=skip||!(L.box.checked&&!left)/*screens{*/;if(L.notes)saidNone(L,left);/*}screens*/})}
 
   // ---- who is taking part, and where each card stands: cardState in state.js, the rule round uses too. A person
   // asked for the screens only does not count. Anyone else who submits does. ----
@@ -725,7 +727,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   var shots=[],shotAt=0,screenList=null,zoom=null,zoomTitle=null,zoomImg=null,zoomBody=null,zoomPrev=null,zoomNext=null,zoomClose=null;
   function plain(s){return String(s==null?'':s).replace(/\*\*([^*]+)\*\*/g,'$1').replace(/`([^`]+)`/g,'$1')}
   function buildScreens(){var S=D.screens,n=S.items.length,s=section('screens','Screens',S.intro),list=el('div','shot-list');
-    screenList=makeIndex('Screens','Screens: 1 of '+n);
+    screenList=makeIndex('Screens','Screens: 1 of '+n);addNotesFilter(screenList);
     S.items.forEach(function(x,i){
       indexEntry(screenList,x.id,'#screen-'+x.id,String(i+1),x.title).a.addEventListener('click',function(e){e.preventDefault();foldIndex(screenList,false);showScreen(i,'list')});
       var card=el('article','card shot');card.id='screen-'+x.id;card.tabIndex=-1;card.addEventListener('beforematch',function(){showScreen(i,'found')});
@@ -740,6 +742,21 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       var others=el('div','others'),rep=el('p','replaced'),nl=el('label','note','Your note on this screen'),note=document.createElement('textarea');rep.hidden=true;nl.appendChild(note);add(card,others,rep,nl);
       list.appendChild(card);shots.push({x:x,card:card,link:screenList.entries[i].a,pic:pic,prev:prev,next:next,note:note,others:others,replaced:rep})});
     add(s,add(el('div','withindex'),screenList.nav,list));showScreen(0,'');return s}
+  // Only ones with notes: a second filter, on the screens list only. A screen is listed while anyone's saved note, or
+  // this reviewer's own unsent one, has text there: a pick or a rev alone is no note. While the reviewer has an unsent
+  // edit to a screen, the draft decides for their own note. Ticked with the other filter, both must hold.
+  function addNotesFilter(L){var lab=el('label','only'),box=L.notes=document.createElement('input');box.type='checkbox';
+    add(lab,box,document.createTextNode('Only ones with notes'));L.nav.classList.add('two');L.only.parentNode.insertBefore(lab,L.ol);
+    // The filter is not an answer: its events stop here, before the page reads the cards.
+    box.addEventListener('change',function(e){e.stopPropagation();showWho()});box.addEventListener('input',function(e){e.stopPropagation()})}
+  function hasNote(a){return !!(a&&typeof a.note==='string'&&a.note.trim())}
+  function noted(id,d){var mine=draftUnsent(d[id]);if(mine&&hasNote(d[id]))return true;
+    return Object.keys(shared).some(function(s){var sv=savedOf(s);
+      return !(mine&&s===current)&&!!sv&&Object.prototype.hasOwnProperty.call(sv,id)&&hasNote(sv[id])})}
+  // No entry left: the list says why, in words for the filters that are ticked.
+  function saidNone(L,left){var seen=L.box.checked,notes=L.notes.checked,
+      t=!notes?'You have left something on every one.':seen?'None of the screens not seen by you has a note.':'No screen has a note.';
+    if(L.none.textContent!==t)L.none.textContent=t;L.none.hidden=!!left||!(seen||notes)}
   // Screen notes ride with the card answers: the draft, the saved document, Copy answers and both submit paths.
   function screenNotesRead(d,now){shots.forEach(function(s){d[s.x.id]=editEntry(d[s.x.id],{pick:'',note:s.note.value.trim(),rev:1},now)})}
   function screenNotesLoad(d){shots.forEach(function(s){var a=d[s.x.id],note=a?(a.note||''):'';if(s.note.value.trim()!==note)s.note.value=note})}
