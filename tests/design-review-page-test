@@ -552,8 +552,8 @@ check('the phone rule is read too, and sets no smaller text', () => {
 check('code is 1em', () => assert.strictEqual(prop(ruleWith('code')[0], 'font-size'), '1em'));
 
 // Control height: one rule for the controls, and a block of its own for each link that looks like a button.
-check('one rule gives min-height:44px to the controls and the list links', () => {
-  const want = ['button', 'select', 'input[type=text]', 'summary', '[role=tab]', '.opt', '.shot-index a'];
+check('one rule gives min-height:44px to the controls, the list links and the list filter', () => {
+  const want = ['button', 'select', 'input[type=text]', 'summary', '[role=tab]', '.opt', '.index a', '.only'];
   const hits = R.filter((r) => want.every((s) => sels(r).includes(s)));
   assert.strictEqual(hits.length, 1, 'rules naming every control: ' + hits.length);
   assert.strictEqual(prop(hits[0], 'min-height'), '44px');
@@ -596,13 +596,29 @@ const tokenOf = (v) => { const m = (v || '').match(/var\(--([a-z0-9-]+)\)/); ret
 // The color a control ends up with: the last border or border-color from the rules that name it, in file order.
 const outlineOf = (selector) => { let c; ruleWith(selector).forEach((r) => decls(r.body).forEach(([k, v]) => { if (k === 'border' || k === 'border-color') c = tokenOf(v) || c; })); return c; };
 const ownBg = (selector) => { let c; ruleWith(selector).forEach((r) => { const v = prop(r, 'background'); if (v !== undefined) c = tokenOf(v) || (v === 'transparent' ? undefined : c); }); return c; };
-['textarea', 'select', 'input[type=text]', '.opt', 'button.ghost'].forEach((sel) => check('the outline of ' + sel + ' is at least 7:1 on its background and its surroundings', () => {
+['textarea', 'select', 'input[type=text]', '.opt', 'button.ghost', '.shot-img'].forEach((sel) => check('the outline of ' + sel + ' is at least 7:1 on its background and its surroundings', () => {
   const o = outlineOf(sel); assert.ok(o, 'no outline color found for ' + sel);
   const against = SURFACES.concat(ownBg(sel) ? [ownBg(sel)] : []);
   [['dark', dark], ['light', light]].forEach(([name, t]) => against.forEach((b) => {
     const r = ratio(t[o], t[b]); assert.ok(r >= MIN, name + ': ' + sel + ' outline ' + o + ' on ' + b + ' = ' + r.toFixed(2));
   }));
 }));
+// Each person's dot in the lists of cards and screens: one of six colors, in reviewer order. Each is at least 7:1
+// against every background a list entry can have (the list, an entry under the pointer, the entry being read) and
+// against the initial written on it, in both themes.
+check('six person colors, each dot at least 7:1 on the list and against its initial, in both themes', () => {
+  const dots = [1, 2, 3, 4, 5, 6].map((i) => { const r = ruleWith('.dot.person-' + i); assert.strictEqual(r.length, 1, 'rules for .dot.person-' + i + ': ' + r.length); return tokenOf(prop(r[0], 'background')); });
+  const ink = tokenOf(prop(ruleWith('.dot')[0], 'color')); assert.ok(ink, 'no token for the initial on a dot');
+  const under = ['surface', 'surface-2', 'info-subtle', ink];
+  [['dark', dark], ['light', light]].forEach(([name, t]) => {
+    assert.strictEqual(new Set(dots.map((d) => t[d])).size, 6, name + ': six different colors');
+    dots.forEach((d) => under.forEach((b) => {
+      assert.ok(t[d] && t[b], 'no token ' + d + ' or ' + b);
+      const r = ratio(t[d], t[b]); assert.ok(r >= MIN, name + ': ' + d + ' on ' + b + ' = ' + r.toFixed(2));
+    }));
+  });
+  const list = ownBg('.index'); assert.ok(list === 'surface', 'the list sits on ' + list);
+});
 check('the outline finder sees a panel border as a weak one', () => assert.ok(ratio(dark.border, dark.surface) < MIN && ratio(light.border, light.surface) < MIN));
 
 // An off control is told by a dashed border and keeps its 7:1 text: never by fading it.

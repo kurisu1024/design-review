@@ -11,6 +11,7 @@
   --ok:#8FDB93; --warn:#FFC966; --err:#FFA8A8;
   --info-subtle:#0B1E2D; --ok-subtle:#12351A; --warn-subtle:#3D2801; --err-subtle:#42151A;
   --action:#14507A; --on-action:#FFFFFF;
+  --person-1:#8CCBFA; --person-2:#C9B3FF; --person-3:#FFB0D6; --person-4:#7EE0D2; --person-5:#FFC08A; --person-6:#C6E07A;
   --sans:"Geist",ui-sans-serif,system-ui,sans-serif; --mono:"Geist Mono",ui-monospace,Menlo,monospace;
 }
 :root[data-theme="light"]{
@@ -20,6 +21,7 @@
   --ok:#175220; --warn:#663F00; --err:#8A1A1F;
   --info-subtle:#F2F8FF; --ok-subtle:#F4FBF5; --warn-subtle:#FFFBF2; --err-subtle:#FFF5F5;
   --action:#0B4F84; --on-action:#FFFFFF;
+  --person-1:#0B4F84; --person-2:#5A2D91; --person-3:#8A1D5C; --person-4:#0B5A52; --person-5:#7F3600; --person-6:#3F5A0B;
 }
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:17px;line-height:1.55;font-weight:500;
@@ -110,28 +112,57 @@ button[hidden],input[hidden]{display:none}
 .tabs [role=tab]:hover{color:var(--text)}
 .tabs [role=tab][aria-selected="true"]{color:var(--text);border-bottom-color:var(--brand);font-weight:800}
 .tabpanel{display:flex;flex-direction:column;gap:36px}
-/* Every control is at least 44 px tall. The list links of the screens part join the rule only where that part is built. */
-/*screens{*/.shot-index a,/*}screens*/button,select,input[type=text],summary,[role=tab],.opt{min-height:44px}
+/* Every control is at least 44 px tall, the links and the filter of the lists of cards and screens too. */
+.index a,.only,button,select,input[type=text],summary,[role=tab],.opt{min-height:44px}
+/* The list beside the cards and beside the screens: beside them from 1000 px, folded above them below that. Each entry
+   says who left something there, each person a dot with their initial in one of six colors and the name written beside
+   it, and "Not seen by you" where the reviewer has left nothing. */
+.withindex{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;align-items:start}
+.withindex>.column{display:flex;flex-direction:column;gap:36px;min-width:0}
+.index{position:sticky;top:12px;z-index:2;background:var(--surface);border:2px solid var(--border);border-radius:16px;padding:10px}
+.index-toggle{display:none}
+.index-body{display:flex;flex-direction:column;gap:8px}
+.index ol{list-style:none;padding:0;gap:2px;max-height:calc(100vh - 120px);overflow-y:auto}
+.index a{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:baseline;padding:6px 10px;border-radius:10px;color:var(--text);text-decoration:none;font-weight:500;line-height:1.35}
+.index a>.wholine,.index a>.unseen{grid-column:2}
+.index a:hover{background:var(--surface-2)}
+.index a[aria-current="true"]{background:var(--info-subtle);box-shadow:inset 0 0 0 2px var(--brand)}
+.index a:focus-visible{outline:3px solid var(--link);outline-offset:-3px}
+.only{display:flex;gap:10px;align-items:center;font-weight:700;padding:0 10px;cursor:pointer}
+.only input{width:18px;height:18px;accent-color:var(--brand);flex:none}
+.wholine{display:block;color:var(--text-2);padding-top:4px}
+.person{white-space:nowrap}
+.dot{display:inline-flex;align-items:center;justify-content:center;width:1.5em;height:1.5em;border-radius:50%;margin-right:4px;font-weight:800;line-height:1;color:var(--surface)}
+.dot.person-1{background:var(--person-1)}
+.dot.person-2{background:var(--person-2)}
+.dot.person-3{background:var(--person-3)}
+.dot.person-4{background:var(--person-4)}
+.dot.person-5{background:var(--person-5)}
+.dot.person-6{background:var(--person-6)}
+.unseen{display:block;color:var(--warn);font-weight:700}
+@media (max-width:999px){
+  .withindex{grid-template-columns:minmax(0,1fr)}
+  .index{top:0;padding:8px}
+  .index-toggle{display:block;width:100%;text-align:left}
+  .index-body{display:none;margin-top:8px}
+  .index.open .index-body{display:flex}
+  .index ol{max-height:60vh}
+  .withindex .card{scroll-margin-top:76px}
+}
 /*google{*/a.btn{display:inline-block;min-height:44px;font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer;text-decoration:none}
 a.btn[hidden]{display:none}
 /*}google*//*github{*/a.gh{display:inline-block;min-height:44px;font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer;text-decoration:none}
 a.gh[hidden]{display:none}
 /*}github*/#out{width:100%;min-height:160px;font-family:var(--mono);font-size:17px}
-/*screens{*/.shots{display:grid;grid-template-columns:250px minmax(0,1fr);gap:20px;align-items:start}
-.shot-index{position:sticky;top:12px;z-index:2;background:var(--surface);border:2px solid var(--border);border-radius:16px;padding:10px}
-.shot-index ol{position:relative;list-style:none;padding:0;gap:2px;max-height:calc(100vh - 48px);overflow-y:auto}
-.shot-index a{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:10px;color:var(--text);text-decoration:none;font-size:17px;line-height:1.35}
-.shot-index a:hover{background:var(--surface-2)}
-.shot-index a[aria-current="true"]{background:var(--info-subtle);box-shadow:inset 0 0 0 2px var(--brand)}
-.shot-index a:focus-visible{outline:3px solid var(--link);outline-offset:-3px}
-.shot-toggle{display:none}
-.shot-list{display:flex;flex-direction:column;gap:20px;min-width:0}
+/*screens{*/.shot-list{min-width:0}
+/* One screen at a time. The others are hidden until found where the browser has that, which keeps their box: it has
+   no padding or border on screen, so it takes no room. */
+@media screen{.shot[hidden]{padding:0;border:0}}
 .shot:focus{outline:none}.shot:focus-visible{outline:3px solid var(--link);outline-offset:2px}
-.shot-img{display:block;width:100%;padding:0;background:var(--bg);color:inherit;border:2px solid var(--border);border-radius:12px;overflow:hidden;cursor:zoom-in}
-.shot-img:hover{border-color:var(--border-strong)}
+.shot-img{display:block;width:100%;padding:0;background:var(--bg);color:inherit;border:2px solid var(--border-strong);border-radius:12px;overflow:hidden;cursor:zoom-in}
+.shot-img:hover{border-color:var(--text)}
 .shot-img img{display:block;width:100%;height:auto}
 .shot-nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.shot-nav .talk{margin-left:auto}
 dialog.shot-zoom{width:calc(100vw - 32px);height:calc(100vh - 32px);height:calc(100dvh - 32px);max-width:none;max-height:none;margin:auto;padding:0;background:var(--surface);color:var(--text);border:2px solid var(--border-strong);border-radius:16px}
 dialog.shot-zoom[open]{display:flex;flex-direction:column}
 dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparent)}
@@ -139,14 +170,6 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 .zoom-bar h3{flex:1;min-width:0}
 .zoom-body{flex:1;min-height:0;overflow:auto;padding:16px}
 .zoom-body img{display:block;max-width:none}
-@media (max-width:760px){
-  .shots{grid-template-columns:minmax(0,1fr)}
-  .shot-index{top:0;padding:8px}
-  .shot-toggle{display:block;width:100%;text-align:left}
-  .shot-index ol{display:none;max-height:60vh;margin-top:8px}
-  .shot-index.open ol{display:flex}
-  .shot{scroll-margin-top:76px}
-}
 /*}screens*/@media (max-width:760px){
   h1{font-size:30px} h2{font-size:23px}
   .cols,.flow{grid-template-columns:minmax(0,1fr)}
@@ -154,6 +177,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 /* Printing shows every tab and leaves out the controls that only work on screen. */
 @media print{
   main .tabpanel[hidden]{display:flex!important;content-visibility:visible!important}
+  /*screens{*/main .shot[hidden]{display:flex!important;content-visibility:visible!important;margin-top:20px}/*}screens*/
   .tabs,.bar,dialog{display:none!important}
 }
 </style>
@@ -210,6 +234,38 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function list(tag,items,cls){var l=el(tag,cls);(items||[]).forEach(function(i){l.appendChild(el('li',null,i))});return l}
   function section(id,title,intro){var s=el('section');s.id=id;s.appendChild(el('h2',null,title));if(intro)s.appendChild(el('p','prose',intro));return s}
 
+  // ---- the lists beside the cards and beside the screens. Each entry names everyone who left a pick or a note there
+  // (whoLeft in state.js), each with a dot holding their initial, in one of six colors in reviewer order. Where the
+  // reviewer has left nothing, sent or not, it says Not seen by you, and a filter shows only those. The names only
+  // inform: where a card stands is cardState's alone. ----
+  var lists=[];
+  function makeIndex(label,toggleText){var body=el('div','index-body'),only=el('label','only');
+    var L={nav:el('nav','index'),toggle:el('button','ghost index-toggle',toggleText),box:document.createElement('input'),ol:el('ol'),none:el('p','meta','You have left something on every one.'),entries:[],open:false};
+    L.nav.setAttribute('aria-label',label);L.toggle.type='button';L.toggle.setAttribute('aria-expanded','false');
+    L.toggle.addEventListener('click',function(){foldIndex(L,!L.open)});
+    L.box.type='checkbox';add(only,L.box,document.createTextNode('Only ones not seen by you'));L.none.hidden=true;
+    // The filter is not an answer: its events stop here, before the page reads the cards.
+    L.box.addEventListener('change',function(e){e.stopPropagation();showWho()});L.box.addEventListener('input',function(e){e.stopPropagation()});
+    add(L.nav,L.toggle,add(body,only,L.ol,L.none));lists.push(L);return L}
+  // Below 1000 px the list is folded above what it lists, and opens with its button.
+  function foldIndex(L,on){L.open=on;L.nav.classList.toggle('open',on);L.toggle.setAttribute('aria-expanded',String(on))}
+  function indexEntry(L,id,href,num,title){var E={id:id,a:el('a'),who:el('span','wholine'),unseen:el('span','unseen','Not seen by you'),key:null};
+    E.a.href=href;add(E.a,el('span','num',num),el('span',null,title),E.who,E.unseen);E.li=add(el('li'),E.a);L.ol.appendChild(E.li);L.entries.push(E);return E}
+  function something(a){return !!(a&&((typeof a.pick==='string'&&a.pick)||(typeof a.note==='string'&&a.note)))}
+  function initial(n){return String(n).trim().charAt(0).toUpperCase()}
+  // An entry is written again only when what it says changed, so typing a note does not rebuild every list.
+  function showWho(){var ppl=people(),d=draft(),mine=savedOf(current),color={};
+    ppl.forEach(function(p,i){if(!Object.prototype.hasOwnProperty.call(color,p.name))color[p.name]=i%6+1});
+    lists.forEach(function(L){var left=0;
+      L.entries.forEach(function(E){var names=whoLeft(E.id,ppl,shared),seen=something(d[E.id])||something(mine&&mine[E.id]);
+        var key=names.map(function(n){return color[n]+' '+n}).join('\n')+'|'+seen;
+        if(E.key!==key){E.key=key;E.who.textContent='';
+          names.forEach(function(n,k){var dot=el('span','dot person-'+color[n]);dot.textContent=initial(n);dot.setAttribute('aria-hidden','true');
+            if(k)E.who.appendChild(document.createTextNode(', '));E.who.appendChild(add(el('span','person'),dot,document.createTextNode(' '+n)))});
+          E.who.hidden=!names.length;E.unseen.hidden=seen}
+        E.li.hidden=L.box.checked&&seen;if(!E.li.hidden)left++});
+      L.none.hidden=!(L.box.checked&&!left)})}
+
   // ---- who is taking part, and where each card stands: cardState in state.js, the rule round uses too. A person
   // asked for the screens only does not count. Anyone else who submits does. ----
   function people(){var seen={},out=[];(D.reviewers||[]).forEach(function(n){var s=slug(n);if(s&&!seen[s]){seen[s]=1;out.push({slug:s,name:n,counts:partOf(D,n).asks!=='screens'})}});
@@ -265,6 +321,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     add(intro,stats);start.appendChild(intro);
 
     var r=el('div','round');ui.round=el('p');ui.keep=el('p','changed','This browser is not keeping your answers. Submit or copy them before you close this page.');ui.keep.hidden=true;add(r,ui.round,ui.keep);decide.appendChild(r);
+    var cardList=makeIndex('Cards','Cards: '+cards.length),cardCol=el('div','column');add(decide,add(el('div','withindex'),cardList.nav,cardCol));
+    cards.forEach(function(c){indexEntry(cardList,c.id,'#'+c.id.toLowerCase(),c.id,c.title).a.addEventListener('click',function(){foldIndex(cardList,false)})});
 
     var plan=section('plan','Plan');add(plan,list('ol',D.plan,'prose'));if(D.planNote)add(plan,el('p','prose',D.planNote));start.appendChild(plan);
 
@@ -277,7 +335,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     D.groups.forEach(function(g){var s=section(g.id,g.title,g.intro);
       if(g.flow){var fl=el('div','flow');g.flow.forEach(function(l){var lane=el('div','lane');add(lane,el('h4',null,l.title));
         l.steps.forEach(function(st){add(lane,el('div','step'+(st.tone?' '+st.tone:''),st.text));if(st.then)add(lane,el('div','arrow','↓ '+st.then))});fl.appendChild(lane)});s.appendChild(fl)}
-      g.cards.forEach(function(c){s.appendChild(buildCard(c,g))});decide.appendChild(s)});/*screens{*/
+      g.cards.forEach(function(c){s.appendChild(buildCard(c,g))});cardCol.appendChild(s)});/*screens{*/
     shotsTab.appendChild(buildScreens());/*}screens*/
 
     var ro=section('rollout',D.rollout.title||'Proposed releases and pull requests',D.rollout.intro);add(ro,table(D.rollout));if(D.rollout.outro)add(ro,el('p','prose',D.rollout.outro));start.appendChild(ro);
@@ -380,7 +438,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function anyUnsent(){return Object.keys(local.drafts).some(function(n){var d=local.drafts[n]||{};return IDS.some(function(id){return draftUnsent(d[id])})})}
 
   function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={},answered=0,ppl=people(),d=draft();
-    var line=partOf(D,reviewerName()).line;ui.part.hidden=!line;ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));showCounts(d);
+    var line=partOf(D,reviewerName()).line;ui.part.hidden=!line;ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));showCounts(d);showWho();
     cards.forEach(function(c){var u=ui[c.id],st=cardState(c,ppl,shared),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
       u.card.className='card'+(st.s==='waiting'?'':' '+st.s);u.chip.className='chip '+st.s;
       u.chip.textContent=st.s==='agreed'?'Agreed':st.s==='open'?'Not agreed':(st.waiting.length?'Waiting on '+st.waiting.join(', '):'Waiting');
@@ -442,31 +500,27 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     // Not refreshed in this click: that would clear the link before the browser follows it.
     savedNote='A Google tab opened to save your answers. It should say Saved.';setTimeout(refresh,0)}
 /*}google*/
-/*screens{*/  // ---- Screens: every frame of the design in its own card, all on the page at once. The viewer's comment mode pins
-  // comments to page elements, so a screen is never hidden. A screen takes a note, never a pick: the note is kept in the
-  // reviewer's answers under the screen's id (build.mjs refuses a screen id that is also a card id), like a card's note.
-  var shots=[],shotNav=null,shotList=null,shotToggle=null,shotMark=-2,comments=null,zoom=null,zoomTitle=null,zoomImg=null,zoomClose=null,zoomFrom=null;
+/*screens{*/  // ---- Screens: one at a time, large, with the list beside it. The others are hidden until found where the browser has
+  // that, so Find in page still reaches them. A screen takes a note, never a pick: the note is kept in the reviewer's
+  // answers under the screen's id (build.mjs refuses a screen id that is also a card id), like a card's note.
+  var shots=[],shotAt=0,screenList=null,zoom=null,zoomTitle=null,zoomImg=null,zoomBody=null,zoomPrev=null,zoomNext=null,zoomClose=null;
   function plain(s){return String(s==null?'':s).replace(/\*\*([^*]+)\*\*/g,'$1').replace(/`([^`]+)`/g,'$1')}
-  function buildScreens(){var S=D.screens,n=S.items.length,s=section('screens','Screens',S.intro),wrap=el('div','shots'),list=el('div','shot-list');
-    shotNav=el('nav','shot-index');shotNav.setAttribute('aria-label','Screens');shotList=el('ol');
-    shotToggle=el('button','ghost shot-toggle','Screens: all '+n);shotToggle.type='button';shotToggle.setAttribute('aria-expanded','false');
-    shotToggle.addEventListener('click',function(){showIndex(!shotNav.classList.contains('open'))});
+  function buildScreens(){var S=D.screens,n=S.items.length,s=section('screens','Screens',S.intro),list=el('div','shot-list');
+    screenList=makeIndex('Screens','Screens: 1 of '+n);
     S.items.forEach(function(x,i){
-      var link=el('a');link.href='#screen-'+x.id;add(link,el('span','num',String(i+1)),el('span',null,x.title));
-      link.addEventListener('click',function(e){e.preventDefault();showIndex(false);goScreen(i)});shotList.appendChild(add(el('li'),link));
-      var card=el('article','card shot');card.id='screen-'+x.id;card.setAttribute('data-comment-target','');card.tabIndex=-1;
+      indexEntry(screenList,x.id,'#screen-'+x.id,String(i+1),x.title).a.addEventListener('click',function(e){e.preventDefault();foldIndex(screenList,false);showScreen(i,'list')});
+      var card=el('article','card shot');card.id='screen-'+x.id;card.tabIndex=-1;card.addEventListener('beforematch',function(){showScreen(i,'found')});
       var h=el('header');add(h,el('span','num',x.id),el('h3',null,x.title),el('span','meta',(i+1)+' of '+n));card.appendChild(h);
       if(x.caption)card.appendChild(el('p','prose',x.caption));
       var pic=el('button','shot-img'),img=document.createElement('img');pic.type='button';pic.setAttribute('aria-label','Open '+plain(x.title)+' at full size');
       img.loading='lazy';img.decoding='async';img.alt=plain(x.title);img.src=x.image;pic.appendChild(img);
-      pic.addEventListener('click',function(){openZoom(x,pic)});card.appendChild(pic);
-      var bar=el('div','shot-nav'),prev=el('button','ghost','Previous'),next=el('button','ghost','Next'),talk=el('button','talk','Comment on this screen');
-      prev.type=next.type=talk.type='button';prev.disabled=i===0;next.disabled=i===n-1;talk.hidden=true;
-      prev.addEventListener('click',function(){goScreen(i-1)});next.addEventListener('click',function(){goScreen(i+1)});
-      talk.addEventListener('click',function(){commentOn(card)});add(bar,prev,next,talk);card.appendChild(bar);
+      pic.addEventListener('click',function(){openZoom(i)});card.appendChild(pic);
+      var bar=el('div','shot-nav'),prev=el('button','ghost','Previous'),next=el('button','ghost','Next');
+      prev.type=next.type='button';prev.disabled=i===0;next.disabled=i===n-1;
+      prev.addEventListener('click',function(){showScreen(i-1,'prev')});next.addEventListener('click',function(){showScreen(i+1,'next')});add(bar,prev,next);card.appendChild(bar);
       var others=el('div','others'),rep=el('p','replaced'),nl=el('label','note','Your note on this screen'),note=document.createElement('textarea');rep.hidden=true;nl.appendChild(note);add(card,others,rep,nl);
-      list.appendChild(card);shots.push({x:x,card:card,link:link,talk:talk,note:note,others:others,replaced:rep})});
-    add(shotNav,shotToggle,shotList);add(wrap,shotNav,list);s.appendChild(wrap);return s}
+      list.appendChild(card);shots.push({x:x,card:card,link:screenList.entries[i].a,pic:pic,prev:prev,next:next,note:note,others:others,replaced:rep})});
+    add(s,add(el('div','withindex'),screenList.nav,list));showScreen(0,'');return s}
   // Screen notes ride with the card answers: the draft, the saved document, Copy answers and both submit paths.
   function screenNotesRead(d,now){shots.forEach(function(s){d[s.x.id]=editEntry(d[s.x.id],{pick:'',note:s.note.value.trim(),rev:1},now)})}
   function screenNotesLoad(d){shots.forEach(function(s){var a=d[s.x.id],note=a?(a.note||''):'';if(s.note.value.trim()!==note)s.note.value=note})}
@@ -474,47 +528,49 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       ppl.forEach(function(p){var a=shared[p.slug]&&shared[p.slug].answers&&shared[p.slug].answers[s.x.id];
         if(a&&a.note){var line=el('p');add(line,el('b',null,p.name+': '));line.appendChild(document.createTextNode(a.note));s.others.appendChild(line)}});
       var a=d[s.x.id];if(a&&a.note){lines.push(s.x.id+'. '+s.x.title);lines.push('   Notes: '+a.note.replace(/\n/g,'\n          '))}})}
-  // Moving: the index, Previous and Next, and the arrow keys. The address follows as #screen-<id>.
-  function showIndex(on){shotNav.classList.toggle('open',on);shotToggle.setAttribute('aria-expanded',String(on))}
-  function smooth(){try{return !window.matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false}}
-  function goScreen(i,jump){if(i<0||i>=shots.length)return;var c=shots[i].card,h='#screen-'+shots[i].x.id;
-    c.scrollIntoView({block:'start',behavior:(jump||!smooth())?'auto':'smooth'});try{c.focus({preventScroll:true})}catch(e){}
-    if(location.hash!==h){try{history.replaceState(null,'',h)}catch(e){try{location.replace(h)}catch(e2){}}}
-    markScreen(i)}
-  // The screen being read: the lowest one whose top is above a third of the window, else the first one in view; -1 if none.
-  function currentScreen(){var cur=-1,h=window.innerHeight;
-    for(var i=0;i<shots.length;i++){var r=shots[i].card.getBoundingClientRect();if(r.bottom>0&&r.top<h&&(cur<0||r.top<=h/3))cur=i}return cur}
-  function markScreen(i){if(i===shotMark)return;shotMark=i;
-    shots.forEach(function(s,k){if(k===i)s.link.setAttribute('aria-current','true');else s.link.removeAttribute('aria-current')});
-    shotToggle.textContent=i<0?'Screens: all '+shots.length:'Screens: '+(i+1)+' of '+shots.length;
-    if(i>=0){var L=shots[i].link,o=shotList,t=L.offsetTop,b=t+L.offsetHeight;if(t<o.scrollTop)o.scrollTop=t-8;else if(b>o.scrollTop+o.clientHeight)o.scrollTop=b-o.clientHeight+8}}
+  // Show screen i and hide the rest. how says what moved: '' sets it up, 'found' is Find in page, 'hash' the address,
+  // 'zoom' the full-size view, and the rest the reviewer on the page ('list', 'key', 'prev', 'next'). Every move but
+  // the setup puts the screen in the address. On the page, its top is brought into view and the focus goes to it, or
+  // to the Previous or Next pressed.
+  function showScreen(i,how){if(i<0||i>=shots.length)return;shotAt=i;var s=shots[i];
+    shots.forEach(function(o,k){var on=k===i;if(on)o.card.hidden=false;else if(UNTIL)o.card.setAttribute('hidden','until-found');else o.card.hidden=true;
+      if(on)o.link.setAttribute('aria-current','true');else o.link.removeAttribute('aria-current')});
+    screenList.toggle.textContent='Screens: '+(i+1)+' of '+shots.length;
+    if(!how)return;setAddress('#screen-'+s.x.id);if(how==='found')return;
+    var r=s.card.getBoundingClientRect?s.card.getBoundingClientRect():null;
+    if(how==='hash'||(r&&(r.top<0||r.top>window.innerHeight/2)))s.card.scrollIntoView({block:'start'});
+    if(how==='zoom')return;
+    var f=how==='prev'?(s.prev.disabled?s.next:s.prev):how==='next'?(s.next.disabled?s.prev:s.next):s.card;
+    try{f.focus({preventScroll:true})}catch(e){}}
   function fromHash(){var m=/^#screen-([A-Za-z0-9]+)$/.exec(location.hash||'');if(!m)return;
-    for(var i=0;i<shots.length;i++)if(shots[i].x.id===m[1]){goScreen(i,true);return}}
-  // Comment on this screen opens the viewer's own comment composer on the card. It shows only where this view can comment,
-  // and is called only from the click. A soft refusal ({opened:false}) does nothing; a permanent one hides the buttons.
-  function commentOn(card){if(!comments)return;var p;
-    try{p=comments.openComposer({element:card})}catch(e){p=Promise.reject(e)}
-    Promise.resolve(p).then(function(){},function(e){var c=e&&e.code;
-      if(c==='unavailable'||c==='forbidden'||c==='not_granted'||c==='capability_disabled'||c==='capability_removed'){comments=null;shots.forEach(function(s){s.talk.hidden=true})}})}
-  // Full size: a modal dialog that scrolls both ways. Esc, a click outside the image and Close shut it; focus goes back.
+    for(var i=0;i<shots.length;i++)if(shots[i].x.id===m[1]){showScreen(i,'hash');return}}
+  // Full size: a modal dialog that scrolls both ways, with Previous and Next. Esc, a click outside the image and Close
+  // shut it, and the focus goes back to the screen it ended on.
   function makeZoom(){zoom=document.createElement('dialog');zoom.className='shot-zoom';zoom.setAttribute('aria-labelledby','shot-zoom-title');
-    var bar=el('div','zoom-bar'),body=el('div','zoom-body');zoomTitle=el('h3');zoomTitle.id='shot-zoom-title';zoomClose=el('button','ghost','Close');zoomClose.type='button';
-    body.tabIndex=0;body.setAttribute('aria-label','The screen at full size. Scroll to see all of it.');zoomImg=document.createElement('img');body.appendChild(zoomImg);
-    add(bar,zoomTitle,zoomClose);add(zoom,bar,body);document.body.appendChild(zoom);
+    var bar=el('div','zoom-bar');zoomBody=el('div','zoom-body');zoomTitle=el('h3');zoomTitle.id='shot-zoom-title';
+    zoomPrev=el('button','ghost','Previous');zoomNext=el('button','ghost','Next');zoomClose=el('button','ghost','Close');zoomPrev.type=zoomNext.type=zoomClose.type='button';
+    zoomBody.tabIndex=0;zoomBody.setAttribute('aria-label','The screen at full size. Scroll to see all of it.');zoomImg=document.createElement('img');zoomBody.appendChild(zoomImg);
+    add(bar,zoomTitle,zoomPrev,zoomNext,zoomClose);add(zoom,bar,zoomBody);document.body.appendChild(zoom);
+    zoomPrev.addEventListener('click',function(){zoomStep(-1)});zoomNext.addEventListener('click',function(){zoomStep(1)});
     zoomClose.addEventListener('click',function(){zoom.close()});
-    zoom.addEventListener('click',function(e){if(e.target===zoom||e.target===body)zoom.close()});
-    zoom.addEventListener('close',function(){zoomImg.removeAttribute('src');if(zoomFrom)zoomFrom.focus()})}
-  function openZoom(x,from){if(!zoom)makeZoom();if(!zoom.showModal){window.open(x.image,'_blank','noopener');return}
-    zoomFrom=from;zoomTitle.textContent='';zoomTitle.appendChild(fmt(x.title));zoomImg.alt=plain(x.title);zoomImg.src=x.image;zoom.showModal();zoomClose.focus()}
+    zoom.addEventListener('click',function(e){if(e.target===zoom||e.target===zoomBody)zoom.close()});
+    zoom.addEventListener('close',function(){zoomImg.removeAttribute('src');shots[shotAt].pic.focus()})}
+  function zoomShow(i){var x=shots[i].x;zoomTitle.textContent='';zoomTitle.appendChild(fmt(x.title));zoomImg.alt=plain(x.title);zoomImg.src=x.image;
+    zoomPrev.disabled=i===0;zoomNext.disabled=i===shots.length-1;zoomBody.scrollLeft=0;zoomBody.scrollTop=0}
+  function zoomStep(step){var j=shotAt+step;if(j<0||j>=shots.length)return;showScreen(j,'zoom');zoomShow(j);
+    if(document.activeElement&&document.activeElement.disabled)zoomClose.focus()}
+  function openZoom(i){if(!zoom)makeZoom();if(!zoom.showModal){window.open(shots[i].x.image,'_blank','noopener');return}
+    zoomShow(i);zoom.showModal();zoomClose.focus()}
+  // Left and Right move between screens while Screens is open, except in a text field and where the tab list took the
+  // key. At full size they do too, and with Shift they scroll the screen sideways.
+  function typing(t){return !!t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))}
   function screensReady(){
     document.addEventListener('keydown',function(e){if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
-      if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||(zoom&&zoom.open))return;
-      var t=e.target;if(tab!=='screens'||(t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))))return;
-      var i=currentScreen();if(i<0)return;var j=i+(e.key==='ArrowRight'?1:-1);if(j<0||j>=shots.length)return;e.preventDefault();goScreen(j)});
-    var ticking=false;window.addEventListener('scroll',function(){if(ticking)return;ticking=true;requestAnimationFrame(function(){ticking=false;markScreen(currentScreen())})},{passive:true});
-    window.addEventListener('hashchange',fromHash);fromHash();
-    // Asking for the capability is not a comment: nothing opens until a viewer presses the button.
-    if(window.claude&&window.claude.use)Promise.resolve().then(function(){return window.claude.use('comments')}).then(function(c){if(!c)return;comments=c;shots.forEach(function(s){s.talk.hidden=false})},function(){})}
+      if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return;var step=e.key==='ArrowRight'?1:-1;
+      if(zoom&&zoom.open){e.preventDefault();if(e.shiftKey)zoomBody.scrollLeft+=step*Math.max(40,Math.round(zoomBody.clientWidth/3));else zoomStep(step);return}
+      if(e.shiftKey||tab!=='screens'||typing(e.target))return;
+      var j=shotAt+step;if(j<0||j>=shots.length)return;e.preventDefault();showScreen(j,'key')});
+    window.addEventListener('hashchange',fromHash);fromHash()}
 /*}screens*/  function submit(){var name=who(),id=current;if(!id||id!==slug(name)){savedNote='Choose your name first.';refresh();ui.who.focus();return}
     if(saving||!db)return;
     // Nothing touched, nothing sent: answers without save times would replace the whole saved record.

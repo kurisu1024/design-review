@@ -84,9 +84,11 @@ A person asked for the screens only never counts toward a card, on the page or i
 | `caption` | no | Plain text: what the frame shows. |
 | `image` | yes | A path relative to the folder `review.json` is in, such as `screens/F1.png`: letters, digits, `-`, `_`, `.` and `/` only. Refused when it starts with `/`, holds `..`, is a web address, is not `.png`, `.jpg`, `.jpeg` or `.webp`, or the file is not there. |
 
-`build` does not copy or inline the images. It prints them as an Artifact `files` map, published path to file on disk, and the page is published with each image as a file at that same path. It also prints the capabilities a page with screens needs: `{"db": {}, "user": {}, "comments": {"composer_only": true}}`.
+`build` does not copy or inline the images. It prints them as an Artifact `files` map, published path to file on disk, and the page is published with each image as a file at that same path. It also prints the capabilities every page is published with, screens or not: `{"db": {}, "user": {}}`.
 
-The page shows a Screens section between the cards and the rollout. Every screen is on the page at once, one card each, with an index that jumps to any of them, Previous and Next, and the left and right arrow keys. `#screen-<id>` in the address opens at that screen. Each card is a comment target, so a comment pin left on a screen stays with it. **Comment on this screen** opens the viewer's comment composer on the card, and shows only for a viewer who can comment there. Every screen card also has a note box, **Your note on this screen**, for everyone else.
+The page gets a Screens tab. It shows one screen at a time, large, with the list of screens beside it from 1000 px wide and folded above it below that. The list, Previous and Next, and the left and right arrow keys move between screens, also at full size, where Shift with an arrow scrolls the screen sideways. `#screen-<id>` in the address opens that screen. Every screen has a note box, **Your note on this screen**.
+
+The Decisions tab has the same kind of list for the cards, on every page. Each entry names everyone who left a pick or a note there, each with a dot holding their initial in their own color, and says **Not seen by you** where the reviewer has left nothing there. **Only ones not seen by you** filters a list to those.
 
 A screen is never tallied. Its note travels with the reviewer's answers: under the screen's id, as `{ "pick": "", "note": "<text>", "rev": 1 }`, at most 4,000 characters, never a pick. It is in Submit answers, Copy answers (a line `F1. <title>` and its `Notes:`), Submit on GitHub and the Google submit. `build.mjs round` lists the notes under **Screen notes**, per screen.
 

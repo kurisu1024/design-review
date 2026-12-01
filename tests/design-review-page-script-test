@@ -19,13 +19,19 @@ jq '.reviewers += ["Robin"] | .parts={"Robin":{"asks":"screens","line":"Look at 
 node "$b" build "$tmp/pt/review.json" -o "$tmp/parts.html" >/dev/null 2>&1
 ok "the page with parts builds" '[ -s "$tmp/parts.html" ]'
 
-node - "$tmp/plain.html" "$tmp/parts.html" >"$tmp/page.out" 2>&1 <<'JS'
+# A review with three screens, for moving between them and for the lists of who answered what.
+mkdir -p "$tmp/sh/screens"; for f in F1 F2 F3; do printf 'png' >"$tmp/sh/screens/$f.png"; done
+jq '.screens={items:[{id:"F1",title:"First",image:"screens/F1.png"},{id:"F2",title:"Second",image:"screens/F2.png"},{id:"F3",title:"Third",image:"screens/F3.png"}]}' "$ex" >"$tmp/sh/review.json"
+node "$b" build "$tmp/sh/review.json" -o "$tmp/shots.html" >/dev/null 2>&1
+ok "the page with three screens builds" '[ -s "$tmp/shots.html" ]'
+
+node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" >"$tmp/page.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
 function pageOf(file) {
   const html = fs.readFileSync(file, 'utf8'), parts = html.split('<script>');
   return { DATA: /<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(html)[1], CODE: parts[parts.length - 1].split('</script>')[0] };
 }
-const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]);
+const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]);
 
 // ---- the fake page: elements as plain objects, events sent by hand ----
 function El(tag) {
@@ -92,7 +98,26 @@ function load(docs, storage, page, hash) {
     pick(id, v) { radios(id).forEach((r) => { r.checked = r.value === v; }); ev('change', radios(id)[0]); },
     type(id, t) { note(id).value = t; ev('input', note(id)); },
     shown(id) { const r = radios(id).filter((x) => x.checked)[0]; return { pick: r ? r.value : '', note: note(id).value }; },
-    submit() { btn.listeners.click.forEach((f) => f({ preventDefault() {} })); }
+    submit() { btn.listeners.click.forEach((f) => f({ preventDefault() {} })); },
+    // A key pressed with the focus on target (none: the page itself). Says whether the page took it.
+    docKey(k, target, mods) {
+      const e = Object.assign({ key: k, target: target || document.body, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }, mods || {});
+      (docL.keydown || []).forEach((f) => f(e)); return e.defaultPrevented;
+    },
+    textarea: (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0].find((e) => e.tagName === 'TEXTAREA')[0],
+    shownScreens: () => app.find((e) => e.tagName === 'ARTICLE' && /^screen-/.test(e.id) && !e.hidden).map((e) => e.id),
+    // One entry of a list (the nav labelled Cards or Screens): who left something there, as written, its dot classes,
+    // whether it says Not seen by you, and whether the filter shows it.
+    entry(list, href) {
+      const nav = app.find((e) => e.tagName === 'NAV' && e.attrs['aria-label'] === list)[0];
+      const li = nav.find((e) => e.tagName === 'LI' && e.children[0].href === href)[0];
+      const who = li.find((e) => e.className === 'wholine')[0], unseen = li.find((e) => e.className === 'unseen')[0];
+      return { who: who.hidden ? '' : who.textContent, dots: li.find((e) => /^dot /.test(e.className)).map((e) => e.className), unseen: !unseen.hidden, shown: !li.hidden };
+    },
+    only(list, on) {
+      const nav = app.find((e) => e.tagName === 'NAV' && e.attrs['aria-label'] === list)[0], box = nav.find((e) => e.tagName === 'INPUT' && e.type === 'checkbox')[0];
+      box.checked = on; box.listeners.change.forEach((f) => f({ target: box, stopPropagation() {} }));
+    }
   };
 }
 const tick = () => new Promise((r) => setTimeout(r, 5));
@@ -217,6 +242,57 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.strictEqual(load({}, {}, PLAIN, '#screens').selected(), 'start', 'no Screens tab on a page without screens');
     assert.strictEqual(load({}, asWho(PARTS, 'Sam'), PARTS, '#screen-F1').selected(), 'screens');
     assert.strictEqual(load({}, asWho(PARTS, 'Robin'), PARTS, '#plan').selected(), 'start');
+  });
+
+  // One screen at a time. Left and Right move between screens while Screens is open, never in a text field, a tab
+  // the tab list took the key for, or another tab. The address follows.
+  await check('one screen is shown, and Left and Right move between screens only on the Screens tab', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#screens'); await tick();
+    assert.deepStrictEqual(p.shownScreens(), ['screen-F1']);
+    assert.strictEqual(p.docKey('ArrowLeft'), false, 'nothing before the first');
+    assert.strictEqual(p.docKey('ArrowRight'), true);
+    assert.deepStrictEqual([p.shownScreens(), p.location.hash], [['screen-F2'], '#screen-F2']);
+    p.docKey('ArrowRight'); p.docKey('ArrowRight');
+    assert.deepStrictEqual(p.shownScreens(), ['screen-F3'], 'the last one stays');
+    p.docKey('ArrowLeft');
+    assert.deepStrictEqual(p.shownScreens(), ['screen-F2']);
+    assert.strictEqual(p.docKey('ArrowLeft', p.textarea('screen-F2')), false, 'not in a text field');
+    assert.strictEqual(p.docKey('ArrowLeft', undefined, { shiftKey: true }), false, 'not with Shift');
+    p.docKey('ArrowLeft', undefined, { defaultPrevented: true });
+    assert.deepStrictEqual(p.shownScreens(), ['screen-F2'], 'not when the tab list took it');
+    p.clickTab('decisions');
+    assert.strictEqual(p.docKey('ArrowLeft'), false, 'not on another tab');
+    assert.deepStrictEqual(p.shownScreens(), ['screen-F2']);
+  });
+  await check('an address naming a screen opens that one', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#screen-F3'); await tick();
+    assert.deepStrictEqual([p.selected(), p.shownScreens()], ['screens', ['screen-F3']]);
+  });
+
+  // Who answered what: each entry of both lists names everyone who left a pick or a note there, each with a dot in
+  // their color, in reviewer order. Not seen by you where the reviewer has nothing there, sent or not.
+  await check('each list names who left something, and says Not seen by you where the reviewer left nothing', async () => {
+    const docs = { alex: { name: 'Alex', answers: { C1: a('Accept', ''), F2: a('', 'alex on F2') } }, sam: { name: 'Sam', answers: { C1: a('Accept', '') } } };
+    const p = load(docs, asWho(SHOTS, 'Sam'), SHOTS); await tick();
+    assert.deepStrictEqual(p.entry('Cards', '#c1'), { who: 'A Alex, S Sam', dots: ['dot person-1', 'dot person-2'], unseen: false, shown: true });
+    assert.deepStrictEqual(p.entry('Cards', '#d1'), { who: '', dots: [], unseen: true, shown: true });
+    assert.deepStrictEqual(p.entry('Screens', '#screen-F2'), { who: 'A Alex', dots: ['dot person-1'], unseen: true, shown: true });
+    assert.deepStrictEqual(p.entry('Screens', '#screen-F1'), { who: '', dots: [], unseen: true, shown: true });
+    p.noteOn('screen-F2', 'sam on F2'); await tick();
+    assert.strictEqual(p.entry('Screens', '#screen-F2').unseen, false, 'a note not sent yet is something from you');
+    p.submit(); await tick(); await tick();
+    assert.strictEqual(p.entry('Screens', '#screen-F2').who, 'A Alex, S Sam', 'once saved, the name is listed');
+  });
+  await check('Only ones not seen by you hides, in its own list, the entries the reviewer has something on', async () => {
+    const docs = { sam: { name: 'Sam', answers: { C1: a('Accept', ''), F2: a('', 'sam on F2') } } };
+    const p = load(docs, asWho(SHOTS, 'Sam'), SHOTS); await tick();
+    p.only('Screens', true);
+    assert.deepStrictEqual(['#screen-F1', '#screen-F2', '#screen-F3'].map((h) => p.entry('Screens', h).shown), [true, false, true]);
+    assert.deepStrictEqual(['#c1', '#d1'].map((h) => p.entry('Cards', h).shown), [true, true], 'the other list is not filtered');
+    p.only('Cards', true);
+    assert.deepStrictEqual(['#c1', '#d1'].map((h) => p.entry('Cards', h).shown), [false, true]);
+    p.only('Screens', false);
+    assert.deepStrictEqual(['#screen-F1', '#screen-F2', '#screen-F3'].map((h) => p.entry('Screens', h).shown), [true, true, true]);
   });
 
   process.exit(failed ? 1 : 0);

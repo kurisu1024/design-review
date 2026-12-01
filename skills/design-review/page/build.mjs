@@ -236,12 +236,14 @@ function build(a) {
   if (!d.addenda.length) console.log('Note: no addendum. The research report belongs here: --addendum "Research report=<path>".');
   if (d.submitUrl) console.log('Submit saves to Google: the page opens submitUrl with the answers in the link.');
   if (d.issueUrl) console.log(`Submit on GitHub: reviewers paste their answers as a comment on ${d.issueUrl}. Read them with build.mjs github.`);
-  if (!d.screens) { console.log('Publish with capabilities {"db": {}, "user": {}}.'); return; }
-  // The images are not copied or inlined: each is published as a file of the page, at the path the page asks for.
-  const imgs = screenImages(d);
-  console.log(`Screens: ${imgs.length}. Publish the page with these ${imgs.length} image files, each at its path (the Artifact files map):`);
-  console.log(JSON.stringify(Object.fromEntries(imgs.map((p) => [p, join(base, p)]))));
-  console.log('Publish with capabilities {"db": {}, "user": {}, "comments": {"composer_only": true}}.');
+  if (d.screens) {
+    // The images are not copied or inlined: each is published as a file of the page, at the path the page asks for.
+    const imgs = screenImages(d);
+    console.log(`Screens: ${imgs.length}. Publish the page with these ${imgs.length} image files, each at its path (the Artifact files map):`);
+    console.log(JSON.stringify(Object.fromEntries(imgs.map((p) => [p, join(base, p)]))));
+  }
+  // The same on every publish: leaving capabilities out of a republish keeps the ones the page had, comments included.
+  console.log('Publish with capabilities {"db": {}, "user": {}}.');
 }
 
 // ---- markdown (the issue comment) ----

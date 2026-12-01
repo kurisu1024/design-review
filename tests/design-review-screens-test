@@ -24,19 +24,20 @@ ok "the example builds" '[ $? -eq 0 ] && [ -s "$tmp/plain.html" ]'
 ok "a page without screens carries none of the screens code or marker" '! grep -q "screens{\|}screens\|openComposer\|data-comment-target\|shot-\|Comment on this screen" "$tmp/plain.html"'
 ok "a page without designUrl carries none of its code or marker" '! grep -q "designurl{\|}designurl\|Read the full design" "$tmp/plain.html"'
 ok "and the build lists no images" '! grep -q "image files" "$tmp/out"'
+ok "and prints the capabilities to publish with" 'grep -qxF "Publish with capabilities {\"db\": {}, \"user\": {}}." "$tmp/out"'
 ok "the page script parses without screens" 'parses "$tmp/plain.html"'
 
 # with screens and designUrl
 node "$b" build "$tmp/r/review.json" -o "$tmp/s.html" >"$tmp/out" 2>&1
 ok "a review with screens builds" '[ $? -eq 0 ] && [ -s "$tmp/s.html" ]'
 ok "every screen id, title and image path is on the page" 'for x in "\"id\":\"F1\"" "\"id\":\"F2\"" "Warehouses before setup: the checklist" "Receiving stock" "\"image\":\"screens/F1.png\"" "\"image\":\"screens/F2-b.jpg\""; do grep -qF "$x" "$tmp/s.html" || exit 1; done'
-ok "each screen card is a comment target with id screen-<id>" 'grep -q "data-comment-target" "$tmp/s.html" && grep -qF "${q}screen-${q}+" "$tmp/s.html"'
-ok "the comment button opens the composer on the card" 'grep -q "Comment on this screen" "$tmp/s.html" && grep -q "openComposer({element:" "$tmp/s.html" && grep -qF "use(${q}comments${q})" "$tmp/s.html"'
+ok "each screen card keeps its id screen-<id>" 'grep -qF "${q}screen-${q}+" "$tmp/s.html"'
+ok "a screen is no comment target, and the page has no comment button or composer" '! grep -q "data-comment-target\|openComposer\|Comment on this screen" "$tmp/s.html" && ! grep -qF "use(${q}comments${q})" "$tmp/s.html"'
 ok "no screens marker is left" '! grep -q "screens{\|}screens" "$tmp/s.html"'
 ok "designUrl is on the page as Read the full design, with no marker left" 'grep -q "Read the full design" "$tmp/s.html" && grep -qF "\"designUrl\":\"https://example.test/design\"" "$tmp/s.html" && ! grep -q "designurl{\|}designurl" "$tmp/s.html"'
 ok "the page script parses with screens" 'parses "$tmp/s.html"'
 ok "build prints every image file the page needs, as a files map" 'grep -q "2 image files" "$tmp/out" && [ "$(grep "^{" "$tmp/out" | jq -c "keys")" = "[\"screens/F1.png\",\"screens/F2-b.jpg\"]" ] && [ "$(grep "^{" "$tmp/out" | jq -r ".[\"screens/F1.png\"]")" = "$tmp/r/screens/F1.png" ]'
-ok "and the capabilities with comments" 'grep -qF "\"comments\": {\"composer_only\": true}" "$tmp/out"'
+ok "and the capabilities, the same as a page without screens" 'grep -qxF "Publish with capabilities {\"db\": {}, \"user\": {}}." "$tmp/out" && ! grep -q "comments" "$tmp/out"'
 ok "the screens are read from the folder review.json is in, wherever the build runs" '(cd / && node "$b" build "$tmp/r/review.json" -o "$tmp/s2.html" >/dev/null 2>&1)'
 
 # refused, nothing written: every miss is listed
