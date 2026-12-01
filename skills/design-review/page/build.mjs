@@ -309,7 +309,8 @@ function builtIn(d, path) {
   const notes = new Set([...screensOf(d).map((x) => x.id), ...(d.comments === true ? [GENERAL] : [])]), built = {};
   for (const who of Object.keys(docs).sort()) {
     const answers = {};
-    for (const [id, x] of Object.entries(docs[who].answers)) {
+    for (const id of Object.keys(docs[who].answers).sort()) { // in one order, so it says nothing of a pick
+      const x = docs[who].answers[id];
       const card = Object.hasOwn(rev, id), pick = card && typeof x?.pick === 'string' ? x.pick : '', note = typeof x?.note === 'string' ? x.note : '';
       if (!(card || notes.has(id) || (d.pins === true && isPin(id) && pinRead(note)))) continue;
       if (pick || note) answers[id] = { pick: hide ? '' : pick, note, rev: Number.isInteger(x.rev) && x.rev > 0 ? x.rev : 1, ...(hide && pick ? { picked: true } : {}) };
@@ -353,15 +354,16 @@ function build(a) {
   const json = JSON.stringify(d).replace(/</g, '\\u003c').split(LS).join('\\u2028').split(PS).join('\\u2029');
   // Marked parts (see part()): google, the Google save path, kept with a submitUrl. github, the GitHub save path, kept
   // with an issueUrl. owner, words for a save path that counts only the listed reviewers, kept with either. designurl, the link to the full design. screens, the Screens section.
-  // context, the problem and the proposal on Start and the line on each card. guide, the rules a demo needs, and new or
-  // changed areas on a picture. demo, the Mock-up tab.
+  // context, the problem and the proposal on Start and the line on each card. guide, the rules a demo, pins, and new or
+  // changed areas on a picture need. demo, the Mock-up tab. pins, spots and notes on steps and pictures.
   let tpl2 = readFileSync(join(here, 'template.html'), 'utf8');
-  for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['owner', d.submitUrl || d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens], ['context', hasContext(d)], ['guide', d.demo || hasBoxes(d)], ['demo', d.demo]]) tpl2 = part(tpl2, name, !!keep);
+  for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['owner', d.submitUrl || d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens], ['context', hasContext(d)], ['guide', d.demo || hasBoxes(d) || d.pins], ['demo', d.demo], ['pins', d.pins]]) tpl2 = part(tpl2, name, !!keep);
   tpl2 = tpl2.replace('/*__GITHUB_TEXT__*/', () => readFileSync(join(here, 'github-text.js'), 'utf8'));
   // Every page gets the merge rule, the draft (edit times, taking in the saved answers, joining tabs) and the tally.
   tpl2 = tpl2.replace('/*__MERGE_JS__*/', () => readFileSync(join(here, 'merge.js'), 'utf8'));
   tpl2 = tpl2.replace('/*__DRAFT_JS__*/', () => readFileSync(join(here, 'draft.js'), 'utf8'));
   tpl2 = tpl2.replace('/*__STATE_JS__*/', () => readFileSync(join(here, 'state.js'), 'utf8'));
+  tpl2 = tpl2.replace('/*__PINS_JS__*/', () => readFileSync(join(here, 'pins.js'), 'utf8'));
   tpl2 = tpl2.replace('/*__GUIDE_JS__*/', () => readFileSync(join(here, 'guide.js'), 'utf8'));
   const html = tpl2.replace('__TITLE__', () => esc(d.title)).replace('__DATA__', () => json);
   if (d.demo) overLimits(html, [...screenImages(d), ...found.files], base);

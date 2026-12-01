@@ -1030,6 +1030,23 @@ check('the bar steps aside with display none', () => {
   assert.ok(/dashed/.test(prop(off[0], 'border') || ''), off[0].body);
   assert.deepStrictEqual([prop(off[0], 'background'), prop(off[0], 'color'), prop(off[0], 'opacity')], ['transparent', 'var(--text-2)', undefined]);
 }));
+// Pins: a spot, its line and its number sit over a screen of any color, so they carry their own two colors, like a tag.
+check('a pin\'s number is in a circle of at least 28 px with a 44 px press area, at least 7:1, and its line is at least 3 px', () => {
+  const layer = ruleWith('.pin-layer').filter((r) => prop(r, '--pin')); assert.strictEqual(layer.length, 1); const ink = prop(layer[0], '--pin'), on = prop(layer[0], '--pin-on');
+  assert.ok(ratio(ink, on) >= MIN, ratio(ink, on).toFixed(2)); assert.strictEqual(prop(layer[0], 'pointer-events'), 'none');
+  const dot = ruleWith('.pin-dot'), num = ruleWith('.pin-num'), line = ruleWith('.pin-line'), handle = ruleWith('.pin-handle');
+  [dot, num, line, handle].forEach((r, i) => assert.strictEqual(r.length, 1, 'rule ' + i));
+  assert.deepStrictEqual([prop(dot[0], 'min-width'), prop(dot[0], 'height'), prop(handle[0], 'width'), prop(handle[0], 'height')], ['44px', '44px', '44px', '44px']);
+  assert.ok(parseInt(prop(num[0], 'min-width'), 10) >= 28 && parseInt(prop(num[0], 'height'), 10) >= 28); assert.deepStrictEqual([prop(num[0], 'background'), prop(num[0], 'color')], ['var(--pin)', 'var(--pin-on)']);
+  assert.ok(parseInt(prop(line[0], 'height'), 10) >= 3 && /var\(--pin-on\)/.test(prop(line[0], 'box-shadow')));
+  ['light', 'dark'].forEach((t) => assert.ok(!R.some((r) => r.sel.includes('data-theme="' + t + '"') && prop(r, '--pin'))), 'the same in both themes');
+});
+check('while marking, the layer takes the presses and the pointer, the tags and the pins step aside; H hides the pins and the tags', () => {
+  assert.strictEqual(prop(ruleWith('.pin-catch')[0], 'pointer-events'), 'none'); assert.strictEqual(prop(ruleWith('.pins-marking .pin-catch')[0], 'pointer-events'), 'auto');
+  ['.pins-marking .new-layer', '.pins-marking .pin-marks', '.pins-hid .new-layer:not(.mock-point)', '.pins-hid .pin-marks'].forEach((s) => assert.deepStrictEqual(ruleWith(s).map((r) => prop(r, 'display')), ['none!important'], s));
+});
+check('Mark a spot says that it is pressed by more than a color', () => { const r = ruleWith('.pin-tool[aria-pressed="true"]'); assert.strictEqual(r.length, 1); assert.ok(/solid/.test(prop(r[0], 'outline') || '')); });
+
 check('no rule uses opacity on the page, whatever the state', () => assert.strictEqual(R.filter((r) => prop(r, 'opacity') !== undefined).map((r) => r.sel).join('; '), ''));
 process.exit(failed ? 1 : 0);
 JS
@@ -1061,6 +1078,12 @@ ok "a page with a demo carries guide.js as it is, and a page without one carries
 jq 'del(.demo)' tests/fixtures/demo/review.json >"$tmp/r/boxes.json"; cp -R tests/fixtures/demo/screens "$tmp/r/"; node "$b" build "$tmp/r/boxes.json" -o "$tmp/boxes.html" >"$tmp/out" 2>&1
 ok "a page with new areas on a picture and no demo carries it too" '[ $? -eq 0 ] && grep -q "function place(" "$tmp/boxes.html" && parses "$tmp/boxes.html"'
 ok "the page script parses with a demo" 'parses "$tmp/demo.html"'
+for change in '.' 'del(.demo)' 'del(.demo) | .submitUrl="https://example.test/macros/s/x/exec"' '.submitUrl="https://example.test/macros/s/x/exec" | .issueUrl="https://github.com/o/r/issues/1"'; do
+  cp -R tests/fixtures/demo/. "$tmp/r/"; jq ".pins=true | $change" tests/fixtures/demo/review.json >"$tmp/r/pins.json"; node "$b" build "$tmp/r/pins.json" -o "$tmp/pins.html" >"$tmp/out" 2>&1
+  ok "the page script parses with pins and $change" '[ $? -eq 0 ] && parses "$tmp/pins.html" && ! grep -q "pins{\|}pins\|__PINS_JS__" "$tmp/pins.html"'
+  ok "it carries pins.js as it is, and the rules it needs of the guide" 'node -e "const fs=require(\"fs\");process.exit(fs.readFileSync(process.argv[1],\"utf8\").includes(fs.readFileSync(process.argv[2],\"utf8\"))?0:1)" "$tmp/pins.html" "$pg/pins.js" && grep -q "function place(" "$tmp/pins.html"'
+done
+for f in plain demo boxes ctx; do ok "the $f page, without pins, carries none of it" '! grep -qE "pins\{|\}pins|Mark a spot|pinPack|pin-" "$tmp/$f.html"'; done
 
 [ "$bad" -eq 0 ] && echo "design-review page ok"
 exit "$bad"

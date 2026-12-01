@@ -457,6 +457,8 @@ ok "nothing else in the data changed" '[ "$(data | jq -cS "del(.built,.submitted
 jq '.blind=true' "$tmp/d/review.json" >"$tmp/x" && mv "$tmp/x" "$tmp/d/review.json"; ans --answers "$tmp/built"
 ok "hidden: no pick is in what's built in, and every note is" '[ "$(data | jq -c "[.built[].answers[].pick]|unique")" = "[\"\"]" ] && [ "$(data | jq -c "[.built[].answers[].note|select(.!=\"\")]|length")" = 6 ]'
 ok "hidden: it says which cards have a pick, and who submitted, and not what" '[ "$(data | jq -c "[.built.robin.answers.C1, .built.sam.answers.C1.picked, .submitted]")" = "[{\"pick\":\"\",\"note\":\"\",\"rev\":1,\"picked\":true},true,[\"robin\",\"sam\"]]" ]'
+data >"$tmp/hid1.json"; cp "$tmp/built/reviewers/sam.json" "$tmp/sam-keep.json"; for v in "Keep" "Discuss" "a much longer pick than any of the options"; do jq --arg v "$v" '.answers.C1.pick=$v | .answers |= (to_entries|reverse|from_entries)' "$tmp/sam-keep.json" >"$tmp/built/reviewers/sam.json"; ans --answers "$tmp/built"
+  ok "hidden: the data is the same whichever option was picked, and in whatever order it was saved: $v" 'data | cmp -s - "$tmp/hid1.json"'; done; cp "$tmp/sam-keep.json" "$tmp/built/reviewers/sam.json"
 cp "$tmp/built/reviewers/sam.json" "$tmp/sam-good.json"; jq '.name="Alex"' "$tmp/sam-good.json" >"$tmp/built/reviewers/alex.json"; ans --answers "$tmp/built"
 ok "everyone who decides has submitted: the picks are there" '[ "$(data | jq -c "[.built.sam.answers.C1.pick,.built.alex.answers.C1.pick]")" = "[\"Accept\",\"Accept\"]" ]'
 jq '.reveal=true' "$tmp/d/review.json" >"$tmp/x" && mv "$tmp/x" "$tmp/d/review.json"; rm "$tmp/built/reviewers/alex.json"; ans --answers "$tmp/built"
