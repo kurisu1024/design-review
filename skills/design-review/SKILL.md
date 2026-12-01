@@ -63,10 +63,10 @@ Write every field in plain words for the design's author, not for the council: p
 
 **Only if the user wants reviewers to save without a Claude invite: the Google path.** `<google>` is `$DESIGN_REVIEW_GOOGLE_DIR` if it is set, otherwise `<home>/google/`, the user's own settings (`<base>/google/setup.md`). If it has no `submit-url.txt`, hand the user that guide and wait: the Google permission clicks are theirs, and you never type a password or read out the watch key. Otherwise:
 
-- A Google setup made before 0.4.0 needs its script updated first: tell the user to follow "Updating to 0.4.0" in `<base>/google/setup.md` (paste `Code.gs`, set each of the two deployments to a new version, never a new deployment). Until the deployed script reports 0.4.0, a second browser's answers replace the first's instead of joining them. Open the submit address in a browser: it says "Script version 0.4.0."
+- A Google setup made before 0.4.0 needs its script updated first: tell the user to follow "Updating to 0.4.0" in `<base>/google/setup.md` (paste `Code.gs`, set each of the two deployments to a new version, never a new deployment). Until the deployed script reports 0.4.0, a second browser's answers replace the first's instead of joining them. Ask the user to open the submit address in a browser where they are signed in to their work Google account: it says "Script version 0.4.0." A setup made before 0.4.0 is one whose submit address does not say that.
 - Before the build below: put the address from `<google>/submit-url.txt` in `review.json` as `submitUrl`. Submit on the page then opens Google with the answers in the link.
 - After publishing, add the review to `<google>/reviews.json`: `"<review id>": {"review": "<ws>/review.json", "page": "<the page link>"}`.
-- Then start the watcher as a background task whose output reaches this session, so each line it prints wakes you: `python3 <base>/google/watch.py`. Never detach it (`nohup`, `&`, a log file nobody reads): it can only prepare a record, and a reviewer's answers reach the page only when you act on its `WRITE` line. Act on each line as it arrives, as Phase B's table says. It reads the list once, so start it again if it was already running. Before a 0.4.0 page goes up, start it again from 0.4.0 even if the list has not changed: an older one refuses the page's save times with a `CHECK` line, and those answers wait in the Sheet.
+- Then start the watcher as a background task whose output reaches this session, so each line it prints wakes you: `python3 <base>/google/watch.py`. Never detach it (`nohup`, `&`, a log file nobody reads): it can only prepare a record, and a reviewer's answers reach the page only when you act on its `WRITE` line. Act on each line as it arrives, as Phase B's table says. It reads the list once, so start it again if it was already running. Before a 0.4.0 page goes up, start it again from 0.4.0 even if the list has not changed: an older one refuses the page's save times with a `CHECK` line, and those answers wait in the Sheet. Tell the user each time you start, restart or stop the watcher, and why.
 
 Tell the user, in these words or close: reviewers need only the page link and to be signed in to their work Google account in that browser; Submit opens a Google tab that says Saved; other people's picks reach the page a little later. And the limits: the watcher runs only while a session keeps it running and the computer is awake; anyone holding both the watch address and the watch key can read each reviewer's name, picks and notes; the link has a length limit, so very long notes need Copy answers.
 
@@ -89,9 +89,9 @@ In a private repo, only collaborators can see and comment on the issue. For a Gi
 
 When the page has screens, tell the user how screen comments reach you: **a note on the screen.** Every reviewer can type one in the screen's note box. It is saved with their answers, by whichever way they submit, and you read it in the next round.
 
-What a reviewer sees first: on their first visit the page asks **Who are you?** with a button for each name on the review. After they choose, it opens on the Decisions tab, or on the Screens tab for someone asked for the screens only. The top of the page shows that person's one line from `parts`, and the Start tab holds the `start` text. A person who is not on the review can type a name, and the page tells them whether it will count. At the bottom of the window a bar stays in view with their name, Previous and Next, what is not sent yet, **Submit** and **Copy answers**. Submit says what it will do: "Nothing to send yet", "Submit 3 changes" or "Send again".
-
 If you do not know which fits, ask. Do not post to the issue. Do not start Phase C.
+
+Tell the user what a reviewer sees first: on their first visit the page asks **Who are you?** with a button for each name on the review. After they choose, it opens on the Decisions tab, or on the Screens tab for someone asked for the screens only. The top of the page shows that person's one line from `parts`, and the Start tab holds the `start` text. A person who is not on the review can type a name, and the page tells them whether it will count. At the bottom of the window a bar stays in view with their name, Previous and Next, what is not sent yet, **Submit** (or **Submit on GitHub** on a GitHub-only page) and **Copy answers**. Submit says what it will do: "Nothing to send yet", "Submit 3 changes" or "Send again".
 
 **8. Only if the user asks for the review on the issue too:** `node <base>/page/build.mjs markdown <ws>/review.json -o <ws>/issue-comment.md --mention @<author's login> --page-url <url> --addendum "Research report=<ws>/research.md"`. It writes the comment and one file per addendum. Show them the first lines, get their yes, post the comment, then each addendum as its own comment.
 
@@ -136,7 +136,7 @@ Then run steps 1 to 6 as usual. The round file names who entered the answers. Te
 
 **Lines from the Google watcher**, on a review that uses the Google path (`review.json` has a `submitUrl`). On "check the answers", after step 1 and before the GitHub answers, run `python3 <base>/google/sync.py <ws>/review.json --page <answers> --all` and act on every line. `--all` prints a line for every clean row in the Sheet, so a line the watcher printed and nobody acted on is not lost. `--page` merges each row into the record the page holds, so a paste or another browser's answers stay. It stops, writing nothing, when the folder does not exist or a reviewer's file in it cannot be read as a record: tell the user.
 
-**Before a 0.4.0 page goes up, restart the watcher from 0.4.0.** An older one refuses the save times a 0.4.0 page sends (`SYS1`), with a `CHECK` line, and those answers wait in the Sheet.
+**Before a 0.4.0 page goes up, restart the watcher from 0.4.0.** An older one refuses the save times a 0.4.0 page sends (`SYS1`), with a `CHECK` line, and those answers wait in the Sheet. Tell the user when you do.
 
 | Line | Means | You do |
 |---|---|---|
@@ -168,7 +168,7 @@ On a review that uses the Google path, first read the answers store as in step 1
 gh api repos/<owner>/<repo>/issues/<N>/sub_issues -F sub_issue_id=<the new issue's numeric id, from gh api repos/<owner>/<repo>/issues/<new number> --jq .id>
 ```
 
-5. If the review used the Google path: remove it from `<google>/reviews.json`, start the watcher again if other reviews are still on the list and stop it if none are, and tell the user to delete that review's tab in the Sheet. The script never deletes a tab.
+5. If the review used the Google path: remove it from `<google>/reviews.json`, start the watcher again if other reviews are still on the list and stop it if none are (tell the user which you did), and tell the user to delete that review's tab in the Sheet. The script never deletes a tab.
 
 No labels. No attribution lines on anything posted.
 
