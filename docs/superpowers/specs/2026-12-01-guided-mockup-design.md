@@ -315,6 +315,7 @@ The look within the template's tokens, function names, how the layer follows scr
 
 ## Not verified
 
+- One case is known to pass `build`: a stylesheet function that its author defines, used where a picture's address goes, can load a file from outside the demo folder. An author has to write it on purpose, and a step can't run scripts.
 - The fixed layout on a real phone, a phone signed out as one case, and browsers other than the ones used. A person finished a job on a published page, on a phone signed in, and signed out in a private window, on a build before the fixes.
 - The fetch fallback on a published page. It wasn't needed.
 - Marking by tap through the layer on an iPhone.

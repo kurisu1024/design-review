@@ -1061,6 +1061,11 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
       p.press(p.navBtn('next')); assert.deepStrictEqual(calls, want, 'top ' + top);
     }
   });
+  await check('mock-up: in full window, going to a step brings the buttons and the instruction into view, not the buttons out of it', async () => {
+    const p = await openDemo('#mockup-helpers-1', { load: { innerWidth: 390, innerHeight: 844 } }); arrive(p); p.press(mockButton(p, 'Full window'));
+    const calls = watchNow(p, -700), row = p.mock().find((e) => /\bmock-row\b/.test(e.className) && !hiddenUp(e))[0], rows = []; row.scrollIntoView = (o) => rows.push(o.block);
+    p.press(mockButton(p, 'Skip to next step')); assert.deepStrictEqual([rows, calls], [['start'], []]);
+  });
   await check('mock-up: a step that answers (typing, a wrong press) does not move the page', async () => {
     const p = await openDemo('#mockup-helpers-2', { load: { innerWidth: 375, innerHeight: 812 } }), d = arrive(p), calls = watchNow(p, -50);
     d.type('helpers-face', '12'); d.click('cancel-x'); assert.deepStrictEqual(calls, []);
