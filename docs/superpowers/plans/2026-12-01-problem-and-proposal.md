@@ -172,7 +172,7 @@ Page, on `CTX` unless it says otherwise:
   - **Review Focus 2.** With `blockStorage`, the button opens Decisions, and choosing the same name again through the dialog stays on the work.
   - **Review Focus 3.** A draft with one pick and one unsent note, made on `PARTS`, then `CTX` loaded on the same storage: Start shows, and the pick, note and Submit label are the same as on `PARTS`.
   - **Review Focus 4.** The name `constructor`: first load after choosing it opens on Start, and after the button, on Decisions.
-  - **Review Focus 5.** Sam is on Decisions, reached by the tab. Not you?, then Alex: Start shows and the address is `#start`. Back to Sam: Decisions.
+  - **Review Focus 5.** Sam is on Decisions, reached by the tab. Not you?, then Alex: Start shows and the address is `#start`. Back to Sam: the page stays where it is, as today. A load with no address opens Decisions for Sam and Start for Alex.
   - `PARTS` and `PLAIN` open as they do today, and write no `begun`.
   - The mark isn't in the store's record, the text Copy answers gives, the Google link's answers, or the GitHub comment. Search each for `begun`.
 
@@ -181,7 +181,7 @@ Page, on `CTX` unless it says otherwise:
   - `linked = !!location.hash`, read once when the page loads.
   - `defaultTab()`: Start when there's no name, or when the page has context and `begunBy(local.begun, current)` is false. Otherwise the person's own tab.
   - `showTab(name, …)`: when the tab was Start, the new one isn't, and there's a name, set the mark and save.
-  - `chooseName`: when the page has context and wasn't `linked`, or when there's no address, show `defaultTab()`. If an address is set, set it to that tab.
+  - `chooseName`: on a page with context that wasn't `linked`, a name that hasn't begun shows Start, and an address that is set becomes `#start`. Anything else is as today.
   - `save`: `local.begun` and the stored copy are joined with `joinBegun` before the write.
 - [ ] **Step 4: Run `scripts/check`.** Then take out the `joinBegun` line in `save`, see Review Focus 1 fail, and put it back.
 - [ ] **Step 5: Commit:** `Page: a first visit opens on Start`
