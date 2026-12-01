@@ -58,3 +58,84 @@ function pinRead(note) {
   }
   return { words: note.slice(0, at), on: m[1], mark: m[2], box: box, rev: parseInt(m[4], 10), hash: m[5], to: m[6] || '' };
 }
+
+// ---- ids, numbers and what is sent ----
+var PIN_LIMIT = 60, PIN_ENTRIES = 199, PIN_TIMES_MAX = 4000;
+
+/** Every pin id that the draft or the saved answers mention, as an entry or as a time in SYS1, in order. */
+function pinIds(draft, saved) {
+  var found = {}, t = readTimes(saved);
+  [draft, saved, t && t.times].forEach(function (o) {
+    if (o && typeof o === 'object') Object.keys(o).forEach(function (id) { if (isPin(id)) found[id] = true; });
+  });
+  return Object.keys(found).sort();
+}
+
+/**
+ * The two letters of this browser's pins, from its id. When the saved answers hold pins with these letters that this
+ * browser didn't make (mine maps the ids it made to true), the next letters that don't.
+ */
+function pinLetters(browser, saved, mine) {
+  var h = 0, i, k, letters, ids = pinIds(null, saved);
+  for (i = 0; i < browser.length; i++) h = (h * 37 + browser.charCodeAt(i)) % 676;
+  function taken(two) { return ids.some(function (id) { return id.slice(1, 3) === two && !mergeHas(mine, id); }); }
+  for (k = 0; k < 676; k++) {
+    var at = (h + k * 101) % 676;
+    letters = String.fromCharCode(65 + Math.floor(at / 26), 65 + at % 26);
+    if (!taken(letters)) break;
+  }
+  return letters;
+}
+
+function pinCount(v) {
+  return typeof v === 'number' && v > 0 && Math.floor(v) === v ? v : 0;
+}
+
+/** The next number, used once: {n, counter}. null when all 999 are used. */
+function pinNext(counter) {
+  var n = pinCount(counter) + 1;
+  return n > 999 ? null : { n: n, counter: n };
+}
+
+/** The counter of two tabs: the higher. */
+function joinCounter(a, b) {
+  return Math.max(pinCount(a), pinCount(b));
+}
+
+/**
+ * How many more pins this browser may make: the lower of 60 and half of what is left of 199 after the cards and
+ * screens (fixed), less the ones it made, deleted ones counted (used). So two browsers fit what Google reads.
+ */
+function pinRoom(fixed, used) {
+  return Math.max(0, Math.min(PIN_LIMIT, Math.floor((PIN_ENTRIES - fixed) / 2)) - used);
+}
+
+/**
+ * The answers to send. all as it is while it has at most limit entries and its save times fit. Otherwise only the
+ * changed ids, in their order, and only their times: the Google script reads 200 answers, and takes one it dropped but
+ * has a time for as a clear. What doesn't fit has neither an entry nor a time, and waits for the next send.
+ */
+function pinsToSend(all, changed, limit) {
+  var t = readTimes(all);
+  if (!t) return all;
+  if (Object.keys(all).length - 1 <= limit && all.SYS1.note.length <= PIN_TIMES_MAX) return all;
+  var out = { SYS1: { pick: '', note: '', rev: 1 } }, times = {}, entries = 0, length = packTimes(t.browser, {}).length, any = false;
+  changed.forEach(function (id) {
+    var timed = mergeHas(t.times, id), held = mergeHas(all, id), more = timed ? packTimes('', one(id, t.times[id])).length - packTimes('', {}).length : 0;
+    if (id === 'SYS1' || !(timed || held) || (held && entries >= limit) || length + more > PIN_TIMES_MAX) return;
+    if (timed) times[id] = t.times[id];
+    if (held) { out[id] = mergeCopy(all[id]); entries++; }
+    length += more;
+    any = true;
+  });
+  function one(id, v) { var o = {}; o[id] = v; return o; }
+  if (!any) return {};
+  out.SYS1.note = packTimes(t.browser, times);
+  return out;
+}
+
+/** How many characters the Google script would save: what is saved with these answers merged in, as JSON. */
+function savedSize(saved, sending) {
+  var none = !sending || !Object.keys(sending).length;
+  return JSON.stringify(none ? saved || {} : mergeAnswers(saved, sending, 0)).length;
+}
