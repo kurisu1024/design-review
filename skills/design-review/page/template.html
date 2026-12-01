@@ -34,6 +34,7 @@ a{color:var(--link);font-weight:600}
 code{font-family:var(--mono);font-size:.88em;background:var(--surface-2);padding:1px 6px;border-radius:6px}
 .lede{font-size:20px;max-width:70ch}
 .meta{color:var(--text-2);font-size:15px}
+.partline{font-size:20px;font-weight:700;max-width:70ch}
 .stack{display:flex;flex-direction:column;gap:14px}
 .prose{max-width:74ch}
 section{display:flex;flex-direction:column;gap:16px}
@@ -151,6 +152,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 (function(){
 /*__MERGE_JS__*/
 /*__DRAFT_JS__*/
+/*__STATE_JS__*/
   var D=JSON.parse(document.getElementById('review-data').textContent);
   var KEY='design-review:'+D.id, BROWSER_KEY='design-review-browser', app=document.getElementById('app');
   var cards=[]; D.groups.forEach(function(g){g.cards.forEach(function(c){cards.push(c)})});
@@ -192,24 +194,21 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     return add(w,add(tb,h,b))}
   function list(tag,items,cls){var l=el(tag,cls);(items||[]).forEach(function(i){l.appendChild(el('li',null,i))});return l}
   function section(id,title,intro){var s=el('section');s.id=id;s.appendChild(el('h2',null,title));if(intro)s.appendChild(el('p','prose',intro));return s}
-  function optOf(card,value){for(var i=0;i<card.options.length;i++){var o=card.options[i];if((o.value||o.label)===value)return o}return null}
 
-  // ---- who is taking part, and where each card stands. scripts round uses the same rule (build.mjs cardState). ----
-  function people(){var seen={},out=[];(D.reviewers||[]).forEach(function(n){var s=slug(n);if(s&&!seen[s]){seen[s]=1;out.push({slug:s,name:n})}});
-    Object.keys(shared).forEach(function(s){if(!seen[s]){seen[s]=1;out.push({slug:s,name:shared[s].name||s})}});return out}
-  function cardState(card){var waiting=[],stale=[],picks={},rev=card.rev||1;
-    people().forEach(function(p){var d=shared[p.slug],a=d&&d.answers&&d.answers[card.id];
-      if(!a||!a.pick){waiting.push(p.name);return}
-      if((a.rev||1)!==rev||!optOf(card,a.pick)){stale.push(p.name);waiting.push(p.name);return}
-      (picks[a.pick]=picks[a.pick]||[]).push(p.name)});
-    var vals=Object.keys(picks),s;
-    if(vals.length>1)s='open';else if(waiting.length)s='waiting';
-    else if(vals.length===1){var o=optOf(card,vals[0]);s=(o&&o.open)?'open':'agreed'}else s='waiting';
-    return {s:s,waiting:waiting,stale:stale,picks:picks}}
+  // ---- who is taking part, and where each card stands: cardState in state.js, the rule round uses too. A person
+  // asked for the screens only does not count. Anyone else who submits does. ----
+  function people(){var seen={},out=[];(D.reviewers||[]).forEach(function(n){var s=slug(n);if(s&&!seen[s]){seen[s]=1;out.push({slug:s,name:n,counts:partOf(D,n).asks!=='screens'})}});
+    Object.keys(shared).forEach(function(s){if(!seen[s]){seen[s]=1;out.push({slug:s,name:shared[s].name||s,counts:true})}});return out}
+  // The reviewer the chosen name belongs to, for their part. '' when no name is chosen or it is not on the review.
+  function reviewerName(){var n='';(D.reviewers||[]).forEach(function(r){if(current&&slug(r)===current)n=r});return n}
 
   // ---- build the page once ----
   function build(){
-    var head=el('header','stack');add(head,el('p','meta',D.meta),el('h1',null,D.heading||D.title),el('p','lede',D.lede));/*designurl{*/
+    var head=el('header','stack');ui.part=el('p','partline');ui.part.hidden=true;add(head,el('p','meta',D.meta),el('h1',null,D.heading||D.title),ui.part);
+    if(D.start){var sb=el('div','panel startbox');add(sb,el('p','prose',D.start.what));
+      if(D.start.settled&&D.start.settled.length)add(sb,el('h4',null,'Already settled'),list('ul',D.start.settled,'prose'));
+      if(D.start.changed&&D.start.changed.length)add(sb,el('h4',null,'Changed since the last round'),list('ul',D.start.changed,'prose'));add(head,sb)}
+    add(head,el('p','lede',D.lede));/*designurl{*/
     if(D.designUrl){var dl=el('a',null,'Read the full design');dl.href=D.designUrl;dl.target='_blank';dl.rel='noopener';add(head,add(el('p'),dl))}/*}designurl*/
     var stats=el('div','grid3');
     if(D.keep&&D.keep.items)add(stats,add(el('div','stat'),el('b',null,String(D.keep.items.length)),el('span',null,D.keep.stat||'parts of the design we would not reopen')));
@@ -331,7 +330,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function anyUnsent(){return Object.keys(local.drafts).some(function(n){var d=local.drafts[n]||{};return IDS.some(function(id){return draftUnsent(d[id])})})}
 
   function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={},answered=0,ppl=people(),d=draft();
-    cards.forEach(function(c){var u=ui[c.id],st=cardState(c),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
+    var line=partOf(D,reviewerName()).line;ui.part.hidden=!line;ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));
+    cards.forEach(function(c){var u=ui[c.id],st=cardState(c,ppl,shared),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
       u.card.className='card'+(st.s==='waiting'?'':' '+st.s);u.chip.className='chip '+st.s;
       u.chip.textContent=st.s==='agreed'?'Agreed':st.s==='open'?'Not agreed':(st.waiting.length?'Waiting on '+st.waiting.join(', '):'Waiting');
       Object.keys(u.badges).forEach(function(v){var b=u.badges[v];b.textContent='';(st.picks[v]||[]).forEach(function(name){b.appendChild(el('span','who',name))})});

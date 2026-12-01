@@ -21,12 +21,12 @@ A design is reviewed twice. First by a council of agents, who argue with each ot
 
 1. **No product code is written, and nothing reaches GitHub, without the user's yes for that exact write.** A yes for the page is not a yes for an issue comment. A yes given alongside an instruction you turned down does not carry over: ask again, showing what will actually be posted.
 2. **The design's author wrote intent.** Where you would depart from it, that is a card with the design's own answer as one option. Never a silent change.
-3. **Agreement means everyone who answers picks the same option on the card:** every named reviewer, and anyone else who submits. Nobody is outvoted. The council does not rule and neither do you, however many rounds it takes and whoever asks. When two people settle a card in conversation, each changes their own pick on the page.
+3. **Agreement means everyone who answers picks the same option on the card:** every named reviewer, and anyone else who submits, except a person asked for screens only, whose picks are listed and not counted. Nobody is outvoted. The council does not rule and neither do you, however many rounds it takes and whoever asks. When two people settle a card in conversation, each changes their own pick on the page.
 4. **The page comes only from `review.json` through `build.mjs`.** Never hand-write, hand-edit or restyle the HTML. The template already follows the page rules and the user's dark, high-contrast style, and the answer saving in it is tested. A hand-built page loses that.
 
 ## Phase A: council
 
-**1. Intake.** `gh issue view <N> --json title,body,author,comments`. Save the design verbatim as `<ws>/design.md`. If the design lives in a linked doc, read that too and record what you could not compare. Settle who must agree: the user and the person whose design it is, unless the user names others. Use first names; they become the reviewer list on the page. Record the issue's address as `issueUrl` and each reviewer's GitHub login in `github` (`review-json.md`): the author's login comes with the issue; look for the others among the issue's participants, and ask the user for any you cannot find. These turn on the GitHub path: a reviewer with only a GitHub account answers by pasting a comment on the issue, and only listed logins count.
+**1. Intake.** `gh issue view <N> --json title,body,author,comments`. Save the design verbatim as `<ws>/design.md`. If the design lives in a linked doc, read that too and record what you could not compare. Settle who must agree: the user and the person whose design it is, unless the user names others. Use first names; they become the reviewer list on the page. Ask the user what each reviewer is reviewing: all of it, or only the screens. Write the answer in `parts` (`review-json.md`), with one line for that person. Someone asked for the screens only is never counted on a card. Draft `start` from the issue, and from its last round if it had one (step 5). Record the issue's address as `issueUrl` and each reviewer's GitHub login in `github` (`review-json.md`): the author's login comes with the issue; look for the others among the issue's participants, and ask the user for any you cannot find. These turn on the GitHub path: a reviewer with only a GitHub account answers by pasting a comment on the issue, and only listed logins count.
 
 **2. Two background agents, at once.** General-purpose agents; each writes one file and touches nothing else.
 
@@ -52,6 +52,8 @@ The code check is not "explore the area". It tests the design's claims one by on
 | `rollout` | The pull request split, one row per PR, in order, with what people see when it merges. |
 | `runbook` | Numbered steps to switch it on and check it, matched to the rollout rows. |
 | `how` | Who reviewed, how votes moved, and `unverified`: what was not run, not measured and not compared. An empty list has to be true. |
+| `start` | What this is and whether it exists today, from the issue. `settled`: earlier feedback that is already in. `changed`: what changed since the last round, left out in the first round. |
+| `parts` | What each reviewer was asked at intake, with their one line. |
 
 Write every field in plain words for the design's author, not for the council: product terms, one idea per sentence, a worked example with numbers where a rule gives a wrong result. No file paths or function names on a card. No model or tool names anywhere; the outside seat is "a cross-model reviewer".
 

@@ -16,7 +16,9 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 | `screens` | no | The design's frames, for people to look at and leave a note on. See "Screens" below. Without it, the page is built exactly as before. |
 | `issueUrl` | no | The design issue's address, `https://github.com/<owner>/<repo>/issues/<n>`. With it, the page gets a Submit on GitHub button: it copies the answers as a comment and opens the issue. |
 | `github` | no | Each reviewer's GitHub login, by first name: `{"Sam": "samdev"}`. Every name must be on `reviewers`. Only comments by these logins count as answers (`build.mjs github`). Change it with `build.mjs invite` and `revoke`. The skill fills `issueUrl` and `github` at intake. |
-| `reviewers` | yes | First names of the people who must agree. A card is agreed when all of them, and anyone else who submits, pick the same option. |
+| `reviewers` | yes | First names of the people who must agree. A card is agreed when all of them, and anyone else who submits, pick the same option. A reviewer asked for the screens only (`parts`) is left out. |
+| `parts` | no | What each reviewer is asked for. See "Parts" below. Without it, everyone is asked for all of it. |
+| `start` | no | `what` (required): one paragraph, what this is and whether it exists today. `settled`: a list of earlier feedback that is already in. `changed`: a list of what changed since the last round. Shown at the top of the page. |
 | `plan` | yes | Steps from here to building. At least two. |
 | `planNote` | no | One line under the plan, such as "No code has been written." |
 | `keep.items` | no | What the council would not reopen. `keep.intro`, `keep.title` optional. |
@@ -48,6 +50,20 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 `"open": true` marks an option that is not a resolution, such as Discuss. A card where everyone picks an open option counts as not agreed. Every change card needs one.
 
 Changing an option's `value` after answers exist orphans those answers. Raise `rev` in the same edit.
+
+## Parts
+
+```json
+"parts": { "Robin": { "asks": "screens", "line": "Look at the screens only. The decisions are for Sam and Alex." } }
+```
+
+| Field | Required | What it is |
+|---|---|---|
+| key | yes | A name on `reviewers`. |
+| `asks` | yes | `all`, the default for anyone without a part, or `screens`. `screens` needs a review with `screens`. |
+| `line` | no | Plain text, at most 200 characters: what is asked of that person. The page shows it once they choose their name. |
+
+A person asked for the screens only never counts toward a card, on the page or in `round`: they are never waited on, and their picks do not tip a card. Picks they made stay in their record, and `round` lists them under "Not counted, asked for screens only". Their notes count like anyone's. At least one reviewer must be asked for `all`. `build.mjs revoke` removes the revoked person's part.
 
 ## Screens
 

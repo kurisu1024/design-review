@@ -153,7 +153,12 @@ one samdev "" 2026-11-27T11:00:00Z "$tmp/s5.md" "$U1"; run_gh --page "$tmp/pg"
 ok "a page record newer than the comment still takes the comment's newer D1" 'grep -q "^WRITE Sam .* $U1$" "$tmp/out" && [ "$(jq -c "[.answers.C1.pick,.answers.D1.pick,.submittedAt]" "$tmp/o/sam.json")" = "[\"Accept\",\"A: quantities first\",\"2026-11-27T12:00:00Z\"]" ]'
 copy Sam "{\"SYS1\":$(sys bbbbbbb D1=2026-11-27T09:30:00Z),\"D1\":{\"pick\":\"A: quantities first\",\"note\":\"\",\"rev\":1}}" >"$tmp/s6.md"
 one samdev "" 2026-11-27T11:00:00Z "$tmp/s6.md" "$U1"; run_gh --page "$tmp/pg"
-ok "when the merge equals the page record, KEEP PAGE and nothing is written" 'grep -q "^KEEP PAGE Sam: " "$tmp/out" && [ ! -e "$tmp/o/sam.json" ] && grep -q "written=0 .*kept-page=1$" "$tmp/out"'
+ok "when the merge equals the page record, KEEP PAGE and nothing is written" 'grep -qxF "KEEP PAGE Sam: the page already has the answers in $U1" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ] && grep -q "written=0 .*kept-page=1$" "$tmp/out"'
+# R14: a page record without SYS1, newer than the comment, stays as it is. The line says the page's answers are newer,
+# not that the page already has the comment's answers.
+printf '{"name":"Sam","submittedAt":"2026-11-27T12:00:00Z","answers":{"C1":{"pick":"Discuss","note":"","rev":1}}}' >"$tmp/pg/sam.json"
+one samdev "" 2026-11-27T11:00:00Z "$tmp/s5.md" "$U1"; run_gh --page "$tmp/pg"
+ok "a newer page record without SYS1 is kept, and the line says it is newer" 'grep -qxF "KEEP PAGE Sam: the answers saved on the page are newer than $U1" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ] && grep -q "written=0 .*kept-page=1$" "$tmp/out"'
 printf '{"name":"Sam","submittedAt":"2026-11-27T12:00:00Z","enteredBy":"GitHub comment %s","answers":%s}' "$U2" "$A" >"$tmp/pg/sam.json"
 run_gh --page "$tmp/pg"
 ok "a SYS1 comment older than the GitHub answers on the page is still OLDER" 'grep -q "^OLDER @samdev $U1: " "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'

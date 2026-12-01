@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests the page's draft (skills/design-review/page/draft.js): edit times, what the page sends, how a draft takes in
-# the saved answers and another tab's copy. Then that the built page carries draft.js and merge.js, and that its
-# script parses with and without each optional part.
+# the saved answers and another tab's copy. Then the tally and each person's part (state.js). Then that the built page
+# carries draft.js, merge.js and state.js, and that its script parses with and without each optional part.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 b="$PWD/skills/design-review/page/build.mjs"; ex="$PWD/skills/design-review/page/review.example.json"; pg="$PWD/skills/design-review/page"
@@ -306,9 +306,54 @@ process.exit(failed ? 1 : 0);
 JS
 ok "draft.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/draft.out"; [ -s "$tmp/draft.out" ] && ! grep -q '^FAIL' "$tmp/draft.out" && cat "$tmp/draft.out"
 
+# ---- state.js, in node: each person's part and where a card stands, one rule for the page and round ----
+ok "page/state.js exists" '[ -f "$pg/state.js" ]'
+node - "$pg/state.js" >"$tmp/state.out" 2>&1 <<'JS'
+const fs = require('fs'), assert = require('assert');
+const S = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { partOf: partOf, cardState: cardState };')();
+let failed = 0;
+const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } };
+const d = { reviewers: ['Alex', 'Sam', 'Robin'], parts: { Robin: { asks: 'screens', line: 'Look at the screens only.' }, Sam: { asks: 'all' } } };
+const card = { id: 'C1', options: [{ label: 'Accept' }, { label: 'Keep as designed' }, { label: 'Discuss', open: true }] };
+const people = [{ slug: 'alex', name: 'Alex', counts: true }, { slug: 'sam', name: 'Sam', counts: true }, { slug: 'robin', name: 'Robin', counts: false }];
+const doc = (pick, rev) => ({ answers: { SYS1: { pick: '', note: 'times1 aaaaaaa', rev: 1 }, C1: { pick: pick, note: '', rev: rev || 1 } } });
+
+check('partOf: a part as written', () => assert.deepStrictEqual(S.partOf(d, 'Robin'), { asks: 'screens', line: 'Look at the screens only.' }));
+check('partOf: a part with no line', () => assert.deepStrictEqual(S.partOf(d, 'Sam'), { asks: 'all', line: '' }));
+check('partOf: no part is all', () => assert.deepStrictEqual(S.partOf(d, 'Alex'), { asks: 'all', line: '' }));
+check('partOf: a review without parts is all', () => assert.deepStrictEqual(S.partOf({ reviewers: ['Alex'] }, 'Alex'), { asks: 'all', line: '' }));
+check('partOf: a name that only an object has is all', () => assert.deepStrictEqual(S.partOf(d, 'constructor'), { asks: 'all', line: '' }));
+check('a screens-only pick never tips a card', () => {
+  const st = S.cardState(card, people, { alex: doc('Accept'), sam: doc('Accept'), robin: doc('Keep as designed') });
+  assert.deepStrictEqual(st, { s: 'agreed', waiting: [], stale: [], picks: { Accept: ['Alex', 'Sam'] } });
+});
+check('a screens-only person who has not answered keeps nothing waiting', () => {
+  assert.strictEqual(S.cardState(card, people, { alex: doc('Accept'), sam: doc('Accept') }).s, 'agreed');
+});
+check('a screens-only pick never stands in for a person who counts', () => {
+  const st = S.cardState(card, people, { alex: doc('Accept'), robin: doc('Accept') });
+  assert.deepStrictEqual([st.s, st.waiting], ['waiting', ['Sam']]);
+});
+check('a screens-only person with an old version is not listed as stale', () => {
+  const st = S.cardState({ ...card, rev: 2 }, people, { alex: doc('Accept', 2), sam: doc('Accept', 2), robin: doc('Accept', 1) });
+  assert.deepStrictEqual([st.s, st.stale], ['agreed', []]);
+});
+check('two people who count and differ: not agreed; an old version: waiting and stale', () => {
+  assert.strictEqual(S.cardState(card, people, { alex: doc('Accept'), sam: doc('Keep as designed') }).s, 'open');
+  const st = S.cardState({ ...card, rev: 2 }, people, { alex: doc('Accept', 2), sam: doc('Accept', 1) });
+  assert.deepStrictEqual([st.s, st.waiting, st.stale], ['waiting', ['Sam'], ['Sam']]);
+});
+check('everyone who counts on an open option is not agreed', () => {
+  assert.strictEqual(S.cardState(card, people, { alex: doc('Discuss'), sam: doc('Discuss') }).s, 'open');
+});
+process.exit(failed ? 1 : 0);
+JS
+ok "state.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/state.out"
+
 # ---- the built page ----
 node "$b" build "$ex" -o "$tmp/plain.html" >/dev/null 2>&1
 ok "the page carries merge.js and draft.js, with no placeholder left" 'grep -q "function mergeAnswers" "$tmp/plain.html" && grep -q "function joinDrafts" "$tmp/plain.html" && ! grep -q "__MERGE_JS__\|__DRAFT_JS__" "$tmp/plain.html"'
+ok "the page carries state.js as it is, and no tally of its own" 'node -e "const fs=require(\"fs\");const h=fs.readFileSync(process.argv[1],\"utf8\"),s=fs.readFileSync(process.argv[2],\"utf8\");process.exit(h.includes(s)&&h.split(\"function cardState\").length===2&&!h.includes(\"__STATE_JS__\")?0:1)" "$tmp/plain.html" "$pg/state.js"'
 ok "a plain page holds none of the save paths' words, inlined files included" '! grep -q "submitUrl\|submitGoogle\|CompressionStream\|a\.btn\|google{\|githubComment\|Submit on GitHub\|new_comment_field\|shot-\|openComposer\|Comment on this screen" "$tmp/plain.html"'
 ok "the page script parses with none of the parts" 'parses "$tmp/plain.html"'
 mkdir -p "$tmp/r/screens"; printf 'png' >"$tmp/r/screens/F1.png"

@@ -11,12 +11,21 @@ ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
 
 node "$b" build "$ex" -o "$tmp/plain.html" >/dev/null 2>&1
 ok "the plain page builds" '[ -s "$tmp/plain.html" ]'
+# A review where Robin is asked for the screens only, with a start box.
+mkdir -p "$tmp/pt/screens"; printf 'png' >"$tmp/pt/screens/F1.png"
+jq '.reviewers += ["Robin"] | .parts={"Robin":{"asks":"screens","line":"Look at the screens only."}}
+  | .screens={items:[{id:"F1",title:"A screen",image:"screens/F1.png"}]}
+  | .start={what:"What this is.",settled:["Earlier feedback."],changed:["What changed."]}' "$ex" >"$tmp/pt/review.json"
+node "$b" build "$tmp/pt/review.json" -o "$tmp/parts.html" >/dev/null 2>&1
+ok "the page with parts builds" '[ -s "$tmp/parts.html" ]'
 
-node - "$tmp/plain.html" >"$tmp/page.out" 2>&1 <<'JS'
+node - "$tmp/plain.html" "$tmp/parts.html" >"$tmp/page.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
-const html = fs.readFileSync(process.argv[2], 'utf8');
-const DATA = /<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(html)[1];
-const parts = html.split('<script>'), CODE = parts[parts.length - 1].split('</script>')[0];
+function pageOf(file) {
+  const html = fs.readFileSync(file, 'utf8'), parts = html.split('<script>');
+  return { DATA: /<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(html)[1], CODE: parts[parts.length - 1].split('</script>')[0] };
+}
+const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]);
 
 // ---- the fake page: elements as plain objects, events sent by hand ----
 function El(tag) {
@@ -36,7 +45,8 @@ El.prototype.focus = function () {}; El.prototype.select = function () {};
 El.prototype.find = function (pred, out) { out = out || []; if (pred(this)) out.push(this); this.children.forEach((c) => c.find && c.find(pred, out)); return out; };
 
 // One browser's page. docs is the store, shared by every browser; storage is this browser's own browser storage.
-function load(docs, storage) {
+function load(docs, storage, page) {
+  const { DATA, CODE } = page || PLAIN;
   const app = new El('div'), docL = {}, store = storage;
   const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
   const document = {
@@ -56,7 +66,7 @@ function load(docs, storage) {
   const claude = { use: (w) => Promise.resolve(w === 'db' ? { collection: () => coll } : w === 'user' ? { can: () => Promise.resolve(true) } : null) };
   function Option(text, value) { const o = new El('option'); o._text = text; o.value = value; return o; }
   new Function('window', 'document', 'localStorage', 'navigator', 'Option', 'crypto', 'location', CODE)(
-    { claude, addEventListener() {}, localStorage }, document, localStorage, {}, Option, require('crypto').webcrypto, { hash: '' });
+    { claude, addEventListener() {}, localStorage, matchMedia: () => ({ matches: false }) }, document, localStorage, {}, Option, require('crypto').webcrypto, { hash: '' });
   const ev = (type, target) => (docL[type] || []).forEach((f) => f({ target }));
   const sel = app.find((e) => e.tagName === 'SELECT')[0];
   const other = app.find((e) => e.tagName === 'INPUT' && e.attrs['aria-label'] === 'Your name')[0];
@@ -64,7 +74,7 @@ function load(docs, storage) {
   const note = (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id.toLowerCase())[0].find((e) => e.tagName === 'TEXTAREA')[0];
   const btn = app.find((e) => e.tagName === 'BUTTON' && /^Submit answers$/.test(e.textContent))[0];
   return {
-    hear,
+    app, hear,
     setName(n) { sel.value = n; ev('change', sel); },
     typeName(n) { for (let i = 1; i <= n.length; i++) { other.value = n.slice(0, i); ev('input', other); } ev('change', other); },
     pick(id, v) { radios(id).forEach((r) => { r.checked = r.value === v; }); ev('change', radios(id)[0]); },
@@ -131,6 +141,28 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.deepStrictEqual(strip(docs.sam.answers), { D1: a('', 'from B, again') });
     pa = load(docs, storeA); await tick();
     assert.deepStrictEqual([pa.shown('C1'), pa.shown('D1')], [BLANK, { pick: '', note: 'from B, again' }], 'after a reload');
+  });
+
+  // Parts: Robin is asked for the screens only. On the page, as in round, her picks never block or tip a card.
+  await check('Robin, asked for the screens only, never tips a card on the page; her line and the start box show', async () => {
+    const rec = (name, c1, d1) => ({ name, submittedAt: '2026-11-30T10:00:00.000Z', answers: { C1: a(c1, ''), D1: a(d1, '') } });
+    const docs = { alex: rec('Alex', 'Accept', 'A: quantities first'), sam: rec('Sam', 'Accept', 'A: quantities first'), robin: rec('Robin', 'Keep as designed', 'B: dollars from day one') };
+    const p = load(docs, {}, PARTS); await tick();
+    const chip = (id) => p.app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0].find((e) => /^chip /.test(e.className))[0].textContent;
+    const round = () => p.app.find((e) => e.className === 'round')[0].children[0].textContent;
+    assert.deepStrictEqual([chip('c1'), chip('d1')], ['Agreed', 'Agreed'], 'Robin\'s other picks do not open the cards');
+    assert.strictEqual(round(), 'All 2 cards are agreed. Tell Claude the review is ready to finalize.');
+    delete docs.robin; p.hear(); await tick();
+    assert.deepStrictEqual([chip('c1'), chip('d1')], ['Agreed', 'Agreed'], 'Robin not submitting keeps nothing waiting');
+    const line = p.app.find((e) => e.className === 'partline')[0];
+    assert.ok(line.hidden, 'no line before a name is chosen');
+    p.setName('Robin'); await tick();
+    assert.deepStrictEqual([line.hidden, line.textContent], [false, 'Look at the screens only.']);
+    p.setName('Sam'); await tick();
+    assert.ok(line.hidden, 'Sam has no line');
+    const box = p.app.find((e) => /\bstartbox\b/.test(e.className))[0].textContent;
+    assert.ok(box.includes('What this is.') && box.includes('Earlier feedback.') && box.includes('What changed.'), box);
+    assert.strictEqual(load({}, {}).app.find((e) => /\bstartbox\b/.test(e.className)).length, 0, 'a page without start has no start box');
   });
 
   process.exit(failed ? 1 : 0);
