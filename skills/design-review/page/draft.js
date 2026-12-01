@@ -151,3 +151,75 @@ function longNotes(answers) {
   }
   return ids;
 }
+
+/** A reviewer name as the key of its draft and of its saved answers: lowercase words joined by '-', '' for no name. */
+function slug(name) {
+  return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+}
+
+/**
+ * The name field changed. While a name is being typed ('input') nothing changes, so typing "Samantha" never passes
+ * through Sam's draft. When the field is left ('change') the name is set, and the answers made before any name was
+ * chosen, the no-name draft, are joined into that name's draft and deleted, the later edit of each card winning. A
+ * change from one name to another moves nothing. A losing unsent note is added to replaced, when it is given, as
+ * {id, note}, so the page can show it.
+ */
+function nameEvent(local, type, name, replaced) {
+  if (type !== 'change') return local;
+  var key = slug(name), none = local.drafts[''];
+  local.who = name;
+  if (!key || !none || !draftHasContent(none)) return local;
+  var j = joinDrafts(local.drafts[key], none);
+  local.drafts[key] = j.draft;
+  delete local.drafts[''];
+  if (replaced) for (var i = 0; i < j.replaced.length; i++) replaced.push(j.replaced[i]);
+  return local;
+}
+
+function draftHasContent(d) {
+  for (var id in d) if (mergeHas(d, id) && mergeHasContent(d[id])) return true;
+  return false;
+}
+
+function draftJson(v) {
+  return JSON.stringify(v === undefined ? null : v);
+}
+
+/**
+ * This tab's drafts after taking in the copy in browser storage, as another tab of this browser may have written it.
+ * seen is the drafts as this tab last wrote or read them there. Per entry, three ways: one the other tab did not change
+ * keeps this tab's; one it changed is joined with this tab's by joinDrafts, or taken when this tab has none; and one it
+ * took away (a draft moved to a name) is dropped, unless this tab changed it since. So a moved draft never comes back.
+ * Returns {drafts, changed: names whose draft changed, replaced: [{name, id, note}]}. A losing note is listed only when
+ * both tabs changed it: otherwise one was made from the other.
+ */
+function joinStoredDrafts(drafts, seen, stored) {
+  var out = draftCopy(drafts) || {}, s = stored || {}, w0 = seen || {}, names = {}, changed = [], replaced = [], n;
+  for (n in s) if (mergeHas(s, n)) names[n] = 1;
+  for (n in w0) if (mergeHas(w0, n)) names[n] = 1;
+  for (n in names) {
+    if (!mergeHas(names, n)) continue;
+    var was = mergeHas(w0, n) ? w0[n] : undefined, theirs = mergeHas(s, n) ? s[n] : undefined;
+    var ours = mergeHas(out, n) ? out[n] : undefined;
+    if (draftJson(theirs) === draftJson(was)) continue;
+    var w = was || {}, t = theirs || {}, o = ours || {}, next = {}, ids = [], seenId = {}, k, i;
+    [o, t, w].forEach(function (d) { for (var id in d) if (mergeHas(d, id) && !seenId[id]) { seenId[id] = 1; ids.push(id); } });
+    for (i = 0; i < ids.length; i++) {
+      k = ids[i];
+      var wi = mergeHas(w, k) ? w[k] : undefined, ti = mergeHas(t, k) ? t[k] : undefined, oi = mergeHas(o, k) ? o[k] : undefined;
+      if (draftJson(ti) === draftJson(wi)) { if (oi !== undefined) next[k] = oi; continue; }
+      if (ti === undefined) { if (oi !== undefined && draftJson(oi) !== draftJson(wi)) next[k] = oi; continue; }
+      if (oi === undefined) { next[k] = draftCopy(ti); continue; }
+      var j = joinDrafts({ x: oi }, { x: ti });
+      next[k] = j.draft.x;
+      if (j.replaced.length && draftJson(oi) !== draftJson(wi)) replaced.push({ name: n, id: k, note: j.replaced[0].note });
+    }
+    // Nothing left, and one side has no draft for this name: there is none.
+    if (!Object.keys(next).length && (ours === undefined || theirs === undefined)) {
+      if (ours !== undefined) { delete out[n]; changed.push(n); }
+      continue;
+    }
+    if (draftJson(next) !== draftJson(ours)) { out[n] = next; changed.push(n); }
+  }
+  return { drafts: out, changed: changed, replaced: replaced };
+}

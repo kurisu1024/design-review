@@ -17,7 +17,7 @@ ok "page/draft.js exists" '[ -f "$pg/draft.js" ]'
 node - "$pg/merge.js" "$pg/draft.js" >"$tmp/draft.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
 const src = fs.readFileSync(process.argv[2], 'utf8') + '\n' + fs.readFileSync(process.argv[3], 'utf8');
-const L = new Function(src + '\nreturn { mergeAnswers: mergeAnswers, readTimes: readTimes, stamp: stamp, editEntry: editEntry, draftAnswers: draftAnswers, adopt: adopt, joinDrafts: joinDrafts, shouldAdopt: shouldAdopt, longNotes: longNotes, draftHideOldPick: draftHideOldPick, MERGE_TIME_MAX: MERGE_TIME_MAX };')();
+const L = new Function(src + '\nreturn { mergeAnswers: mergeAnswers, readTimes: readTimes, stamp: stamp, editEntry: editEntry, draftAnswers: draftAnswers, adopt: adopt, joinDrafts: joinDrafts, shouldAdopt: shouldAdopt, longNotes: longNotes, draftHideOldPick: draftHideOldPick, MERGE_TIME_MAX: MERGE_TIME_MAX, nameEvent: typeof nameEvent === "function" ? nameEvent : undefined, joinStoredDrafts: typeof joinStoredDrafts === "function" ? joinStoredDrafts : undefined };')();
 let failed = 0;
 const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } };
 const T = 1790000000000, IDS = ['C1', 'D1', 'F1'];
@@ -179,6 +179,96 @@ check('joinDrafts: on a tie the side with content wins, then other (R5)', () => 
 check('joinDrafts: a losing unsent note is kept to show', () => {
   const j = L.joinDrafts({ C1: { pick: '', note: 'first', rev: 1, t: T + 1, u: true } }, { C1: { pick: '', note: 'second', rev: 1, t: T + 2, u: true } });
   assert.deepStrictEqual(j.replaced, [{ id: 'C1', note: 'first' }]);
+});
+
+// Names (Task 6). Typing a name moves nothing; leaving the field (change) sets it. Only the answers made before any
+// name was chosen follow the name, joined into its draft.
+const cp = (v) => JSON.parse(JSON.stringify(v));
+check('Samantha: typing passes through Sam and takes nothing; the change moves only the no-name answers', () => {
+  const sam = { C1: { pick: 'A', note: '', rev: 1, t: T, u: true } }, none = { D1: { pick: 'B', note: '', rev: 1, t: T + 1, u: true } };
+  let local = { who: '', drafts: { sam: cp(sam), '': cp(none) } };
+  for (const typed of ['S', 'Sa', 'Sam', 'Sama', 'Saman', 'Samant', 'Samanth', 'Samantha']) {
+    local = L.nameEvent(local, 'input', typed);
+    assert.deepStrictEqual(local, { who: '', drafts: { sam: sam, '': none } }, 'input ' + typed + ' changed something');
+  }
+  local = L.nameEvent(local, 'change', 'Samantha');
+  assert.strictEqual(local.who, 'Samantha');
+  assert.deepStrictEqual(local.drafts, { sam: sam, samantha: none });
+});
+check('the first name gets the no-name answers, and the newer of two entries for one card wins', () => {
+  const older = { pick: 'A', note: 'before a name', rev: 1, t: T + 1, u: true }, newer = { pick: 'B', note: '', rev: 1, t: T + 2, u: true };
+  const d1 = { pick: 'A', note: '', rev: 1, t: T, u: true };
+  let local = L.nameEvent({ who: '', drafts: { sam: { C1: cp(newer) }, '': { C1: cp(older), D1: cp(d1) } } }, 'change', 'Sam');
+  assert.deepStrictEqual(local.drafts, { sam: { C1: newer, D1: d1 } });
+  local = L.nameEvent({ who: '', drafts: { sam: { C1: cp(older) }, '': { C1: cp(newer) } } }, 'change', 'Sam');
+  assert.deepStrictEqual(local.drafts, { sam: { C1: newer } });
+  const replaced = [];
+  L.nameEvent({ who: '', drafts: { sam: { C1: cp(newer) }, '': { C1: cp(older) } } }, 'change', 'Sam', replaced);
+  assert.deepStrictEqual(replaced, [{ id: 'C1', note: 'before a name' }], 'the losing unsent note is listed to show');
+});
+check('Alex to Sam moves nothing', () => {
+  const alex = { C1: { pick: 'A', note: 'mine', rev: 1, t: T, u: true } };
+  const local = L.nameEvent({ who: 'Alex', drafts: { alex: cp(alex) } }, 'change', 'Sam');
+  assert.strictEqual(local.who, 'Sam');
+  assert.deepStrictEqual(local.drafts, { alex: alex });
+});
+check('a no-name draft with nothing in it stays where it is', () => {
+  const empty = { C1: { pick: '', note: '', rev: 1 } };
+  const local = L.nameEvent({ who: '', drafts: { '': cp(empty) } }, 'change', 'Sam');
+  assert.deepStrictEqual(local.drafts, { '': empty });
+});
+
+// R7: a draft moved to a name never comes back from the copy in browser storage. A tab is {drafts, seen}: seen is the
+// drafts as it last wrote or read them in storage. save() joins storage in, then writes; a storage event joins it in.
+const E = { C1: { pick: 'A', note: 'typed before a name', rev: 1, t: T, u: true } };
+const X = { pick: '', note: 'tab B, later', rev: 1, t: T + 50, u: true };
+function tab(drafts) { return { who: '', drafts: cp(drafts), seen: cp(drafts) }; }
+function save(t, store) { const r = L.joinStoredDrafts(t.drafts, t.seen, store.drafts); t.drafts = r.drafts; store.drafts = cp(t.drafts); t.seen = cp(t.drafts); return r; }
+function hear(t, store) { const r = L.joinStoredDrafts(t.drafts, t.seen, store.drafts); t.drafts = r.drafts; t.seen = cp(store.drafts); return r; }
+function move(t, name) { const l = L.nameEvent({ who: t.who, drafts: t.drafts }, 'change', name); t.who = l.who; t.drafts = l.drafts; }
+check('R7: the moved draft does not come back on the next save, in this tab or the other', () => {
+  const store = { drafts: cp({ '': E }) }, a = tab({ '': E }), b = tab({ '': E });
+  move(a, 'Samantha'); save(a, store);
+  assert.deepStrictEqual(store.drafts, { samantha: E });
+  const r = hear(b, store);
+  assert.deepStrictEqual(b.drafts, { samantha: E }, 'the other tab drops the no-name draft it had not changed');
+  assert.deepStrictEqual(r.changed.sort(), ['', 'samantha']);
+  save(b, store); save(a, store);
+  assert.deepStrictEqual(store.drafts, { samantha: E });
+  assert.deepStrictEqual(a.drafts, { samantha: E });
+});
+check('R7: a tab that edited the no-name draft before it heard of the move gives back only its own edit', () => {
+  const store = { drafts: cp({ '': E }) }, a = tab({ '': E }), b = tab({ '': E });
+  b.drafts[''].D1 = cp(X); save(b, store);           // B writes E and X; A has not heard yet
+  move(a, 'Samantha'); save(a, store);                // A moves E, then joins what B wrote
+  assert.deepStrictEqual(a.drafts, { samantha: E, '': { D1: X } });
+  assert.deepStrictEqual(store.drafts, { samantha: E, '': { D1: X } });
+  hear(b, store); save(b, store); hear(a, store); save(a, store);
+  assert.deepStrictEqual(b.drafts, { '': { D1: X }, samantha: E });
+  assert.deepStrictEqual(store.drafts[''], { D1: X }, 'E is not back under no name');
+  assert.deepStrictEqual(a.drafts[''], { D1: X });
+});
+check('R7: the same race the other way round: B writes after A moved', () => {
+  const store = { drafts: cp({ '': E }) }, a = tab({ '': E }), b = tab({ '': E });
+  move(a, 'Samantha'); save(a, store);
+  b.drafts[''].D1 = cp(X); save(b, store);            // B had not heard of the move
+  assert.deepStrictEqual(store.drafts, { samantha: E, '': { D1: X } });
+  hear(a, store); save(a, store);
+  assert.deepStrictEqual(a.drafts, { samantha: E, '': { D1: X } });
+});
+check('two tabs, one name: the stored join keeps both edits, and a note is listed only when both tabs changed it', () => {
+  const base = { C1: { pick: 'A', note: '', rev: 1, t: T } }, store = { drafts: { sam: cp(base) } }, a = tab({ sam: base }), b = tab({ sam: base });
+  a.drafts.sam.C1 = L.editEntry(a.drafts.sam.C1, { pick: 'A', note: 'from A', rev: 1 }, T + 10);
+  b.drafts.sam.D1 = L.editEntry(undefined, { pick: 'B', note: '', rev: 1 }, T + 20);
+  save(b, store);
+  const r = save(a, store);
+  assert.deepStrictEqual(a.drafts.sam, { C1: a.drafts.sam.C1, D1: b.drafts.sam.D1 });
+  assert.strictEqual(a.drafts.sam.C1.note, 'from A');
+  assert.deepStrictEqual(r.replaced, []);
+  b.drafts.sam.C1 = L.editEntry(b.drafts.sam.C1, { pick: 'A', note: 'from B', rev: 1 }, T + 5);
+  const rb = hear(b, store);
+  assert.strictEqual(b.drafts.sam.C1.note, 'from A', 'the later edit wins');
+  assert.deepStrictEqual(rb.replaced, [{ name: 'sam', id: 'C1', note: 'from B' }]);
 });
 
 // Review Focus 3: Google keeps 4,000 characters of a note.
