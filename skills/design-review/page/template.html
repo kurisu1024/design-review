@@ -237,9 +237,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     if(text.length>65000){e.preventDefault();savedNote='Your notes are too long for one GitHub comment. Shorten them, or use Copy answers and split it.';refresh();return}
     function selectIt(){savedNote='Copying did not work. The comment is selected below. Copy it, then paste it on the issue.';refresh();ui.out.value=text;ui.out.focus();ui.out.select()}
     if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){savedNote='Copied. Paste it as a comment on the issue that just opened, and press Comment.';refresh()},selectIt)}else selectIt()}
-/*}github*/  // What a name that is not on the review is told, at once. The page's store counts anyone who submits; Google and
-  // GitHub count only the reviewers the review's owner listed.
-  var OUTSIDER='You aren\'t on the reviewer list. Your answers still count once you submit.';/*google{*/if(GOOGLE)OUTSIDER='Your answers count only after the review\'s owner adds you.';/*}google*//*github{*/if(ISSUE)OUTSIDER='Your answers count only after the review\'s owner adds you.';/*}github*/
+/*}github*/  // What a name that is not on the review is told, at once. It follows where Submit saves, worked out when it is shown:
+  // the page's store counts anyone who submits (pasted answers too), while Google, and GitHub where the store is not
+  // live, count only the reviewers the review's owner listed.
+  var STORE_COUNTS='You aren\'t on the reviewer list. Your answers still count once you submit.',OWNER_ADDS='';/*owner{*/OWNER_ADDS='Your answers count only after the review\'s owner adds you.';/*}owner*/
+  function outsider(){var owner=false;/*google{*/if(GOOGLE)owner=true;/*}google*//*github{*/if(ISSUE&&mode!=='live')owner=true;/*}github*/return owner?OWNER_ADDS:STORE_COUNTS}
   var SCREENS_ONLY='You\'re asked for the screens only. These decisions are for the others.';
   // ---- small DOM helpers. Every value is set as text; nothing from data or other viewers becomes markup. ----
   function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.appendChild(fmt(text));return n}
@@ -265,7 +267,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     var L={nav:el('nav','index'),toggle:el('button','ghost index-toggle',toggleText),box:document.createElement('input'),ol:el('ol'),none:el('p','meta','You have left something on every one.'),entries:[],open:false};
     L.nav.setAttribute('aria-label',label);L.toggle.type='button';L.toggle.setAttribute('aria-expanded','false');
     L.toggle.addEventListener('click',function(){foldIndex(L,!L.open)});
-    L.box.type='checkbox';add(only,L.box,document.createTextNode('Only ones not seen by you'));L.none.hidden=true;
+    L.only=only;L.box.type='checkbox';add(only,L.box,document.createTextNode('Only ones not seen by you'));L.none.hidden=true;
     // The filter is not an answer: its events stop here, before the page reads the cards.
     L.box.addEventListener('change',function(e){e.stopPropagation();showWho()});L.box.addEventListener('input',function(e){e.stopPropagation()});
     add(L.nav,L.toggle,add(body,only,L.ol,L.none));lists.push(L);return L}
@@ -276,17 +278,18 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function something(a){return !!(a&&((typeof a.pick==='string'&&a.pick)||(typeof a.note==='string'&&a.note)))}
   function initial(n){return String(n).trim().charAt(0).toUpperCase()}
   // An entry is written again only when what it says changed, so typing a note does not rebuild every list.
-  function showWho(){var ppl=people(),d=draft(),mine=savedOf(current),color={};
+  // A person asked for the screens only is asked nothing on the cards: their list has no Not seen by you and no filter.
+  function showWho(){var ppl=people(),d=draft(),mine=savedOf(current),color={},ro=partOf(D,reviewerName()).asks==='screens';
     ppl.forEach(function(p,i){if(!Object.prototype.hasOwnProperty.call(color,p.name))color[p.name]=i%6+1});
-    lists.forEach(function(L){var left=0;
-      L.entries.forEach(function(E){var names=whoLeft(E.id,ppl,shared),seen=something(d[E.id])||something(mine&&mine[E.id]);
+    lists.forEach(function(L){var left=0,skip=!!L.cards&&ro;L.only.hidden=skip;
+      L.entries.forEach(function(E){var names=whoLeft(E.id,ppl,shared),seen=skip||something(d[E.id])||something(mine&&mine[E.id]);
         var key=names.map(function(n){return color[n]+' '+n}).join('\n')+'|'+seen;
         if(E.key!==key){E.key=key;E.who.textContent='';
           names.forEach(function(n,k){var dot=el('span','dot person-'+color[n]);dot.textContent=initial(n);dot.setAttribute('aria-hidden','true');
             if(k)E.who.appendChild(document.createTextNode(', '));E.who.appendChild(add(el('span','person'),dot,document.createTextNode(' '+n)))});
           E.who.hidden=!names.length;E.unseen.hidden=seen}
-        E.li.hidden=L.box.checked&&seen;if(!E.li.hidden)left++});
-      L.none.hidden=!(L.box.checked&&!left)})}
+        E.li.hidden=!skip&&L.box.checked&&seen;if(!E.li.hidden)left++});
+      L.none.hidden=skip||!(L.box.checked&&!left)})}
 
   // ---- who is taking part, and where each card stands: cardState in state.js, the rule round uses too. A person
   // asked for the screens only does not count. Anyone else who submits does. ----
@@ -317,7 +320,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function closeAsk(){var A=ui.ask;asking=false;if(A.open&&typeof A.close==='function')A.close();A.hidden=true}
   function onReview(n){return (D.reviewers||[]).some(function(r){return slug(r)===slug(n)})}
   // A name not on the review is told at once, while it is typed.
-  function askNote(){var n=ui.other.value.trim();ui.askNote.textContent=OUTSIDER;ui.askNote.hidden=!slug(n)||onReview(n)}
+  function askNote(){var n=ui.other.value.trim();ui.askNote.textContent=outsider();ui.askNote.hidden=!slug(n)||onReview(n)}
   // After a name, the page opens on that person's work, unless the address names a place.
   function chooseName(n){delete local.reading;closeAsk();savedNote='';nameChanged(n);if(!location.hash)showTab(defaultTab(),false);refresh()}
   // A typed name that is a reviewer's, in other letters, is that reviewer.
@@ -374,7 +377,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     add(intro,stats);start.appendChild(intro);
 
     var r=el('div','round');ui.round=el('p');ui.keep=el('p','changed','This browser is not keeping your answers. Submit or copy them before you close this page.');ui.keep.hidden=true;add(r,ui.round,ui.keep);decide.appendChild(r);
-    var cardList=makeIndex('Cards','Cards: '+cards.length),cardCol=el('div','column');add(decide,add(el('div','withindex'),cardList.nav,cardCol));
+    var cardList=makeIndex('Cards','Cards: '+cards.length);cardList.cards=true;var cardCol=el('div','column');add(decide,add(el('div','withindex'),cardList.nav,cardCol));
     cards.forEach(function(c){indexEntry(cardList,c.id,'#'+c.id.toLowerCase(),c.id,c.title).a.addEventListener('click',function(){foldIndex(cardList,false)})});
 
     var plan=section('plan','Plan');add(plan,list('ol',D.plan,'prose'));if(D.planNote)add(plan,el('p','prose',D.planNote));start.appendChild(plan);
@@ -413,7 +416,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     ui.out=document.createElement('textarea');ui.out.id='out';ui.out.readOnly=true;ui.out.setAttribute('aria-label','Summary of your answers');add(an,ui.out);
     // The bar says who is answering, with Not you? to open the dialog again, and what a name not on the review is told.
     var bar=el('div','bar');ui.as=el('span','as');ui.notYou=el('button','ghost notyou','Not you?');ui.notYou.type='button';ui.notYou.addEventListener('click',openAsk);
-    ui.outsider=el('p','outsider',OUTSIDER);ui.outsider.hidden=true;ui.status=el('p');/*google{*/if(GOOGLE){ui.submit=el('a','btn','Submit answers');ui.submit.target='_blank';ui.submit.rel='noopener';ui.submit.href='#'}else{/*}google*/ui.submit=el('button',null,'Submit answers');ui.submit.type='button'/*google{*/}/*}google*/;ui.copy=el('button','ghost','Copy answers');ui.copy.type='button';/*github{*/ui.gh=el('a','gh','Submit on GitHub');ui.gh.href=ISSUE+'#new_comment_field';ui.gh.target='_blank';ui.gh.rel='noopener';/*}github*/
+    ui.outsider=el('p','outsider');ui.outsider.hidden=true;ui.status=el('p');/*google{*/if(GOOGLE){ui.submit=el('a','btn','Submit answers');ui.submit.target='_blank';ui.submit.rel='noopener';ui.submit.href='#'}else{/*}google*/ui.submit=el('button',null,'Submit answers');ui.submit.type='button'/*google{*/}/*}google*/;ui.copy=el('button','ghost','Copy answers');ui.copy.type='button';/*github{*/ui.gh=el('a','gh','Submit on GitHub');ui.gh.href=ISSUE+'#new_comment_field';ui.gh.target='_blank';ui.gh.rel='noopener';/*}github*/
     add(bar,ui.as,ui.notYou,ui.outsider,ui.status,ui.submit,/*github{*/ui.gh,/*}github*/ui.copy);add(an,bar);start.appendChild(an);
     tabs.forEach(function(x){placeIds(x.panel,x.name)})
   }
@@ -492,7 +495,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={},answered=0,ppl=people(),d=draft();
     var part=partOf(D,reviewerName()),line=part.line,ro=part.asks==='screens';ui.part.hidden=!line;
     ui.as.textContent='';if(current){var nm=el('b');nm.textContent=who();add(ui.as,document.createTextNode('Answering as '),nm)}else ui.as.textContent='No name chosen yet.';
-    ui.notYou.textContent=current?'Not you?':'Choose your name';ui.outsider.hidden=!current||onReview(who());ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));showCounts(d);showWho();
+    ui.notYou.textContent=current?'Not you?':'Choose your name';ui.outsider.hidden=!current||onReview(who());ui.outsider.textContent=outsider();if(asking)askNote();ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));showCounts(d);showWho();
     cards.forEach(function(c){var u=ui[c.id],st=cardState(c,ppl,shared),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
       u.card.className='card'+(st.s==='waiting'?'':' '+st.s);u.chip.className='chip '+st.s;
       u.chip.textContent=st.s==='agreed'?'Agreed':st.s==='open'?'Not agreed':(st.waiting.length?'Waiting on '+st.waiting.join(', '):'Waiting');
@@ -504,7 +507,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       else if(st.stale.length)u.changed.textContent='This card changed after '+st.stale.join(' and ')+' answered. It needs a fresh answer.';
       showReplaced(u.replaced,c.id);
       // A person asked for the screens only sees the card read-only, and the card says why.
-      u.fs.disabled=ro;u.note.readOnly=ro;u.readonly.hidden=!ro;
+      // A card note of her own not yet sent (one written before a name, say) stays open, so she can change or clear it.
+      u.fs.disabled=ro;u.note.readOnly=ro&&!(draftUnsent(mine)&&mine.note);u.readonly.hidden=!ro;
       if(mine&&mine.pick)answered++});
     var wn=Object.keys(waitNames);
     ui.keep.hidden=!noStore;

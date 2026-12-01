@@ -63,7 +63,8 @@ Dialog.prototype.showModal = function () { this.open = true; };
 Dialog.prototype.close = function () { if (!this.open) return; this.open = false; (this.listeners.close || []).forEach((f) => f({ target: this })); };
 
 // One browser's page. docs is the store, shared by every browser; storage is this browser's own browser storage.
-function load(docs, storage, page, hash) {
+// noStore: the view has no store (claude.use('db') gives nothing), as where shared answers are not available.
+function load(docs, storage, page, hash, noStore) {
   const { DATA, CODE } = page || PLAIN;
   const app = new El('div'), docL = {}, store = storage;
   const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
@@ -82,7 +83,7 @@ function load(docs, storage, page, hash) {
       set: (d) => { docs[id] = JSON.parse(JSON.stringify(d)); Promise.resolve().then(hear); return Promise.resolve(); }
     })
   };
-  const claude = { use: (w) => Promise.resolve(w === 'db' ? { collection: () => coll } : w === 'user' ? { can: () => Promise.resolve(true) } : null) };
+  const claude = { use: (w) => Promise.resolve(w === 'db' ? (noStore ? null : { collection: () => coll }) : w === 'user' ? { can: () => Promise.resolve(true) } : null) };
   function Option(text, value) { const o = new El('option'); o._text = text; o.value = value; return o; }
   // The address: history.replaceState writes the hash, as in a browser.
   const location = { hash: hash || '' }, history = { replaceState: (s, t, h) => { location.hash = h; } };
@@ -117,7 +118,7 @@ function load(docs, storage, page, hash) {
     setName(n) { opened(); press(n ? askButton(n) : askButton('Just reading')); },
     // A name typed in the Someone else box, then Enter. Without enter the name is only typed.
     typeName(n, enter) { opened(); for (let i = 1; i <= n.length; i++) { other.value = n.slice(0, i); ev('input', other); } if (enter !== false) keyOn(other, 'Enter'); },
-    ask, askButton, press, reopen, esc: () => keyOn(ask, 'Escape'),
+    ask, askButton, press, reopen, esc: () => keyOn(ask, 'Escape'), leaveBox: () => ev('change', other),
     askNames: () => ask.find((e) => e.tagName === 'BUTTON').map((e) => e.textContent),
     answeringAs: () => bar.find((e) => e.className === 'as')[0].textContent,
     // What a name not on the review is told: in the dialog while it is typed, and in the bar after. '' when hidden.
@@ -239,25 +240,30 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.deepStrictEqual([p.ask.open, p.answeringAs()], [false, 'Answering as Sam']);
     p.typeName('Jordan', false);
     assert.deepStrictEqual([p.ask.open, p.answeringAs()], [true, 'Answering as Sam'], 'typing commits nothing');
+    p.leaveBox(); await tick();
+    assert.deepStrictEqual([p.ask.open, p.answeringAs()], [true, 'Answering as Sam'], 'leaving the box commits nothing');
     p.typeName('Jordan'); await tick();
     assert.deepStrictEqual([p.ask.open, p.answeringAs()], [false, 'Answering as Jordan']);
     p.typeName('sam'); await tick();
     assert.strictEqual(p.answeringAs(), 'Answering as Sam', 'a typed name on the review is that reviewer');
   });
-  // Problem 1: a store page counts anyone who submits; Google and GitHub count only the reviewers the owner listed.
-  await check('a name not on the review is told at once, worded by how the page saves', async () => {
+  // Problem 1 and R19: the words follow where Submit saves. The store counts anyone who submits, and so do pasted
+  // answers on a plain page with no store; Google, and GitHub where the store is not live, count only listed reviewers.
+  await check('a name not on the review is told at once, worded by where Submit saves', async () => {
     const store = "You aren't on the reviewer list. Your answers still count once you submit.", owner = "Your answers count only after the review's owner adds you.";
-    for (const [page, want] of [[PLAIN, store], [GOOGLE, owner], [GITHUB, owner]]) {
-      const p = load({}, {}, page); await tick();
-      assert.strictEqual(p.told('dialog'), '', 'nothing before a name is typed');
+    const ways = [['plain, live store', PLAIN, false, store], ['plain, no store', PLAIN, true, store], ['Google', GOOGLE, false, owner],
+      ['GitHub, live store', GITHUB, false, store], ['GitHub, no store', GITHUB, true, owner]];
+    for (const [name, page, noStore, want] of ways) {
+      const p = load({}, {}, page, '', noStore); await tick();
+      assert.strictEqual(p.told('dialog'), '', name + ': nothing before a name is typed');
       p.typeName('Jordan', false);
-      assert.strictEqual(p.told('dialog'), want, 'while typing');
+      assert.strictEqual(p.told('dialog'), want, name + ': while typing');
       p.typeName('Sam', false);
-      assert.strictEqual(p.told('dialog'), '', 'a reviewer is told nothing');
+      assert.strictEqual(p.told('dialog'), '', name + ': a reviewer is told nothing');
       p.typeName('Jordan'); await tick();
-      assert.deepStrictEqual([p.answeringAs(), p.told('bar')], ['Answering as Jordan', want], 'in the bar after');
+      assert.deepStrictEqual([p.answeringAs(), p.told('bar')], ['Answering as Jordan', want], name + ': in the bar after');
       p.setName('Alex'); await tick();
-      assert.strictEqual(p.told('bar'), '');
+      assert.strictEqual(p.told('bar'), '', name);
     }
   });
   // Your part: a person asked for the screens only sees the cards read-only, with the reason on each card.
@@ -268,8 +274,19 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     const p = load({}, asWho(PARTS, 'Robin'), PARTS); await tick();
     assert.deepStrictEqual([looks(p, 'c1'), looks(p, 'd1')], [[true, true, line], [true, true, line]]);
     assert.notStrictEqual(p.textarea('screen-F1').readOnly, true, 'the screen note is open');
+    assert.deepStrictEqual([p.entry('Cards', '#c1').unseen, p.entry('Cards', '#d1').unseen, p.entry('Screens', '#screen-F1').unseen], [false, false, true],
+      'she is asked nothing on the cards, so no card says Not seen by you');
     p.setName('Sam'); await tick();
     assert.deepStrictEqual([looks(p, 'c1'), looks(p, 'd1')], [[false, false, ''], [false, false, '']]);
+    assert.strictEqual(p.entry('Cards', '#c1').unseen, true, 'Sam is asked for the cards');
+  });
+  await check('a card note Robin wrote before choosing her name stays open, so she can clear it', async () => {
+    const note = { pick: '', note: 'before a name', rev: 1, t: T, u: true };
+    const p = load({}, { ['design-review:' + JSON.parse(PARTS.DATA).id]: JSON.stringify({ who: '', drafts: { '': { C1: note } } }) }, PARTS); await tick();
+    p.setName('Robin'); await tick();
+    assert.deepStrictEqual([p.textarea('c1').readOnly, p.textarea('c1').value, p.textarea('d1').readOnly], [false, 'before a name', true]);
+    p.type('C1', ''); await tick();
+    assert.deepStrictEqual([p.textarea('c1').readOnly, p.textarea('c1').value], [true, ''], 'cleared, it is read-only like the rest');
   });
 
   // The loss PR 1 exists to stop: two browsers of one person, each touching its own card, both kept.

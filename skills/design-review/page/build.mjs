@@ -222,9 +222,9 @@ function build(a) {
   const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);
   const json = JSON.stringify(d).replace(/</g, '\\u003c').split(LS).join('\\u2028').split(PS).join('\\u2029');
   // Marked parts (see part()): google, the Google save path, kept with a submitUrl. github, the GitHub save path, kept
-  // with an issueUrl. designurl, the link to the full design. screens, the Screens section.
+  // with an issueUrl. owner, words for a save path that counts only the listed reviewers, kept with either. designurl, the link to the full design. screens, the Screens section.
   let tpl2 = readFileSync(join(here, 'template.html'), 'utf8');
-  for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens]]) tpl2 = part(tpl2, name, !!keep);
+  for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['owner', d.submitUrl || d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens]]) tpl2 = part(tpl2, name, !!keep);
   tpl2 = tpl2.replace('/*__GITHUB_TEXT__*/', () => readFileSync(join(here, 'github-text.js'), 'utf8'));
   // Every page gets the merge rule, the draft (edit times, taking in the saved answers, joining tabs) and the tally.
   tpl2 = tpl2.replace('/*__MERGE_JS__*/', () => readFileSync(join(here, 'merge.js'), 'utf8'));
