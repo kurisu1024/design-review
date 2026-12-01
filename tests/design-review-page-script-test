@@ -707,6 +707,24 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.deepStrictEqual([stopped, p.sendState()], [{ change: true, input: true }, before]);
   });
 
+  // A name that is also a property every object has: "constructor" is the only one slug() leaves as it is.
+  await check('the name constructor: choose, type, Submit, reload, with the store connected', async () => {
+    // A real store has no such record before one is sent: this one inherits nothing.
+    const docs = Object.assign(Object.create(null), { sam: { name: 'Sam', answers: { C1: a('Accept', 'sam note') } } }), store = {}, p = load(docs, store, PLAIN); await tick();
+    p.typeName('constructor'); await tick();
+    assert.deepStrictEqual([p.answeringAs(), p.shown('C1'), p.sendState()], ['Answering as constructor', BLANK, { label: 'Nothing to send yet', on: false, line: '' }], 'nothing sent: it does not say Saved');
+    p.pick('C1', 'Accept'); p.type('D1', 'a note'); await tick();
+    assert.strictEqual(p.sendState().label, 'Submit 2 changes');
+    p.submit(); await tick(); await tick();
+    assert.deepStrictEqual([docs.constructor.name, strip(docs.constructor.answers)], ['constructor', { C1: a('Accept', ''), D1: a('', 'a note') }]);
+    assert.deepStrictEqual(p.sendState(), { label: 'Nothing to send yet', on: false, line: 'Saved' });
+    const again = load(docs, store, PLAIN); await tick();
+    assert.deepStrictEqual([again.answeringAs(), again.shown('C1').pick, again.shown('D1').note, again.sendState()], ['Answering as constructor', 'Accept', 'a note', { label: 'Nothing to send yet', on: false, line: '' }]);
+    again.setName('Sam'); await tick();
+    assert.deepStrictEqual(again.shown('C1'), { pick: 'Accept', note: 'sam note' }, "Sam's own answers, with nothing of the other name");
+    assert.strictEqual(again.shown('D1').note, '');
+    assert.deepStrictEqual(Object.keys(Object), [], 'nothing is written on Object itself');
+  });
   // The problem and the proposal come before the questions (0.5.0).
   const startOf = (p) => p.app.find((e) => e.id === 'panel-start')[0];
   const byId = (p, id) => p.app.find((e) => e.id === id)[0];

@@ -564,7 +564,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // new one. t is when the entry was last edited and u that it has not been seen saved: only a real edit sets them, so
   // answers sent from this browser never clear a card it did not touch.
   function who(){return local.who||''}
-  function draft(){return local.drafts[current]||(local.drafts[current]={})}
+  function draft(){if(!mergeHas(local.drafts,current))local.drafts[current]={};return local.drafts[current]}
   // This browser's part of the save times: seven random base-36 characters, kept once per browser.
   function browserId(){var b='';try{b=localStorage.getItem(BROWSER_KEY)||''}catch(e){}
     if(/^[a-z0-9]{7}$/.test(b))return b;
@@ -605,7 +605,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // appear, or that the saved copy came back different, rather than count it as a new change. Only the entries in that
   // link, comment or store write are marked, and only while unchanged since. An entry a later saved copy no longer
   // holds, still as this page sent it, is marked again. ----
-  function markSentAs(name,sent,how){var log=sentLog[name]=sentLog[name]||{};sentHere[name]=true;
+  function markSentAs(name,sent,how){var log=mergeHas(sentLog,name)?sentLog[name]:(sentLog[name]={});sentHere[name]=true;
     for(var id in sent)if(mergeHas(sent,id))log[id]={e:sent[id],via:how};if(remark(name))save()}
   // A marked entry keeps how it was sent (via), so after a reload one sent to the store that the saved copy lacks is
   // still different, and one sent by Google or GitHub still waits to appear (remarkSent in draft.js).
@@ -661,7 +661,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function paintSend(){var path=sendPath(),see=mode==='live'&&canAdopt,link=null;
     // After a read of the saved copy, an answer sent to the store that the copy does not hold is different. One sent
     // by Google or GitHub may still be on its way. Saved only after this page sent, in this visit, and nothing is left.
-    var c=sendTally(draft(),IDS,see?(savedOf(current)||{}):null,path,!!sentHere[current]);
+    var c=sendTally(draft(),IDS,see?(savedOf(current)||{}):null,path,mergeHas(sentHere,current));
     /*google{*/if(GOOGLE)link=linkState==='long'?'longnote':(linkState==='ok'||linkState==='preparing'||linkState==='toolong')?linkState:null;/*}google*/
     var st=submitState({path:path,named:!!current&&current===slug(who()),changes:c.changes,waiting:c.waiting,different:c.different,via:c.via,busy:saving,link:link,storageOk:!noStore,canSee:see,altHint:ALT});
     var main=path==='copy'?ui.copy:ui.submit;/*github{*/if(path==='github')main=ui.gh;/*}github*/
