@@ -262,6 +262,18 @@ try:
        len(lines) == 1 and lines[0].startswith("WRITE t-review alex ") and held(out)["answers"] == newer["answers"]
        and held(out)["submittedAt"] == newer["savedAt"] and held(out)["enteredBy"] == sync.ENTERED_BY)
 
+    # runbook 3 the other way round (R14): the paste comes from a page built before 0.4.0, so it has no SYS1 and
+    # replaced the whole record. The older SYS1 row's times, and the record this sync wrote from it, must not undo it.
+    out, page = os.path.join(tmp, "rb3pre"), os.path.join(tmp, "rb3pre-page")
+    older = row(200, timed("aaaaaaa", {"C1": 100}, C1=pick("Accept")))
+    sync.run(path, out, people=[older])
+    os.makedirs(os.path.join(page, "reviewers"))
+    json.dump({"name": "Alex", "submittedAt": iso(T + 5000), "enteredBy": "Claude, from pasted text", "answers": {"C1": pick("Discuss")}},
+              open(os.path.join(page, "reviewers", "alex.json"), "w"))
+    lines = sync.run(path, out, everything=True, people=[older], page=page)
+    ok("an older SYS1 row after a newer paste without SYS1 keeps the paste: KEEP",
+       lines == ["KEEP t-review alex: the page already has these answers"] and held(out)["answers"] == {"C1": pick("Discuss")})
+
     out, page = os.path.join(tmp, "two-pages"), os.path.join(tmp, "two-pages-page")
     paste(page)
     lines = sync.run(path, out, people=[row(600, timed("aaaaaaa", {"D1": 550}, D1=pick("B")))], page=page)

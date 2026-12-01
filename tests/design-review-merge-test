@@ -55,7 +55,7 @@ function record(r) {
   const answers = {};
   if (r.times !== null || r.sys1) answers.SYS1 = { pick: '', note: sys1(r), rev: 1 };
   for (const id of Object.keys(r.answers)) answers[id] = { pick: r.answers[id][0], note: r.answers[id][1], rev: r.answers[id][2] };
-  const out = { name: r.name || 'Sam', submittedAt: new Date(B + r.at).toISOString() };
+  const out = { name: r.name || 'Sam', submittedAt: r.submittedAt !== undefined ? r.submittedAt : new Date(B + r.at).toISOString() };
   if (r.by) out.enteredBy = r.by;
   out.answers = answers;
   return out;
@@ -127,6 +127,8 @@ def in_order(answers):
     return (["SYS1"] if "SYS1" in answers else []) + sorted(i for i in answers if i != "SYS1")
 
 
+if merge.MERGE_TIME_MIN != 36 ** 7 or merge.MERGE_TIME_MAX != 36 ** 8 - 1:
+    fail("the time range is 36^7 to 36^8 - 1")
 for c in doc["cases"]:
     before = json.dumps([c["saved"], c["incoming"]])
     got = merge.merge_record(c["saved"], c["incoming"])

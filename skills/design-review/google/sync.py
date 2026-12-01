@@ -215,12 +215,13 @@ def page_record(page, key):
 
 def fold_held(saved, held):
     """Folds the record this sync wrote before into the page's. It is a saved copy, so unlike a row its times are
-    never lowered to its submittedAt. Otherwise merge.merge_record's rule: held without SYS1 and older than the page's
-    record leaves that unchanged, and submittedAt and enteredBy come from the later record, held on a tie."""
+    never lowered to its submittedAt. Otherwise merge.merge_record's rule: held older than the page's record leaves
+    that unchanged when either has no SYS1, and submittedAt and enteredBy come from the later record, held on a tie."""
     if not isinstance(saved, dict):
         return copy.deepcopy(held)
     saved_at, held_at = merge.time_of(saved.get("submittedAt")), merge.time_of(held.get("submittedAt"))
-    if merge.read_times(held.get("answers")) is None and held_at < saved_at:
+    held_times = merge.read_times(held.get("answers"))
+    if held_at < saved_at and (held_times is None or (held_times and merge.read_times(saved.get("answers")) is None)):
         return copy.deepcopy(saved)
     out = copy.deepcopy(held)
     out["answers"] = merge.merge_answers(saved.get("answers"), held.get("answers"), 0)

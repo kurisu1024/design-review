@@ -107,16 +107,17 @@ def merge_answers(saved, incoming, at):
 
 
 def merge_record(saved, incoming):
-    """Merges an incoming record ({name, submittedAt, enteredBy?, answers}) into the saved one, or None. Incoming
-    without SYS1 and older than the saved record leaves it unchanged. Else the answers merge at incoming's submittedAt,
-    the name is incoming's, and submittedAt and enteredBy come from the later record, incoming on a tie."""
+    """Merges an incoming record ({name, submittedAt, enteredBy?, answers}) into the saved one, or None. An incoming
+    record older than the saved one leaves it unchanged when either has no SYS1: incoming without SYS1 is out of date,
+    and a saved record without SYS1 replaced every answer after incoming was sent. Else the answers merge at incoming's
+    submittedAt, the name is incoming's, and submittedAt and enteredBy come from the later record, incoming on a tie."""
     in_at = time_of(incoming.get("submittedAt"))
     out = copy.deepcopy(incoming)
     if not isinstance(saved, dict):
         out["answers"] = merge_answers(None, incoming.get("answers"), in_at)
         return out
-    saved_at = time_of(saved.get("submittedAt"))
-    if read_times(incoming.get("answers")) is None and in_at < saved_at:
+    saved_at, in_times = time_of(saved.get("submittedAt")), read_times(incoming.get("answers"))
+    if in_at < saved_at and (in_times is None or (in_times and read_times(saved.get("answers")) is None)):
         return copy.deepcopy(saved)
     out["answers"] = merge_answers(saved.get("answers"), incoming.get("answers"), in_at)
     if saved_at > in_at:

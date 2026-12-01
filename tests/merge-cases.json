@@ -1,5 +1,5 @@
 {
-  "about": "Shared cases for page/merge.js and google/merge.py. A record is {at, by?, name?, browser, answers: {id: [pick, note, rev]}, times: {id: time} | null, sys1?}. Times and at are offsets from base. times null means no SYS1; sys1 gives SYS1's note as written. Each case runs mergeRecord(saved, incoming) and expects result.",
+  "about": "Shared cases for page/merge.js and google/merge.py. A record is {at, by?, name?, browser, answers: {id: [pick, note, rev]}, times: {id: time} | null, sys1?, submittedAt?}. Times and at are offsets from base. times null means no SYS1; sys1 gives SYS1's note as written; submittedAt is written as given, in place of at. Each case runs mergeRecord(saved, incoming) and expects result.",
   "base": 1790000000000,
   "cases": [
     {"name": "1 two browsers",
@@ -85,7 +85,19 @@
     {"name": "21 unreadable saved SYS1 counts as no times (R1)",
      "saved": {"at": 900, "browser": "aaaa111", "answers": {"C1": ["A", "", 1], "D1": ["Y", "a note", 1]}, "times": null, "sys1": "times2 aaaa111 C1:mubbs7i8"},
      "incoming": {"at": 1000, "browser": "bbbb222", "answers": {"C1": ["B", "", 1]}, "times": {"C1": 100}},
-     "result": {"at": 1000, "browser": "bbbb222", "answers": {"C1": ["B", "", 1], "D1": ["Y", "a note", 1]}, "times": {"C1": 100}}}
+     "result": {"at": 1000, "browser": "bbbb222", "answers": {"C1": ["B", "", 1], "D1": ["Y", "a note", 1]}, "times": {"C1": 100}}},
+    {"name": "22 newer no-SYS1 record after an older timed row (R14)",
+     "saved": {"at": 5000, "by": "Claude, from pasted text", "browser": "aaaa111", "answers": {"C1": ["Keep as designed", "", 1]}, "times": null},
+     "incoming": {"at": 200, "browser": "bbbb222", "answers": {"C1": ["Accept", "", 1]}, "times": {"C1": 100}},
+     "result": {"at": 5000, "by": "Claude, from pasted text", "browser": "aaaa111", "answers": {"C1": ["Keep as designed", "", 1]}, "times": null}},
+    {"name": "23 at of 0: an unreadable submittedAt lowers no time",
+     "saved": {"at": 900, "browser": "aaaa111", "answers": {"C1": ["A", "", 1]}, "times": {"C1": 100}},
+     "incoming": {"at": 0, "submittedAt": "not a time", "browser": "bbbb222", "answers": {"C1": ["B", "", 1]}, "times": {"C1": 5000}},
+     "result": {"at": 900, "browser": "bbbb222", "answers": {"C1": ["B", "", 1]}, "times": {"C1": 5000}}},
+    {"name": "24 incoming answers with no content: untimed loses, later is a clear",
+     "saved": {"at": 900, "browser": "aaaa111", "answers": {"C1": ["A", "", 1], "D1": ["B", "", 1]}, "times": {"C1": 100, "D1": 100}},
+     "incoming": {"at": 1000, "browser": "bbbb222", "answers": {"C1": ["", "", 2], "D1": ["", "", 1]}, "times": {"D1": 200}},
+     "result": {"at": 1000, "browser": "bbbb222", "answers": {"C1": ["A", "", 1]}, "times": {"C1": 100, "D1": 200}}}
   ],
   "format": [
     {"name": "a valid SYS1", "note": "times1 k7fq2xm C1:mx2i4g00 D1:mx2i9k1a F2:mx2j0b3c",

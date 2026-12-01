@@ -99,9 +99,11 @@ function mergeAnswers(saved, incoming, at) {
 }
 
 /**
- * Merges an incoming record ({name, submittedAt, enteredBy?, answers}) into the saved one, or null. Incoming without
- * SYS1 and older than the saved record leaves it unchanged. Else the answers merge at incoming's submittedAt, the name
- * is incoming's, and submittedAt and enteredBy come from the later record, incoming on a tie.
+ * Merges an incoming record ({name, submittedAt, enteredBy?, answers}) into the saved one, or null. An incoming record
+ * older than the saved one leaves it unchanged when either has no SYS1: incoming without SYS1 is out of date, and a
+ * saved record without SYS1 replaced every answer after incoming was sent, so incoming's older times must not undo it.
+ * Else the answers merge at incoming's submittedAt, the name is incoming's, and submittedAt and enteredBy come from the
+ * later record, incoming on a tie.
  */
 function mergeRecord(saved, incoming) {
   var inAt = mergeTimeOf(incoming.submittedAt), out = mergeCopy(incoming);
@@ -109,8 +111,8 @@ function mergeRecord(saved, incoming) {
     out.answers = mergeAnswers(null, incoming.answers, inAt);
     return out;
   }
-  var savedAt = mergeTimeOf(saved.submittedAt);
-  if (readTimes(incoming.answers) === null && inAt < savedAt) return mergeCopy(saved);
+  var savedAt = mergeTimeOf(saved.submittedAt), inTimes = readTimes(incoming.answers);
+  if (inAt < savedAt && (inTimes === null || (inTimes && readTimes(saved.answers) === null))) return mergeCopy(saved);
   out.answers = mergeAnswers(saved.answers, incoming.answers, inAt);
   if (savedAt > inAt) {
     var fields = ['submittedAt', 'enteredBy'];
