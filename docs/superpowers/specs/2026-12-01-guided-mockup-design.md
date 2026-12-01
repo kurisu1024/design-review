@@ -225,6 +225,21 @@ A pin is one entry in the reviewer's answers. The words come first, so that a pe
 
 **Drafts.** Pins made with no name move to the next name chosen, with the rest of that draft. They can't meet another pin, because a number is used once. Every keystroke is kept in the browser, and a republish restores the note being typed.
 
+## Hidden picks
+
+Asked for by the user on December 1, 2026, for PR 4. Seeing another person's pick changes one's own.
+
+- A review with `"blind": true` hides other people's picks on Decisions until everyone who decides has a saved pick on every card, at any version, or the user says so. The user's word is `"reveal": true` in `review.json` and a republish. The skill sets `blind` on every new review, and adds it to a page that's already shared only on the user's yes for that page. Without `blind`, nothing changes.
+- **Hidden,** from every viewer, the author included: each pick and its name on an option, notes on cards, **Agreed** and **Not agreed**, the color of a card's edge, and how many cards are agreed. A viewer's own pick and note always show.
+- **Shown:** who has answered a card, who hasn't, and one line at the top: "Other people's picks are hidden until everyone has answered every card, or the review's owner shows them. Sam has answered 12 of 20. Alex has answered 0 of 20." A card says "Waiting on Sam" or, when all have answered it, "Answered by everyone".
+- Screen notes and spots aren't picks. They aren't hidden.
+- A person asked for the screens only, or not on the list, doesn't count for showing them. Their picks are hidden and shown with the rest.
+- Nobody who decides is ever none: `build` refuses a blind review with nobody asked for all of it, as it does today for any review.
+- **Once shown, they stay shown.** A card that's added or reworked afterwards would hide them again, so the skill sets `reveal` in the same rebuild.
+- `round` hides them too, in what it prints and in the file it writes, until then. `--show` prints them, and writes no file.
+- It hides them on the page, and no more. A signed-in viewer who reads the page's store by hand can see them, and a GitHub comment shows its writer's picks to everyone who can read the issue. On a blind review the page says the second beside Submit on GitHub, until they're shown.
+- The page tells from the saved answers it can see. A signed-out page has no one else's, so it shows none either way.
+
 ## Who sees whose notes
 
 | Viewer | Sees others' notes | Saves with | From |

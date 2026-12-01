@@ -2,18 +2,21 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** On a step of the mock-up and on a picture, a reviewer marks a spot or an area and writes a comment there, and the people who run the review read it.
+**Goal:** On a step of the mock-up and on a picture, a reviewer marks a spot or an area and writes a comment there, and the people who run the review read it. On Decisions, other people's picks stay hidden until everyone has answered, or the user says so.
 
 **Architecture:** A pin is one entry in the reviewer's answers, under an id that the deployed Google script already keeps. The pure rules are in a new `page/pins.js`, inlined like `guide.js`: the packed text, ids and numbers, limits, what to send, positions, and whether a pin may be drawn. `google/pins.py` is the pattern and the reader in Python, and both run the same cases. Every save path learns pins before the page makes any. The template draws marking, pins and the notes panel in one marked part, `pins`, used by both styles through one small adapter each.
 
 **Tech Stack:** Node with no dependencies, plain browser JavaScript and CSS, Python 3.9, bash tests with `jq`.
 
-**Spec:** `docs/superpowers/specs/2026-12-01-guided-mockup-design.md`, sections **Spots and notes**, **A pin**, **Safety** and **Constraints**.
+**Spec:** `docs/superpowers/specs/2026-12-01-guided-mockup-design.md`, sections **Spots and notes**, **A pin**, **Hidden picks**, **Safety** and **Constraints**.
 
-**Scope.** This pull request: pins in every save path, marking on steps and pictures, areas, the notes panel, All notes, other people's pins for a signed-in viewer, the round report, the skill. Not here: replies, `build --answers` (other people's pins for a signed-out viewer), the pins of a viewer's other browser while signed out, and everything for agents. The spec had replies and `--answers` in the same pull request. They move to PR 5 (0.8.0), and agents move to PR 6 (0.9.0), so that marking ships first. The packed line already carries a reply target, so nothing is changed twice. Task 7 updates the spec's rollout.
+**Approved:** by the user on December 1, 2026, to be built by one session with one fresh review of the whole branch at the end. Use superpowers:executing-plans.
+
+**Scope.** This pull request: pins in every save path, marking on steps and pictures, areas, the notes panel, All notes, other people's pins for a signed-in viewer, the round report, hidden picks, the skill. Not here: replies, `build --answers` (other people's pins for a signed-out viewer), the pins of a viewer's other browser while signed out, and everything for agents. The spec had replies and `--answers` in the same pull request. They move to PR 5 (0.8.0), and agents move to PR 6 (0.9.0), so that marking ships first. The packed line already carries a reply target, so nothing is changed twice. Task 8 updates the spec's rollout.
 
 ## Global Constraints
 
+- A review without `"blind": true` shows picks as before, and hidden picks share no code path with pins: either works without the other. A test proves that its page carries none of `blind{`, `}blind`, `are hidden until`.
 - A review without `"pins": true` builds and behaves as before. Byte-identical to 0.6.1: `markdown` and `round` output, and the page's `<title>` line and data block. A test proves that such a page carries none of `pins{`, `}pins`, `Mark a spot`, `pinPack`.
 - The deployed Google script isn't changed, and neither is the merge rule: no line of `Code.gs`, `merge.js` or `merge.py` changes.
 - 17 px text, 44 px controls, 7:1 contrast in both themes, no meaning by color alone.
@@ -151,17 +154,41 @@
 - [ ] **Step 2: Run it.** Expected: FAIL. - [ ] **Step 3: Implement.** - [ ] **Step 4: Run it.** Expected: ok.
 - [ ] **Step 5: Commit** `Pins: marked spots in the round report`
 
-### Task 7: The skill, the docs, and the version
+### Task 7: Hidden picks
+
+**Files:**
+- Modify: `skills/design-review/page/state.js`, `skills/design-review/page/template.html` (`refresh`, `showOthers`, the words beside Submit on GitHub, the two `ui.how` texts that say everyone sees the picks), `skills/design-review/page/build.mjs` (`check`, `build`'s `blind` part, `round`, `markdown` only if it names picks)
+- Test: `tests/design-review-page-script-test`, `tests/design-review-page-test`, `tests/design-review-test`
+
+**Interfaces (Produces),** in `state.js`:
+- `picksHidden(d, people, docs) -> boolean`: `d.blind === true`, `d.reveal !== true`, and some person who counts and is on `d.reviewers` lacks a saved pick, of any version, on some card.
+- `answeredCount(cards, doc) -> number`: the cards this record has a pick on.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `picksHidden`: no `blind`, false. Blind with nobody's answers, true. One of two people done with every card, true. Both, false. Both but one card of one person blank, true. A pick at an older version counts. A person asked for the screens only, and one not on the list, change nothing either way. `reveal: true`, false. `reveal: "yes"` and `blind: "yes"` are refused by `build`, `blind: true or left out`.
+  - The page, hidden, with two people's records in the store, as a third, as one of them, and with no name: no other name on an option, no other note on a card, no `Agreed` or `Not agreed`, no `agreed` or `open` class on a card, and no text anywhere in the page's elements that holds the other person's pick's label beside their name, or their note. The viewer's own pick and note show. The line and the per-person counts are exact. The dots in the list are there.
+  - The store then gains the last pick: everything shows with no reload, as it does today. A snapshot that loses it hides them again.
+  - Screen notes and pins of others show while picks are hidden.
+  - A signed-out page shows the line without counts: "Other people's picks are hidden until everyone has answered every card, or the review's owner shows them."
+  - `round` hidden: no pick, no card note, no **Not agreed** section, `Waiting on` and who answered how many, and its `RESULT` line reads `RESULT: OPEN hidden=1 cards=20`, with no counts. `-o` writes the same. `--show` prints today's report and refuses `-o`. Shown: byte-identical to a review with no `blind`.
+  - The words beside Submit on GitHub are there when hidden, and gone when shown.
+- [ ] **Step 2: Run the three files.** Expected: FAIL, `picksHidden is not defined`.
+- [ ] **Step 3: Implement.** One call to `picksHidden` in `refresh`, passed down. Nothing hides by style: what's hidden isn't in the page's elements.
+- [ ] **Step 4: Run `scripts/check`.** Expected: nine files pass.
+- [ ] **Step 5: Commit** `Hidden picks on Decisions, until everyone has answered`
+
+### Task 8: The skill, the docs, and the version
 
 **Files:** Modify: `skills/design-review/SKILL.md`, `skills/design-review/page/review-json.md`, `skills/design-review/google/setup.md`, `.claude-plugin/plugin.json`, the spec's Rollout, Runbook and Goals. Test: `tests/design-review-test`
 
-- [ ] **Step 1: Write the failing test:** version `0.7.0`, and the skill names `"pins": true`, the intake question (pictures, a guided mock-up, or both), the sharing warning, `CHECK PIN`, and restarting the watcher from 0.7.0 before any page with pins goes up.
-- [ ] **Step 2: Run it.** Expected: FAIL. - [ ] **Step 3: Write them.** The skill sets `"pins": true` on a new review with screens or a mock-up, and adds it to a page that's already shared only on the user's yes for that page. The watcher that runs refuses a row with a pin until it's restarted from 0.7.0, picks included. The spec's rollout gets PR 4 as marking, PR 5 (0.8.0) as replies and `--answers`, and PR 6 (0.9.0) as agents. Runbook 11 moves to PR 5.
+- [ ] **Step 1: Write the failing test:** version `0.7.0`, and the skill names `"pins": true`, the intake question (pictures, a guided mock-up, or both), the sharing warning, `CHECK PIN`, `"blind": true`, `"reveal": true`, and restarting the watcher from 0.7.0 before any page with pins goes up.
+- [ ] **Step 2: Run it.** Expected: FAIL. - [ ] **Step 3: Write them.** The skill sets `"blind": true` on every new review, tells the user who has answered how many and not what, sets `"reveal": true` on the user's word or in the rebuild that adds or reworks a card after everyone has answered, and never posts a round report made with `--show`. It sets `"pins": true` on a new review with screens or a mock-up, and adds it to a page that's already shared only on the user's yes for that page. The watcher that runs refuses a row with a pin until it's restarted from 0.7.0, picks included. The spec's rollout gets PR 4 as marking, PR 5 (0.8.0) as replies and `--answers`, and PR 6 (0.9.0) as agents. Runbook 11 moves to PR 5.
 - [ ] **Step 4: Run `scripts/check`.** Expected: nine files pass.
 - [ ] **Step 5: Commit** `0.7.0: spots and notes`
 
-### Task 8: By hand, and one fresh review
+### Task 9: By hand, and one fresh review
 
+- [ ] Walk hidden picks on a private sample page: two people, one card left blank, then answered, then `reveal`.
 - [ ] Walk runbook 7, 9, 10 and 12 of the spec on a private sample page, at 1440, 720 x 450 and 390 x 844, in both themes. Two browsers means two browser profiles, not two tabs. Use a throwaway Google script or the tests' runner, never the user's. Runbook 8, someone who has never seen the page marks a spot with no help, is the user's to run: say that it wasn't.
 - [ ] Measure, and write in the spec's **Not verified** in place of the guess: how many pins of 80 characters fit the 7,000-character link.
 - [ ] One fresh reviewer for the whole branch, given the spec, this plan and the diff. Critical and Important findings are fixed on this branch, test first, and the reviewer checks the fixes before the branch is handed over.
