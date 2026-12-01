@@ -24,14 +24,18 @@ mkdir -p "$tmp/sh/screens"; for f in F1 F2 F3; do printf 'png' >"$tmp/sh/screens
 jq '.screens={items:[{id:"F1",title:"First",image:"screens/F1.png"},{id:"F2",title:"Second",image:"screens/F2.png"},{id:"F3",title:"Third",image:"screens/F3.png"}]}' "$ex" >"$tmp/sh/review.json"
 node "$b" build "$tmp/sh/review.json" -o "$tmp/shots.html" >/dev/null 2>&1
 ok "the page with three screens builds" '[ -s "$tmp/shots.html" ]'
+# The same review saved through Google, and through GitHub, for what a name not on the review is told.
+jq '.submitUrl="https://example.test/macros/s/x/exec"' "$ex" >"$tmp/google.json"; node "$b" build "$tmp/google.json" -o "$tmp/google.html" >/dev/null 2>&1
+jq '.issueUrl="https://github.com/o/r/issues/1"' "$ex" >"$tmp/github.json"; node "$b" build "$tmp/github.json" -o "$tmp/github.html" >/dev/null 2>&1
+ok "the Google and GitHub pages build" '[ -s "$tmp/google.html" ] && [ -s "$tmp/github.html" ]'
 
-node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" >"$tmp/page.out" 2>&1 <<'JS'
+node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" >"$tmp/page.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
 function pageOf(file) {
   const html = fs.readFileSync(file, 'utf8'), parts = html.split('<script>');
   return { DATA: /<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(html)[1], CODE: parts[parts.length - 1].split('</script>')[0] };
 }
-const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]);
+const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]);
 
 // ---- the fake page: elements as plain objects, events sent by hand ----
 function El(tag) {
@@ -85,8 +89,15 @@ function load(docs, storage, page, hash) {
   new Function('window', 'document', 'localStorage', 'navigator', 'Option', 'crypto', 'location', 'history', CODE)(
     { claude, addEventListener() {}, localStorage, matchMedia: () => ({ matches: false }) }, document, localStorage, {}, Option, require('crypto').webcrypto, location, history);
   const ev = (type, target) => (docL[type] || []).forEach((f) => f({ target }));
-  const sel = app.find((e) => e.tagName === 'SELECT')[0];
-  const other = app.find((e) => e.tagName === 'INPUT' && e.attrs['aria-label'] === 'Your name')[0];
+  // Who are you: the dialog at the top of the page, its buttons by name, its box for Someone else, and in the bar the
+  // name answering and the button that reopens the dialog.
+  const ask = app.find((e) => e.tagName === 'DIALOG')[0], bar = app.find((e) => e.className === 'bar')[0];
+  const other = ask.find((e) => e.tagName === 'INPUT' && e.type === 'text')[0];
+  const askButton = (n) => ask.find((e) => e.tagName === 'BUTTON' && e.textContent === n)[0];
+  const reopen = bar.find((e) => e.tagName === 'BUTTON' && /\bnotyou\b/.test(e.className))[0];
+  const press = (el) => el.listeners.click.forEach((f) => f({ target: el, preventDefault() {} }));
+  const keyOn = (el, k) => (el.listeners.keydown || []).forEach((f) => f({ key: k, target: el, preventDefault() {} }));
+  const opened = () => { if (!ask.open) press(reopen); };
   const radios = (id) => app.find((e) => e.tagName === 'INPUT' && e.type === 'radio' && e.name === id);
   const note = (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id.toLowerCase())[0].find((e) => e.tagName === 'TEXTAREA')[0];
   const btn = app.find((e) => e.tagName === 'BUTTON' && /^Submit answers$/.test(e.textContent))[0];
@@ -102,8 +113,16 @@ function load(docs, storage, page, hash) {
     key(k) { tablist.listeners.keydown.forEach((f) => f({ key: k, target: on()[0], preventDefault() {} })); },
     clickTab(n) { tabEls().filter((t) => t.id === 'tab-' + n)[0].listeners.click.forEach((f) => f({ preventDefault() {} })); },
     noteOn(id, t) { const n = app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0].find((e) => e.tagName === 'TEXTAREA')[0]; n.value = t; ev('input', n); },
-    setName(n) { sel.value = n; ev('change', sel); },
-    typeName(n) { for (let i = 1; i <= n.length; i++) { other.value = n.slice(0, i); ev('input', other); } ev('change', other); },
+    // A name chosen in the dialog, opened by Not you? when it is closed. '' is Just reading.
+    setName(n) { opened(); press(n ? askButton(n) : askButton('Just reading')); },
+    // A name typed in the Someone else box, then Enter. Without enter the name is only typed.
+    typeName(n, enter) { opened(); for (let i = 1; i <= n.length; i++) { other.value = n.slice(0, i); ev('input', other); } if (enter !== false) keyOn(other, 'Enter'); },
+    ask, askButton, press, reopen, esc: () => keyOn(ask, 'Escape'),
+    askNames: () => ask.find((e) => e.tagName === 'BUTTON').map((e) => e.textContent),
+    answeringAs: () => bar.find((e) => e.className === 'as')[0].textContent,
+    // What a name not on the review is told: in the dialog while it is typed, and in the bar after. '' when hidden.
+    told: (where) => { const t = (where === 'bar' ? bar : ask).find((e) => e.className === 'outsider')[0]; return t.hidden ? '' : t.textContent; },
+    card: (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0],
     pick(id, v) { radios(id).forEach((r) => { r.checked = r.value === v; }); ev('change', radios(id)[0]); },
     type(id, t) { note(id).value = t; ev('input', note(id)); },
     shown(id) { const r = radios(id).filter((x) => x.checked)[0]; return { pick: r ? r.value : '', note: note(id).value }; },
@@ -143,6 +162,8 @@ const people = () => ({
   alex: { name: 'Alex', submittedAt: '2026-11-30T10:00:00.000Z', answers: { SYS1: { pick: '', note: 'times1 ccccccc C1:' + t36(100), rev: 1 }, C1: a('Keep as designed', 'alex note') } }
 });
 const strip = (answers) => { const o = {}; for (const k of Object.keys(answers)) if (k !== 'SYS1') o[k] = answers[k]; return o; };
+// A browser where this name was chosen before.
+const asWho = (page, who) => ({ ['design-review:' + JSON.parse(page.DATA).id]: JSON.stringify({ who, drafts: {} }) });
 
 let failed = 0;
 async function check(name, fn) { try { await fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } }
@@ -165,13 +186,90 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   await check('Someone else: a card answered before the name is typed is the only answer Robin gets', async () => {
     const docs = people(), p = load(docs, {}); await tick();
     p.setName('Sam'); await tick();
-    p.setName('*'); await tick();
-    assert.deepStrictEqual([p.shown('C1'), p.shown('D1')], [BLANK, BLANK], 'with no name typed yet the cards are blank');
+    p.setName(''); await tick();
+    assert.deepStrictEqual([p.shown('C1'), p.shown('D1')], [BLANK, BLANK], 'with no name the cards are blank');
     p.pick('C1', 'Discuss'); await tick();
+    p.typeName('Robin', false); await tick();
+    assert.deepStrictEqual(p.shown('C1'), { pick: 'Discuss', note: '' }, 'typing a name moves nothing');
     p.typeName('Robin'); await tick();
     p.submit(); await tick(); await tick();
     assert.ok(docs.robin, 'Robin\'s answers are saved');
     assert.deepStrictEqual(strip(docs.robin.answers), { C1: a('Discuss', '') });
+  });
+
+  // Who are you (Task 13). The first visit asks, with a button per reviewer, Someone else and Just reading. A name is
+  // committed by nameEvent('change'), so the answers made with no name follow it. The browser keeps the answer.
+  await check('the first visit asks; the focus starts on the first name, and a name commits, opens that person\'s work and is kept', async () => {
+    const docs = {}, store = {}, p = load(docs, store, PARTS); await tick();
+    assert.deepStrictEqual([p.ask.open, p.askNames()], [true, ['Alex', 'Sam', 'Robin', 'Use this name', 'Just reading']]);
+    assert.strictEqual(p.active(), p.askButton('Alex'), 'the focus is on the first name');
+    p.setName('Robin'); await tick();
+    assert.deepStrictEqual([p.ask.open, p.answeringAs(), p.reopen.textContent, p.selected()], [false, 'Answering as Robin', 'Not you?', 'screens']);
+    const again = load(docs, store, PARTS); await tick();
+    assert.deepStrictEqual([again.ask.open, again.answeringAs(), again.selected()], [false, 'Answering as Robin', 'screens'], 'a reload does not ask again');
+  });
+  await check('answers made before a name follow the name chosen, and a change to another name moves nothing', async () => {
+    const docs = {}, p = load(docs, {}); await tick();
+    p.esc(); await tick();
+    assert.deepStrictEqual([p.ask.open, p.answeringAs()], [false, 'No name chosen yet.']);
+    p.pick('C1', 'Accept'); p.type('C1', 'before a name'); await tick();
+    p.setName('Sam'); await tick();
+    assert.deepStrictEqual(p.shown('C1'), { pick: 'Accept', note: 'before a name' });
+    p.setName('Alex'); await tick();
+    assert.deepStrictEqual(p.shown('C1'), BLANK, 'Alex gets nothing of Sam\'s');
+    p.setName('Sam'); await tick();
+    assert.deepStrictEqual(p.shown('C1'), { pick: 'Accept', note: 'before a name' }, 'Sam keeps them');
+  });
+  await check('Just reading is kept; Esc is just reading for this visit only', async () => {
+    const kept = {}, p = load({}, kept); await tick();
+    p.press(p.askButton('Just reading')); await tick();
+    assert.deepStrictEqual([p.ask.open, p.answeringAs(), p.selected()], [false, 'No name chosen yet.', 'start']);
+    assert.strictEqual(load({}, kept).ask.open, false, 'a reload does not ask again');
+    const once = {}, q = load({}, once); await tick();
+    q.esc(); await tick();
+    assert.strictEqual(q.ask.open, false);
+    assert.strictEqual(load({}, once).ask.open, true, 'the next visit asks again');
+  });
+  await check('Not you? reopens the dialog, Esc leaves the name as it was, and Enter in the box commits a typed name', async () => {
+    const p = load({}, asWho(PLAIN, 'Sam')); await tick();
+    assert.deepStrictEqual([p.ask.open, p.answeringAs()], [false, 'Answering as Sam']);
+    p.press(p.reopen);
+    assert.deepStrictEqual([p.ask.open, p.active()], [true, p.askButton('Alex')]);
+    p.esc();
+    assert.deepStrictEqual([p.ask.open, p.answeringAs()], [false, 'Answering as Sam']);
+    p.typeName('Jordan', false);
+    assert.deepStrictEqual([p.ask.open, p.answeringAs()], [true, 'Answering as Sam'], 'typing commits nothing');
+    p.typeName('Jordan'); await tick();
+    assert.deepStrictEqual([p.ask.open, p.answeringAs()], [false, 'Answering as Jordan']);
+    p.typeName('sam'); await tick();
+    assert.strictEqual(p.answeringAs(), 'Answering as Sam', 'a typed name on the review is that reviewer');
+  });
+  // Problem 1: a store page counts anyone who submits; Google and GitHub count only the reviewers the owner listed.
+  await check('a name not on the review is told at once, worded by how the page saves', async () => {
+    const store = "You aren't on the reviewer list. Your answers still count once you submit.", owner = "Your answers count only after the review's owner adds you.";
+    for (const [page, want] of [[PLAIN, store], [GOOGLE, owner], [GITHUB, owner]]) {
+      const p = load({}, {}, page); await tick();
+      assert.strictEqual(p.told('dialog'), '', 'nothing before a name is typed');
+      p.typeName('Jordan', false);
+      assert.strictEqual(p.told('dialog'), want, 'while typing');
+      p.typeName('Sam', false);
+      assert.strictEqual(p.told('dialog'), '', 'a reviewer is told nothing');
+      p.typeName('Jordan'); await tick();
+      assert.deepStrictEqual([p.answeringAs(), p.told('bar')], ['Answering as Jordan', want], 'in the bar after');
+      p.setName('Alex'); await tick();
+      assert.strictEqual(p.told('bar'), '');
+    }
+  });
+  // Your part: a person asked for the screens only sees the cards read-only, with the reason on each card.
+  await check('Robin, asked for the screens only, sees the cards read-only with the reason on each; her screen note stays open', async () => {
+    const line = "You're asked for the screens only. These decisions are for the others.";
+    const looks = (p, id) => { const c = p.card(id), r = c.find((e) => e.className === 'readonly')[0];
+      return [c.find((e) => e.tagName === 'FIELDSET')[0].disabled === true, c.find((e) => e.tagName === 'TEXTAREA')[0].readOnly === true, r.hidden ? '' : r.textContent]; };
+    const p = load({}, asWho(PARTS, 'Robin'), PARTS); await tick();
+    assert.deepStrictEqual([looks(p, 'c1'), looks(p, 'd1')], [[true, true, line], [true, true, line]]);
+    assert.notStrictEqual(p.textarea('screen-F1').readOnly, true, 'the screen note is open');
+    p.setName('Sam'); await tick();
+    assert.deepStrictEqual([looks(p, 'c1'), looks(p, 'd1')], [[false, false, ''], [false, false, '']]);
   });
 
   // The loss PR 1 exists to stop: two browsers of one person, each touching its own card, both kept.
@@ -218,12 +316,11 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   });
 
   // Tabs: Start, Decisions and, on a review with screens, Screens. Each tab but Start counts what is left to do.
-  const asWho = (page, who) => ({ ['design-review:' + JSON.parse(page.DATA).id]: JSON.stringify({ who, drafts: {} }) });
   await check('a page without screens has no Screens tab, and with no name it opens on Start', async () => {
     const p = load({}, {}); await tick();
     assert.deepStrictEqual(p.tabs(), ['Start', 'Decisions, 2 to do']);
     assert.deepStrictEqual([p.selected(), p.focusable(), p.shownPanels()], ['start', ['start'], ['panel-start']]);
-    assert.deepStrictEqual(p.app.children.slice(0, 2).map((e) => e.tagName + ' ' + (e.attrs.role || '')), ['HEADER ', 'DIV tablist'], 'the heading, then the tabs');
+    assert.deepStrictEqual(p.app.children.slice(0, 3).map((e) => e.tagName + ' ' + (e.attrs.role || '')), ['DIALOG ', 'HEADER ', 'DIV tablist'], 'who are you, the heading, then the tabs');
   });
   await check('Robin, asked for the screens only, opens on Screens; her line is above the tabs and the start box is on Start', async () => {
     const p = load({}, asWho(PARTS, 'Robin'), PARTS); await tick();
@@ -231,7 +328,7 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.deepStrictEqual(p.tabs(), ['Start', 'Decisions, none to do', 'Screens, 1 to do']);
     p.noteOn('screen-F1', 'The checklist needs a skip.'); await tick();
     assert.strictEqual(p.tabs()[2], 'Screens, none to do');
-    assert.ok(p.app.children[0].find((e) => e.className === 'partline' && !e.hidden).length === 1, 'the part line is in the heading');
+    assert.ok(p.app.children.filter((e) => e.tagName === 'HEADER')[0].find((e) => e.className === 'partline' && !e.hidden).length === 1, 'the part line is in the heading');
     const start = p.app.find((e) => e.id === 'panel-start')[0];
     assert.strictEqual(start.find((e) => /\bstartbox\b/.test(e.className)).length, 1, 'the start box is on Start');
   });

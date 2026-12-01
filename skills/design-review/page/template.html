@@ -63,6 +63,10 @@ fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;
 legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--text-2)}
 .opt{display:flex;gap:12px;align-items:flex-start;border:2px solid var(--border-strong);border-radius:12px;padding:12px 14px;cursor:pointer}
 .opt:hover{border-color:var(--text)}
+/* A card read-only for a person asked for the screens only: its options take no click, and the card says why. */
+.opt:has(input:disabled){cursor:default}
+.opt:has(input:disabled):hover{border-color:var(--border-strong)}
+.readonly{color:var(--text-2);font-weight:700}
 .opt:has(input:checked){border-color:var(--brand);background:var(--info-subtle)}
 .opt input{margin-top:5px;width:18px;height:18px;accent-color:var(--brand);flex:none}
 .opt>span{min-width:0}
@@ -99,7 +103,7 @@ summary{cursor:pointer;font-weight:700;padding-block:9px}
 .round p{flex:1 1 300px;min-width:0}
 .bar{position:sticky;bottom:12px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:var(--surface-2);border:2px solid var(--border-strong);border-radius:16px;padding:12px 16px}
 .bar p{flex:1 1 260px;min-width:0;font-size:17px}
-.bar label{display:flex;gap:8px;align-items:center;font-weight:700;font-size:17px}
+.bar .as{font-weight:700}
 button{font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer}
 button.ghost{background:transparent;color:var(--text);border-color:var(--border-strong)}
 button:disabled{background:transparent;color:var(--text-2);border:2px dashed var(--border-strong);cursor:default}
@@ -149,6 +153,15 @@ button[hidden],input[hidden]{display:none}
   .index ol{max-height:60vh}
   .withindex .card{scroll-margin-top:76px}
 }
+/* Who are you: asked in a dialog on the first visit. It scrolls when taller than the window, and at phone width it is
+   one column. Where the browser has no modal dialog, the same panel sits at the top of the page. */
+dialog.who-ask{display:block;width:min(640px,calc(100vw - 32px));max-height:100vh;max-height:100dvh;overflow-y:auto;margin:auto;padding:20px;background:var(--surface);color:var(--text);border:2px solid var(--border-strong);border-radius:16px}
+dialog.who-ask::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparent)}
+.who-body{display:flex;flex-direction:column;gap:14px}
+.who-names{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.who-other{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.who-other label{display:flex;flex-direction:column;gap:6px;font-weight:700;flex:1 1 240px;min-width:0}
+.outsider{color:var(--warn);font-weight:700}
 /*google{*/a.btn{display:inline-block;min-height:44px;font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer;text-decoration:none}
 a.btn[hidden]{display:none}
 /*}google*//*github{*/a.gh{display:inline-block;min-height:44px;font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer;text-decoration:none}
@@ -176,6 +189,9 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 /*}screens*/@media (max-width:760px){
   h1{font-size:30px} h2{font-size:23px}
   .cols,.flow{grid-template-columns:minmax(0,1fr)}
+  .who-names{grid-template-columns:minmax(0,1fr)}
+  .who-other{flex-direction:column;align-items:stretch}
+  .who-other label{flex:none}
 }
 /* Printing shows every tab and leaves out the controls that only work on screen. */
 @media print{
@@ -216,12 +232,15 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   var ISSUE=D.issueUrl||'';
 /*__GITHUB_TEXT__*/
   function submitGithub(e){var name=who();
-    if(!current||current!==slug(name)){e.preventDefault();savedNote='Choose your name first.';refresh();ui.who.focus();return}
+    if(!current||current!==slug(name)){e.preventDefault();savedNote='Choose your name first.';refresh();openAsk();return}
     var text=githubComment(D.id,name,ui.out.value);
     if(text.length>65000){e.preventDefault();savedNote='Your notes are too long for one GitHub comment. Shorten them, or use Copy answers and split it.';refresh();return}
     function selectIt(){savedNote='Copying did not work. The comment is selected below. Copy it, then paste it on the issue.';refresh();ui.out.value=text;ui.out.focus();ui.out.select()}
     if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){savedNote='Copied. Paste it as a comment on the issue that just opened, and press Comment.';refresh()},selectIt)}else selectIt()}
-/*}github*/
+/*}github*/  // What a name that is not on the review is told, at once. The page's store counts anyone who submits; Google and
+  // GitHub count only the reviewers the review's owner listed.
+  var OUTSIDER='You aren\'t on the reviewer list. Your answers still count once you submit.';/*google{*/if(GOOGLE)OUTSIDER='Your answers count only after the review\'s owner adds you.';/*}google*//*github{*/if(ISSUE)OUTSIDER='Your answers count only after the review\'s owner adds you.';/*}github*/
+  var SCREENS_ONLY='You\'re asked for the screens only. These decisions are for the others.';
   // ---- small DOM helpers. Every value is set as text; nothing from data or other viewers becomes markup. ----
   function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.appendChild(fmt(text));return n}
   function add(p){for(var i=1;i<arguments.length;i++)if(arguments[i])p.appendChild(arguments[i]);return p}
@@ -276,6 +295,36 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // The reviewer the chosen name belongs to, for their part. '' when no name is chosen or it is not on the review.
   function reviewerName(){var n='';(D.reviewers||[]).forEach(function(r){if(current&&slug(r)===current)n=r});return n}
 
+  // ---- who is answering. The first visit asks in a dialog (needsName in draft.js): a button per reviewer, Someone
+  // else with a box and Use this name, and Just reading, which the browser keeps. Esc closes it for this visit and
+  // leaves the name as it was. Where the browser has no modal dialog, the same panel sits at the top of the page, not
+  // modal. A name is committed only by its button or by Enter, never while it is being typed. ----
+  var asking=false;
+  function buildAsk(){var A=ui.ask=document.createElement('dialog'),body=el('div','who-body'),names=el('div','who-names'),row=el('div','who-other'),lab=el('label',null,'Someone else');
+    var h=el('h2',null,'Who are you?'),use=el('button',null,'Use this name'),read=el('button','ghost','Just reading');
+    A.className='who-ask';A.hidden=true;h.id='who-ask-title';A.setAttribute('aria-labelledby','who-ask-title');use.type=read.type='button';
+    ui.askNames=[];(D.reviewers||[]).forEach(function(n){var b=el('button');b.textContent=n;b.type='button';b.addEventListener('click',function(){chooseName(n)});names.appendChild(b);ui.askNames.push(b)});
+    ui.other=document.createElement('input');ui.other.type='text';lab.appendChild(ui.other);
+    ui.askNote=el('p','outsider');ui.askNote.hidden=true;ui.askNote.setAttribute('aria-live','polite');
+    ui.other.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();useTyped()}});
+    use.addEventListener('click',useTyped);read.addEventListener('click',justReading);
+    A.addEventListener('keydown',function(e){if(e.key==='Escape'){e.preventDefault();closeAsk()}});
+    A.addEventListener('cancel',function(e){e.preventDefault();closeAsk()});
+    add(body,h,el('p',null,'Your answers are kept under your name.'),names,add(row,lab,use),ui.askNote,read);A.appendChild(body);return A}
+  function openAsk(){var A=ui.ask;ui.other.value='';askNote();A.hidden=false;asking=true;
+    if(typeof A.showModal==='function'&&!A.open){try{A.showModal()}catch(e){}}
+    (ui.askNames[0]||ui.other).focus()}
+  function closeAsk(){var A=ui.ask;asking=false;if(A.open&&typeof A.close==='function')A.close();A.hidden=true}
+  function onReview(n){return (D.reviewers||[]).some(function(r){return slug(r)===slug(n)})}
+  // A name not on the review is told at once, while it is typed.
+  function askNote(){var n=ui.other.value.trim();ui.askNote.textContent=OUTSIDER;ui.askNote.hidden=!slug(n)||onReview(n)}
+  // After a name, the page opens on that person's work, unless the address names a place.
+  function chooseName(n){delete local.reading;closeAsk();savedNote='';nameChanged(n);if(!location.hash)showTab(defaultTab(),false);refresh()}
+  // A typed name that is a reviewer's, in other letters, is that reviewer.
+  function useTyped(){var n=ui.other.value.trim(),r=n;if(!slug(n)){ui.other.focus();return}
+    (D.reviewers||[]).forEach(function(x){if(slug(x)===slug(n))r=x});chooseName(r)}
+  function justReading(){local.reading=true;closeAsk();savedNote='';nameChanged('');refresh()}
+
   // ---- the tabs: Start, Decisions and, on a review with screens, Screens. The address names a tab (#start,
   // #decisions, #screens) or an element on one, and route() in state.js says which tab opens. A hidden tab is hidden
   // until found where the browser has that, so Find in page still reaches it and opens it. ----
@@ -308,6 +357,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 
   // ---- build the page once ----
   function build(){
+    app.appendChild(buildAsk());
     var head=el('header','stack');ui.part=el('p','partline');ui.part.hidden=true;add(head,el('p','meta',D.meta),el('h1',null,D.heading||D.title),ui.part);app.appendChild(head);
     tabList=el('div','tabs');tabList.setAttribute('role','tablist');tabList.setAttribute('aria-label','Parts of this review');tabList.addEventListener('keydown',moveTab);
     panels=el('div');add(app,tabList,panels);
@@ -361,12 +411,10 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 
     var an=section('answers','Send your answers');ui.how=el('p','prose');add(an,ui.how);
     ui.out=document.createElement('textarea');ui.out.id='out';ui.out.readOnly=true;ui.out.setAttribute('aria-label','Summary of your answers');add(an,ui.out);
-    var bar=el('div','bar'),wl=el('label',null,'Answering as');ui.who=document.createElement('select');
-    add(ui.who,new Option('Choose your name',''));(D.reviewers||[]).forEach(function(n){ui.who.appendChild(new Option(n,n))});ui.who.appendChild(new Option('Someone else','*'));
-    ui.other=document.createElement('input');ui.other.type='text';ui.other.placeholder='Your name';ui.other.hidden=true;ui.other.setAttribute('aria-label','Your name');
-    add(wl,ui.who);ui.status=el('p');/*google{*/if(GOOGLE){ui.submit=el('a','btn','Submit answers');ui.submit.target='_blank';ui.submit.rel='noopener';ui.submit.href='#'}else{/*}google*/ui.submit=el('button',null,'Submit answers');ui.submit.type='button'/*google{*/}/*}google*/;ui.copy=el('button','ghost','Copy answers');ui.copy.type='button';/*github{*/ui.gh=el('a','gh','Submit on GitHub');ui.gh.href=ISSUE+'#new_comment_field';ui.gh.target='_blank';ui.gh.rel='noopener';/*}github*/
-    add(bar,wl,ui.other,ui.status,ui.submit,/*github{*/ui.gh,/*}github*/ui.copy);add(an,bar);start.appendChild(an);
-    if(local.who){if((D.reviewers||[]).indexOf(local.who)>=0)ui.who.value=local.who;else{ui.who.value='*';ui.other.hidden=false;ui.other.value=local.who}}
+    // The bar says who is answering, with Not you? to open the dialog again, and what a name not on the review is told.
+    var bar=el('div','bar');ui.as=el('span','as');ui.notYou=el('button','ghost notyou','Not you?');ui.notYou.type='button';ui.notYou.addEventListener('click',openAsk);
+    ui.outsider=el('p','outsider',OUTSIDER);ui.outsider.hidden=true;ui.status=el('p');/*google{*/if(GOOGLE){ui.submit=el('a','btn','Submit answers');ui.submit.target='_blank';ui.submit.rel='noopener';ui.submit.href='#'}else{/*}google*/ui.submit=el('button',null,'Submit answers');ui.submit.type='button'/*google{*/}/*}google*/;ui.copy=el('button','ghost','Copy answers');ui.copy.type='button';/*github{*/ui.gh=el('a','gh','Submit on GitHub');ui.gh.href=ISSUE+'#new_comment_field';ui.gh.target='_blank';ui.gh.rel='noopener';/*}github*/
+    add(bar,ui.as,ui.notYou,ui.outsider,ui.status,ui.submit,/*github{*/ui.gh,/*}github*/ui.copy);add(an,bar);start.appendChild(an);
     tabs.forEach(function(x){placeIds(x.panel,x.name)})
   }
   function buildCard(c,g){var a=el('article','card'),u=ui[c.id]={badges:{},radios:[]};a.id=c.id.toLowerCase();u.card=a;
@@ -377,7 +425,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     if(c.example){var ex=el('div','example');add(ex,el('b',null,'Example. '));ex.appendChild(fmt(c.example));a.appendChild(ex)}
     if(c.proposed){var pp=el('p','prose');add(pp,el('b',null,'Proposed. '));pp.appendChild(fmt(c.proposed));a.appendChild(pp)}
     u.changed=el('p','changed');u.changed.hidden=true;a.appendChild(u.changed);
-    var fs=el('fieldset');add(fs,el('legend',null,'Your answer'));
+    u.readonly=el('p','readonly',SCREENS_ONLY);u.readonly.hidden=true;a.appendChild(u.readonly);
+    var fs=u.fs=el('fieldset');add(fs,el('legend',null,'Your answer'));
     c.options.forEach(function(o){var v=o.value||o.label,l=el('label','opt'),r=document.createElement('input'),t=el('span');
       r.type='radio';r.name=c.id;r.value=v;u.radios.push(r);add(t,el('b',null,o.label));
       if(o.detail){t.appendChild(document.createTextNode(' '));t.appendChild(fmt(o.detail))}
@@ -396,7 +445,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // the reviewer chooses again, so an answer to an older version of a card can never be submitted as an answer to the
   // new one. t is when the entry was last edited and u that it has not been seen saved: only a real edit sets them, so
   // answers sent from this browser never clear a card it did not touch.
-  function who(){return ui.who.value==='*'?ui.other.value.trim():ui.who.value}
+  function who(){return local.who||''}
   function draft(){return local.drafts[current]||(local.drafts[current]={})}
   // This browser's part of the save times: seven random base-36 characters, kept once per browser.
   function browserId(){var b='';try{b=localStorage.getItem(BROWSER_KEY)||''}catch(e){}
@@ -431,17 +480,19 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // The reviewer's saved answers (null: none) taken into their draft. Runs only on a snapshot the store confirmed.
   function adoptSaved(saved){if(!current)return;var r=adopt(draft(),saved,IDS);local.drafts[current]=r.draft;keepReplaced(current,r.replaced);loadControls()}
   function savedOf(id){var sv=shared[id];return sv&&sv.answers&&typeof sv.answers==='object'?sv.answers:null}
-  // The name was chosen, or its field was left (a change event: typing a name moves nothing, see draft.js nameEvent).
-  // Nothing shown for one name is carried to another: the controls are reloaded from the new name's own draft or
-  // saved answers. The one exception is answers made before any name was chosen: they join the new name's draft.
-  function nameChanged(){var name=who(),next=slug(name),lost=[];local=nameEvent(local,'change',name,lost);keepReplaced(next,lost);
+  // A name was chosen in the dialog ('' for Just reading), through draft.js nameEvent's change: typing a name moves
+  // nothing. Nothing shown for one name is carried to another: the controls are reloaded from the new name's own draft
+  // or saved answers. The one exception is answers made before the first name was chosen: they join its draft.
+  function nameChanged(name){var next=slug(name),lost=[];local=nameEvent(local,'change',name,lost);keepReplaced(next,lost);
     if(next===current){loadControls();return}
     current=next;if(canAdopt&&current)adoptSaved(savedOf(current));else loadControls()}
   function dirty(){var d=draft();return IDS.some(function(id){return draftUnsent(d[id])})}
   function anyUnsent(){return Object.keys(local.drafts).some(function(n){var d=local.drafts[n]||{};return IDS.some(function(id){return draftUnsent(d[id])})})}
 
   function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={},answered=0,ppl=people(),d=draft();
-    var line=partOf(D,reviewerName()).line;ui.part.hidden=!line;ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));showCounts(d);showWho();
+    var part=partOf(D,reviewerName()),line=part.line,ro=part.asks==='screens';ui.part.hidden=!line;
+    ui.as.textContent='';if(current){var nm=el('b');nm.textContent=who();add(ui.as,document.createTextNode('Answering as '),nm)}else ui.as.textContent='No name chosen yet.';
+    ui.notYou.textContent=current?'Not you?':'Choose your name';ui.outsider.hidden=!current||onReview(who());ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));showCounts(d);showWho();
     cards.forEach(function(c){var u=ui[c.id],st=cardState(c,ppl,shared),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
       u.card.className='card'+(st.s==='waiting'?'':' '+st.s);u.chip.className='chip '+st.s;
       u.chip.textContent=st.s==='agreed'?'Agreed':st.s==='open'?'Not agreed':(st.waiting.length?'Waiting on '+st.waiting.join(', '):'Waiting');
@@ -452,6 +503,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       if(mineStale)u.changed.textContent='This card changed after you answered it. Please choose again.';
       else if(st.stale.length)u.changed.textContent='This card changed after '+st.stale.join(' and ')+' answered. It needs a fresh answer.';
       showReplaced(u.replaced,c.id);
+      // A person asked for the screens only sees the card read-only, and the card says why.
+      u.fs.disabled=ro;u.note.readOnly=ro;u.readonly.hidden=!ro;
       if(mine&&mine.pick)answered++});
     var wn=Object.keys(waitNames);
     ui.keep.hidden=!noStore;
@@ -494,7 +547,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       if(url.length>MAX_LINK){linkState='toolong';ui.submit.href='#'}else{linkState='ok';ui.submit.href=url}
       ui.submit.setAttribute('data-link-length',String(url.length))},function(){if(seq===linkSeq)linkKey=''})} // a failed encode is tried again
   function submitGoogle(e){
-    if(linkState==='noname'){e.preventDefault();savedNote='Choose your name first.';refresh();ui.who.focus();return}
+    if(linkState==='noname'){e.preventDefault();savedNote='Choose your name first.';refresh();openAsk();return}
     if(linkState==='empty'){e.preventDefault();savedNote='Nothing to send yet.';refresh();return}
     if(linkState==='long'){e.preventDefault();savedNote=longIds.length===1?'Your note on '+longIds[0]+' is over 4,000 characters. Google would cut it. Shorten it, or use Copy answers.':
       'Your notes on '+longIds.join(', ')+' are over 4,000 characters. Google would cut them. Shorten them, or use Copy answers.';refresh();return}
@@ -570,12 +623,12 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function typing(t){return !!t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))}
   function screensReady(){
     document.addEventListener('keydown',function(e){if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
-      if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return;var step=e.key==='ArrowRight'?1:-1;
+      if(asking||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return;var step=e.key==='ArrowRight'?1:-1;
       if(zoom&&zoom.open){e.preventDefault();if(e.shiftKey)zoomBody.scrollLeft+=step*Math.max(40,Math.round(zoomBody.clientWidth/3));else zoomStep(step);return}
       if(e.shiftKey||tab!=='screens'||typing(e.target))return;
       var j=shotAt+step;if(j<0||j>=shots.length)return;e.preventDefault();showScreen(j,'key')});
     window.addEventListener('hashchange',fromHash);fromHash()}
-/*}screens*/  function submit(){var name=who(),id=current;if(!id||id!==slug(name)){savedNote='Choose your name first.';refresh();ui.who.focus();return}
+/*}screens*/  function submit(){var name=who(),id=current;if(!id||id!==slug(name)){savedNote='Choose your name first.';refresh();openAsk();return}
     if(saving||!db)return;
     // Nothing touched, nothing sent: answers without save times would replace the whole saved record.
     var answers=toSend();if(!Object.keys(answers).length){savedNote='Nothing to send yet.';refresh();return}
@@ -612,8 +665,9 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // Printing shows every tab, so every picture loads first.
   window.addEventListener('beforeprint',function(){var im=document.getElementsByTagName('img');for(var i=0;i<im.length;i++)im[i].loading='eager'});
   // A change of name never reads the controls: they still show the previous reviewer's picks at that moment.
-  document.addEventListener('change',function(e){savedNote='';if(e.target===ui.who){ui.other.hidden=ui.who.value!=='*';nameChanged()}else if(e.target===ui.other)nameChanged();else readControls();refresh()});
-  document.addEventListener('input',function(e){savedNote='';if(e.target!==ui.other&&e.target!==ui.who)readControls();refresh()});
+  // The dialog's name box is not an answer: typing in it only says whether the name is on the review.
+  document.addEventListener('change',function(e){if(e.target===ui.other)return;savedNote='';readControls();refresh()});
+  document.addEventListener('input',function(e){if(e.target===ui.other){askNote();return}savedNote='';readControls();refresh()});
   // Every keystroke is kept in browser storage, so a reload (a republish too) restores the note being typed. Where the
   // browser keeps nothing, closing the page while anything is unsent asks first.
   window.addEventListener('beforeunload',function(e){if(!noStore||!anyUnsent())return;e.preventDefault();e.returnValue=''});
@@ -626,6 +680,6 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   window.addEventListener('storage',function(e){if(e.key!==KEY||!e.newValue)return;var st;
     try{st=JSON.parse(e.newValue)}catch(x){return}if(!st||!st.drafts)return;
     if(joinStored(st.drafts))syncControls();refresh()});
-  refresh();connect();
+  refresh();if(needsName(local))openAsk();connect();
 })();
 </script>

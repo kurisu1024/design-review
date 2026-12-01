@@ -195,14 +195,24 @@ function slug(name) {
  */
 function nameEvent(local, type, name, replaced) {
   if (type !== 'change') return local;
-  var key = slug(name), none = local.drafts[''];
+  var key = slug(name), none = local.drafts[''], had = slug(local.who);
   local.who = name;
-  if (!key || !none || !draftHasContent(none)) return local;
+  // Only the first name chosen takes them: from one name to another nothing moves, even when another tab of this
+  // browser wrote answers under no name meanwhile.
+  if (!key || had || !none || !draftHasContent(none)) return local;
   var j = joinDrafts(local.drafts[key], none);
   local.drafts[key] = j.draft;
   delete local.drafts[''];
   if (replaced) for (var i = 0; i < j.replaced.length; i++) replaced.push(j.replaced[i]);
   return local;
+}
+
+/**
+ * Whether the page asks who the reviewer is: on the first visit, and not once a name is chosen or Just reading was
+ * pressed (local.reading). Both are kept in browser storage, so a reload does not ask again.
+ */
+function needsName(local) {
+  return !(local && (slug(local.who) || local.reading === true));
 }
 
 function draftHasContent(d) {

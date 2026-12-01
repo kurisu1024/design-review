@@ -63,7 +63,7 @@ Changing an option's `value` after answers exist orphans those answers. Raise `r
 | `asks` | yes | `all`, the default for anyone without a part, or `screens`. `screens` needs a review with `screens`. |
 | `line` | no | Plain text, at most 200 characters: what is asked of that person. The page shows it once they choose their name. |
 
-A person asked for the screens only never counts toward a card, on the page or in `round`: they are never waited on, and their picks do not tip a card. Picks they made stay in their record, and `round` lists them under "Not counted, asked for screens only". Their notes count like anyone's. At least one reviewer must be asked for `all`. `build.mjs revoke` removes the revoked person's part.
+A person asked for the screens only never counts toward a card, on the page or in `round`: they are never waited on, and their picks do not tip a card. Picks they made stay in their record, and `round` lists them under "Not counted, asked for screens only". Their notes count like anyone's. On the page they see the cards read-only, each saying why, and their screen notes stay open. At least one reviewer must be asked for `all`. `build.mjs revoke` removes the revoked person's part.
 
 ## Screens
 
