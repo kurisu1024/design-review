@@ -99,10 +99,10 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
 .new-line{overflow-wrap:anywhere}
 .new-line:focus{outline:none}.new-line:focus-visible{outline:3px solid var(--link);outline-offset:2px}
 .new-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
-.new-frame{min-width:0;padding:52px 12px;border:2px solid var(--border);border-radius:12px;overflow:hidden}
+.new-frame{min-width:0;border:2px solid var(--border);border-radius:12px;overflow:hidden}
 .new-stage{position:relative}
 .new-stage>.new-layer{inset:2px}
-@media screen and (min-width:1200px){.new-frame{padding:52px 96px}.new-wrap.on{grid-template-columns:minmax(0,1fr) 300px}}
+.new-wrap.beside{grid-template-columns:minmax(0,1fr) 340px}
 /*}guide*//*demo{*//* The Mock-up tab: the list of jobs, a job's page, and a step: what to do now over the screen, and the panel beside it
    from 1000 px wide. From there it uses the window's width, as the Screens tab does. */
 .mock{display:flex;flex-direction:column;gap:16px;min-width:0}
@@ -174,12 +174,18 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
 .pin-head>b{min-width:0}
 .pin-go{flex:none;min-width:44px;padding:0 8px}
 .pin-words{white-space:pre-wrap}.pin-also{overflow-wrap:anywhere}
-.pin-side{min-width:0;display:flex;flex-direction:column;gap:16px}
-@media screen and (min-width:1200px){.new-wrap.pin-wrap{grid-template-columns:minmax(0,1fr) 340px}}
+.pin-side{min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;align-items:start}
+.pin-slot{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+/* The help while marking covers the instruction over a step, or the top of a picture's card, so nothing moves. */
+.mock-left,.shot{position:relative}
+.pin-hint{position:absolute;left:0;right:0;z-index:4;display:flex;align-items:center;background:var(--surface);color:var(--text);border:4px solid var(--link);border-radius:12px;padding:6px 14px;font-weight:700;line-height:1.35}
+/* A press and a drag mark: the browser's own drag of a picture, and its selection, stay out of it. */
+.pins-marking .new-stage,.pins-marking .mock-stage{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .pin-aside{margin-top:4px}
 /*}pins*//*blind{*/.chip.answered{color:var(--text);border-color:var(--border-strong)}
 .blind-note{color:var(--text-2);font-weight:700}
 /*}blind*//*remarks{*//* Every comment, by what it is on: the Comments tab, and All notes under a screen. */
+.remarks h4{font-size:18px;text-transform:none;letter-spacing:0;color:var(--text)}
 .remarks{display:flex;flex-direction:column;gap:20px;overflow-wrap:anywhere}
 .remarks ul{list-style:none;padding:0;gap:12px}
 .remark p{white-space:pre-wrap}
@@ -773,7 +779,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       // clear it.
       u.fs.disabled=ro&&!(draftUnsent(mine)&&mine.pick);u.note.readOnly=ro&&!(draftUnsent(mine)&&mine.note);u.readonly.hidden=!ro});
     var wn=Object.keys(waitNames);
-    ui.round.textContent=/*blind{*/hide?blindLine(ppl,docs):/*}blind*//*google{*/(GOOGLE&&mode==='local')?'Answers are saved to Google when you press Submit. Other people\'s picks appear here after the next sync. Use one browser for this review. A second one can replace these answers.':/*}google*//*built{*/mode==='local'?'Other people\'s answers here are from when this page was published. Your own stay in this browser until you send them.':/*}built*/mode==='local'?'Shared answers are not available in this view. Your picks stay in this browser; use Copy answers to send them.':
+    ui.round.textContent=/*blind{*/hide?blindLine(ppl,docs):/*}blind*//*google{*/(GOOGLE&&mode==='local')?'Answers are saved to Google when you press Submit. Other people\'s picks appear here after the next sync. '+(D.pins===true||D.comments===true||D.blind===true?'Answers you send from two browsers are joined.':'Use one browser for this review. A second one can replace these answers.'):/*}google*//*built{*/mode==='local'?'Other people\'s answers here are from when this page was published. Your own stay in this browser until you send them.':/*}built*/mode==='local'?'Shared answers are not available in this view. Your picks stay in this browser; use Copy answers to send them.':
       mode==='connecting'?(slow?'Shared answers cannot be reached yet. Still trying.':'Loading everyone\'s answers.'):
       (n.agreed===cards.length?'All '+cards.length+' cards are agreed. Tell Claude the review is ready to finalize.':
         n.agreed+' of '+cards.length+' agreed. '+n.open+' not agreed. '+n.waiting+' waiting'+(wn.length?' on '+wn.join(', '):'')+'.');
@@ -1012,15 +1018,18 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     V.kind=function(){var v=newChoice(style),n=V.areas.news.length,c=V.areas.changed.length;if(v===false||v==='off'||!(n||c))return '';return n&&c?(v==='changed'?'changed':'new'):n?'new':'changed'};
     V.paint=function(){var n=V.areas.news.length,c=V.areas.changed.length,k=V.kind(),list=k==='new'?V.areas.news:k?V.areas.changed:[],word=k==='changed'?'Changed ':'New ';
       V.sw.hidden=!(n||c)||!!(n&&c);V.pick.hidden=!(n&&c);V.tools.hidden=!(n||c);V.pick.value=k||'off';V.sw.setAttribute('aria-checked',String(!!k));if(state.textContent!==(k?'On':'Off'))state.textContent=k?'On':'Off';
-      V.list.hidden=!list.length;V.layer.hidden=!list.length;if(V.wrap)V.wrap.classList.toggle('on',!!list.length);V.head.textContent=k==='changed'?'Changed since the last round':"What's new here";V.ul.textContent='';
+      V.list.hidden=!list.length;V.layer.hidden=!list.length;V.head.textContent=k==='changed'?'Changed since the last round':"What's new here";V.ul.textContent='';
       V.lines=list.map(function(a,i){var li=document.createElement('li');li.className='new-line';li.tabIndex=-1;li.textContent=word+newLetter(i)+': '+a.label+'. '+a.reason;V.ul.appendChild(li);return li});
       V.draw(list,word)};
     // A tag goes outside its outline, in the margin when it is near one, and over no other new area.
-    V.draw=function(list,word){V.layer.textContent='';V.taken=[];if(!list.length)return;var R=room(),B={x:-R.left,y:-R.top,w:R.w+R.left+R.right,h:R.h+R.top+R.bottom},rects=list.map(function(a){return a.rect()});
-      rects.forEach(function(r){var b=el('div','new-box');b.style.left=r.x-4+'px';b.style.top=r.y-4+'px';b.style.width=r.w+8+'px';b.style.height=r.h+8+'px';V.layer.appendChild(b)});
-      list.forEach(function(a,i){var t=document.createElement('button');t.type='button';t.className='new-tag';t.textContent=word+newLetter(i);t.setAttribute('aria-label',word+newLetter(i)+': '+a.label);
+    // A picture gets the room there is (pictureRoom in the guide's rules): need is how wide its tags and its spots are.
+    V.need={tags:0,pins:0};V.fit=function(){if(!V.wrap)return;var n=Math.max(V.need.tags,V.need.pins),r=pictureRoom(V.wrap.clientWidth,/*pins{*/true||/*}pins*/!V.list.hidden,n);V.wrap.classList.toggle('beside',r.beside);
+      V.frame.style.paddingLeft=V.frame.style.paddingRight=r.pad+'px';V.frame.style.paddingTop=V.frame.style.paddingBottom=(n?52:0)+'px'};
+    V.draw=function(list,word){V.layer.textContent='';V.taken=[];V.need.tags=0;var tagged=list.map(function(a,i){var t=document.createElement('button');t.type='button';t.className='new-tag';t.textContent=word+newLetter(i);V.layer.appendChild(t);V.need.tags=Math.max(V.need.tags,(t.offsetWidth||100)+12);return t});V.fit();if(!list.length)return;var R=room(),B={x:-R.left,y:-R.top,w:R.w+R.left+R.right,h:R.h+R.top+R.bottom},rects=list.map(function(a){return a.rect()});
+      rects.forEach(function(r){var b=el('div','new-box');b.style.left=r.x-4+'px';b.style.top=r.y-4+'px';b.style.width=r.w+8+'px';b.style.height=r.h+8+'px';V.layer.insertBefore(b,tagged[0])});
+      list.forEach(function(a,i){var t=tagged[i];t.setAttribute('aria-label',word+newLetter(i)+': '+a.label);
         t.addEventListener('click',function(e){if(e.stopPropagation)e.stopPropagation();var li=V.lines[i];if(li.scrollIntoView)li.scrollIntoView({block:'nearest'});try{li.focus({preventScroll:true})}catch(x){}});
-        V.layer.appendChild(t);var size={w:t.offsetWidth||100,h:t.offsetHeight||44},r=rects[i],order=r.x<size.w?['margin-left','right','above','left','below']:['above','right','left','below'];
+        var size={w:t.offsetWidth||100,h:t.offsetHeight||44},r=rects[i],order=r.x<size.w?['margin-left','right','above','left','below']:['above','right','left','below'];
         var at=place(r,size,V.taken,rects.filter(function(q,k){return k!==i}),B,order);t.style.left=at.x+'px';t.style.top=at.y+'px';V.taken.push({x:at.x,y:at.y,w:size.w,h:size.h})})};
     newViews.push(V);return V}
   function newPad(n){var cs=window.getComputedStyle?window.getComputedStyle(n):null;function p(k){return cs&&parseFloat(cs[k])||0}return {left:Math.max(0,p('paddingLeft')-4),right:Math.max(0,p('paddingRight')-4),top:Math.max(0,p('paddingTop')-4),bottom:Math.max(0,p('paddingBottom')-4)}}
@@ -1028,8 +1037,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function newOnPicture(card,pic,x,img){var n=x.new||[],c=x.changed||[];if(/*pins{*/false&&/*}pins*/!n.length&&!c.length)return false;
     var frame=el('div','new-frame'),stage=el('div','new-stage'),wrap=el('div','new-wrap'),V=newView('screens',function(){var p=newPad(frame);p.w=V.layer.clientWidth||0;p.h=V.layer.clientHeight||0;return p});
     function areas(list){return list.map(function(a){return {label:a.label,reason:a.reason,rect:function(){var w=(V.layer.clientWidth||0)/100,h=(V.layer.clientHeight||0)/100;return {x:a.box[0]*w,y:a.box[1]*h,w:a.box[2]*w,h:a.box[3]*h}}}})}
-    V.areas={news:areas(n),changed:areas(c)};V.wrap=wrap;add(frame,add(stage,pic,V.layer));/*pins{*/pic.at={frame:frame,stage:stage,news:V,tools:el('div','pin-slot'),side:add(el('div','pin-side'),V.list)};wrap.classList.add('pin-wrap');add(card,pic.at.tools);/*}pins*/add(card,V.tools,add(wrap,frame,/*pins{*/pic.at.side||/*}pins*/V.list));
-    img.addEventListener('load',V.paint);if(window.ResizeObserver)new ResizeObserver(function(){if(V.seen!==stage.clientWidth){V.seen=stage.clientWidth;V.paint()}}).observe(stage);V.paint();return true}
+    V.areas={news:areas(n),changed:areas(c)};V.wrap=wrap;V.frame=frame;add(frame,add(stage,pic,V.layer));/*pins{*/pic.at={frame:frame,stage:stage,news:V,tools:el('div','pin-slot'),side:add(el('div','pin-side'),V.list)};img.draggable=false;add(card,pic.at.tools);/*}pins*/add(/*pins{*/pic.at?pic.at.tools:/*}pins*/card,V.tools);add(card,add(wrap,frame,/*pins{*/pic.at.side||/*}pins*/V.list));
+    img.addEventListener('load',V.paint);if(window.ResizeObserver)new ResizeObserver(function(){var at=wrap.clientWidth+' '+stage.clientWidth;if(V.seen!==at){V.seen=at;V.paint()/*pins{*/;pinDraw()/*}pins*/}}).observe(wrap);V.paint();return true}
 /*}guide*//*}screens*//*demo{*/  // ---- the guided mock-up: the list of jobs, a job's page, and one step at a time. Each step is its own file, shown in
   // a frame that can't run scripts. What a press or a typed value does is onPress and actionsDone in the guide's rules.
   // What is typed and pressed stays in this page (typed, pressed): it is not an answer, and it is not kept or sent.
@@ -1221,12 +1230,13 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // (local.pinsMade), shared by every name and tab, so a number is used once. P.V is what is on screen: a step or a
   // picture, and its surface, where a spot can be marked (none while a step loads, or can't be shown and has no picture).
   // P.mine: the pins placed in this visit, which show while they have no words.
-  var P={on:false,ready:false,open:'',key:'',V:null,mine:{},rows:{},sig:'',areas:null},PIN_HINT='Click or tap what you mean, or drag an area. With the keyboard, press Tab to go through it and Enter to mark. Press Esc to stop.';
+  var P={on:false,ready:false,open:'',key:'',V:null,mine:{},rows:{},sig:'',areas:null},PIN_HINT='Click or tap what you mean, or drag an area. Tab and Enter mark too. Esc stops.';
   function pinBtn(text,f,cls){var b=el('button',cls);b.textContent=text;b.type='button';b.addEventListener('click',f);return b}
   P.mark=pinBtn('Mark a spot',function(e){if(P.on)pinStop();else pinStart(e.detail===0)},'ghost pin-tool');P.mark.setAttribute('aria-pressed','false');
-  P.whole=pinBtn('Note on the whole screen',pinWhole,'ghost pin-tool');P.say=el('p','pin-say');P.say.setAttribute('role','status');P.tools=add(el('div','pin-tools'),P.mark,P.whole,P.say);
+  P.whole=pinBtn('Note on the whole screen',pinWhole,'ghost pin-tool');P.say=el('p','pin-say');P.say.setAttribute('role','status');P.say.id='pin-say';P.tools=add(el('div','pin-tools'),P.mark,P.whole);
+  [P.mark,P.whole].forEach(function(b){b.setAttribute('aria-describedby','pin-say')});P.hint=el('div','pin-hint');P.hint.setAttribute('role','status');P.hint.hidden=true;
   P.layer=el('div','pin-layer');P.catcher=el('div','pin-catch');P.marks=el('div','pin-marks');P.stops=el('div','pin-stops');P.rub=el('div','pin-box');P.rub.hidden=true;add(P.layer,P.catcher,P.stops,P.rub,P.marks);
-  P.panel=el('section','panel pin-notes');P.ul=el('ul');P.none=el('p','meta','No notes on this screen yet.');P.more=el('div','pin-side');add(P.panel,el('h3',null,'Notes'),P.none,P.ul,P.more);
+  P.panel=el('section','panel pin-notes');P.ul=el('ul');P.none=el('p','meta','No notes on this screen yet.');P.more=el('div','pin-side');add(P.panel,el('h3',null,'Notes'),P.say,P.none,P.ul,P.more);
   // In a review with no Comments tab, every note is listed under the screen, collapsed at first.
   P.all=el('details');if(D.comments!==true){P.allBox=el('div','remarks');add(P.panel,add(P.all,el('summary',null,'All notes'),P.allBox))}
   function pinJoin(st){local.pinN=joinCounter(local.pinN,st&&st.pinN);local.pinsMade=joinBegun(local.pinsMade,st&&st.pinsMade)}
@@ -1243,8 +1253,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function pinPicture(x,at){return pinSurface('picture',x.id,1,at.frame,at.stage,function(){return {w:P.layer.clientWidth||0,h:P.layer.clientHeight||0}},function(){return []})}
   function pinNow(){var V=null;/*demo{*/
     if(tab==='mockup'&&M.view==='step'){var s=mockStep(),x=(D.screens?D.screens.items:[]).filter(function(i){return i.id===s.screen})[0]||null;
-      V={key:'step '+s.id,step:s,picture:x,broken:!!M.broken,side:M.side,bar:M.bar,before:M.back,news:M.news,S:M.read?pinSurface('step',s.id,s.rev||1,M.holder,M.layer,function(){return {w:s.width*M.scale,h:s.height*M.scale}},pinStepMarks):M.broken&&x?pinPicture(x,M.failAt):null}}
-    /*}demo*//*screens{*/if(tab==='screens'&&shots[shotAt]){var h=shots[shotAt];V={key:'picture '+h.x.id,step:null,picture:h.x,broken:false,side:h.at.side,bar:h.at.tools,before:null,news:h.at.news,S:pinPicture(h.x,h.at)}}
+      V={key:'step '+s.id,step:s,picture:x,broken:!!M.broken,over:function(){return {box:M.holder.parentNode,top:M.now.offsetTop||0,h:M.now.offsetHeight||60}},side:M.side,bar:M.bar,before:M.back,news:M.news,S:M.read?pinSurface('step',s.id,s.rev||1,M.holder,M.layer,function(){return {w:s.width*M.scale,h:s.height*M.scale}},pinStepMarks):M.broken&&x?pinPicture(x,M.failAt):null}}
+    /*}demo*//*screens{*/if(tab==='screens'&&shots[shotAt]){var h=shots[shotAt];V={key:'picture '+h.x.id,step:null,picture:h.x,broken:false,over:function(){return {box:h.card,top:0,h:60}},side:h.at.side,bar:h.at.tools,before:null,news:h.at.news,S:pinPicture(h.x,h.at)}}
     /*}screens*/return V}
   /*demo{*/function pinStepMarks(){return M.read?M.read.marks.map(function(m){var r=rectOf(m.el);return {name:m.name,label:m.label,x:r.x,y:r.y,w:r.w,h:r.h,depth:m.inside.length,front:!M.read.front||m.inside.indexOf(M.read.front)>=0}}):[]}
   /*}demo*/// What can be marked: with something in front, such as a dialog, only that and what is in it.
@@ -1256,20 +1266,25 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     seat(V.bar,P.tools,V.before);seat(V.side,P.panel);P.layer.hidden=!S;if(S&&P.layer.parentNode!==S.stage)S.stage.appendChild(P.layer);
     if(P.on)pinStops();pinPaint()}
   // ---- marking: one mark, then it turns itself off. ----
-  function pinStart(keyed){var V=P.V;if(!V||!V.S||pinLeft()<=0)return;pinSweep('');P.on=true;pinHide(false);app.classList.toggle('pins-marking',true);P.mark.setAttribute('aria-pressed','true');pinSay(PIN_HINT);pinStops();
+  function pinStart(keyed){var V=P.V;if(!V||!V.S||pinLeft()<=0)return;pinSweep('');P.on=true;pinHide(false);app.classList.toggle('pins-marking',true);P.mark.setAttribute('aria-pressed','true');pinHint(PIN_HINT);pinStops();
     /*demo{*/if(M.frame)M.frame.setAttribute('tabindex','-1');/*}demo*/if(keyed&&P.stops.children[0])P.stops.children[0].focus()}
   function pinStop(){if(!P.on)return;P.on=false;P.down=null;P.rub.hidden=true;P.stops.textContent='';app.classList.toggle('pins-marking',false);P.mark.setAttribute('aria-pressed','false');
-    /*demo{*/if(M.frame)M.frame.removeAttribute('tabindex');/*}demo*/pinSay('')}
+    /*demo{*/if(M.frame)M.frame.removeAttribute('tabindex');/*}demo*/pinHint('')}
+  // The help while marking lies over what is above the screen (over, in pinNow), as tall as that or taller, upwards.
+  function pinHint(t){P.hint.textContent=t;P.hint.hidden=!t;var o=t&&P.V?P.V.over():null;if(!o)return;if(P.hint.parentNode!==o.box)o.box.appendChild(P.hint);P.hint.style.top=o.top+'px';P.hint.style.minHeight=o.h+'px'}
   function pinSay(t){if(!t)t=pinLimit();if(P.say.textContent!==t)P.say.textContent=t;P.say.hidden=!t}
   // With the keyboard: a button over each mark, in reading order. Without one, the middle of the screen.
   function pinStops(){var S=P.V.S,list=pinMarkable(S),z=S.size();P.stops.textContent='';
     if(!list.length)list=[{label:'the middle of the '+(S.kind==='step'?'screen':'picture'),x:0,y:0,w:z.w,h:z.h}];
     list.forEach(function(m){var b=pinBtn('',function(e){if(e.stopPropagation)e.stopPropagation();pinPlaced({x:m.x+m.w/2,y:m.y+m.h/2,w:0,h:0},m)},'pin-stop');b.setAttribute('aria-label','Mark: '+m.label);
-      b.style.left=m.x+'px';b.style.top=m.y+'px';b.style.width=m.w+'px';b.style.height=m.h+'px';b.addEventListener('focus',function(){pinSay(m.label+'. Press Enter to mark it.')});P.stops.appendChild(b)})}
+      b.style.left=m.x+'px';b.style.top=m.y+'px';b.style.width=m.w+'px';b.style.height=m.h+'px';b.addEventListener('focus',function(){pinHint(m.label+'. Press Enter to mark it.')});P.stops.appendChild(b)})}
   // of: the mark that was chosen by name, with the keyboard or in the frame. Otherwise the smallest mark there takes it.
   function pinPlaced(point,of){var S=P.V.S,at=of&&of.name?{mark:of.name,box:[50,50]}:pinFrom(point,pinMarkable(S),S.size());pinStop();pinAdd(S,at)}
   function pinInFrame(e){var S=P.V.S,k=M.scale,list=pinMarkable(S),hit=null;for(var n=e.target;n&&n.getAttribute&&!hit;n=n.parentNode){var m=n.getAttribute('data-mark');if(m)hit=list.filter(function(x){return x.name===m})[0]||null}
     if(typeof e.clientX==='number'&&e.detail!==0)pinPlaced({x:e.clientX*k,y:e.clientY*k,w:0,h:0});else if(hit)pinPlaced(null,hit);else{var r=rectOf(e.target);pinPlaced({x:r.x+r.w/2,y:r.y+r.h/2,w:0,h:0})}}
+  // The browser's own drag of a picture, or a selection, would take the press away from the catcher.
+  P.catcher.addEventListener('mousedown',function(e){if(P.on)e.preventDefault()});
+  ['dragstart','selectstart'].forEach(function(t){app.addEventListener(t,function(e){if(P.on)e.preventDefault()})});
   P.catcher.addEventListener('click',function(e){if(!P.on)return;e.preventDefault();var at=P.V.S.toScreen(e);pinPlaced({x:at.x,y:at.y,w:0,h:0})});
   // A mouse or a pen drags an area. A finger that moves scrolls: with it, Make it an area does that.
   P.catcher.addEventListener('pointerdown',function(e){if(!P.on||e.button>0||e.pointerType==='touch')return;P.down=P.V.S.toScreen(e);if(P.catcher.setPointerCapture)try{P.catcher.setPointerCapture(e.pointerId)}catch(x){}});
@@ -1300,9 +1315,13 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function pinDelete(id){var d=draft(),e=d[id];if(!e)return;if(e.t>0||e.note){var n=editEntry(e,{pick:'',note:'',rev:1},Date.now());delete n.at;d[id]=n}else delete d[id];
     delete P.mine[id];if(P.open===id)P.open='';save();refresh()}
   function pinSweep(keep){var d=draft(),gone=false;Object.keys(d).forEach(function(id){if(!isPin(id)||id===keep||!mergeHas(P.mine,id)||d[id].note||!d[id].at)return;if(d[id].t>0)delete d[id].at;else delete d[id];delete P.mine[id];gone=true});if(gone)save()}
-  function pinOpen(id){P.open=id;P.sig='';refresh();var R=mergeHas(P.rows,id)?P.rows[id]:null;if(R&&R.box)R.box.focus();else if(R)R.li.focus()}
+  function pinOpen(id){P.open=id;P.sig='';refresh();var R=mergeHas(P.rows,id)?P.rows[id]:null;if(!R)return;try{(R.box||R.li).focus({preventScroll:true})}catch(e){}pinReveal(id)}
+  // The whole note and its spot come into view, above the bar (pinScroll). In full window the mock-up itself scrolls.
+  function pinReveal(id){var R=P.rows[id],d=P.dots&&P.dots[id];if(!R||!R.li.getBoundingClientRect)return;function at(n){var r=n.getBoundingClientRect();return {top:r.top,bottom:r.bottom}}
+    var full=false,h=window.visualViewport?window.visualViewport.height:window.innerHeight;/*demo{*/full=M.isFull&&tab==='mockup';/*}demo*/
+    var dy=pinScroll(at(R.li),d?at(d):null,at(R.box||R.li),8,h-8-(full?0:ui.bar.offsetHeight||0));if(!dy)return;/*demo{*/if(full){M.work.scrollTop+=dy;return}/*}demo*/window.scrollBy(0,dy)}
   // ---- what is listed, and what is drawn. ----
-  function pinLabel(p){if(p.mark==='*')return 'the whole screen';if(p.mark==='-')return /^[A-Z]/.test(p.on)?'the picture':'the screen';
+  function pinLabel(p){if(p.mark==='*')return 'the whole screen';if(p.mark==='-')return (p.box.length>2?'an area of ':'')+(/^[A-Z]/.test(p.on)?'the picture':'the screen');
     var now=D.marks&&mergeHas(D.marks,p.on)?D.marks[p.on]:null,was=D.wasMarks&&mergeHas(D.wasMarks,p.on)?D.wasMarks[p.on]:null;
     var m=P.V&&P.V.S&&P.V.S.kind==='step'&&P.V.S.id===p.on?P.V.S.marks().filter(function(x){return x.name===p.mark})[0]:null;
     return m?m.label:mergeHas(now,p.mark)?now[p.mark]:mergeHas(was,p.mark)?was[p.mark]:'something that is not there any more'}
@@ -1341,7 +1360,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     here.forEach(function(i){pinSpot(i,V);i.n=++n});return {here:here,also:V.step&&V.picture&&!V.broken?all.filter(function(i){return i.p.on===V.picture.id}):[]}}
   function pinPaint(){if(!P.ready||!P.V)return;var V=P.V,left=pinLeft(),I=P.items=pinItems(V),keep={};
     P.mark.disabled=!P.on&&(!V.S||left<=0);P.whole.hidden=!V.step;P.whole.disabled=left<=0&&!(V.step&&pinWholeOf(V.step.id));
-    if(!P.on)pinSay(P.hid?'Spots and tags are hidden. Press H to show them.':'');
+    pinSay(P.hid?'Spots and tags are hidden. Press H to show them.':'');
     P.none.hidden=!!(I.here.length||I.also.length);
     I.here.forEach(function(it){keep[it.key]=1;var R=mergeHas(P.rows,it.key)&&P.rows[it.key].own===it.own?P.rows[it.key]:(P.rows[it.key]=pinRow(it));pinFill(R,it)});
     Object.keys(P.rows).forEach(function(k){if(!keep[k]){var li=P.rows[k].li;if(li.parentNode)li.parentNode.removeChild(li);delete P.rows[k]}});
@@ -1377,6 +1396,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function pinDraw(){if(!P.ready||!P.V||!P.V.S||!P.items)return;var V=P.V,S=V.S,z=S.size(),list;P.items.here.forEach(function(i){pinSpot(i,V)});list=P.items.here.filter(function(i){return i.draw!=='none'});
     var sig=JSON.stringify([V.key,S.id,z,P.open,list.map(function(i){return [i.key,i.n,i.draw,i.rect,i.who,i.p.box]})]);if(sig===P.sig)return;P.sig=sig;
     var had=P.areas,f=document.activeElement,back='',dot='';['nw','ne','sw','se'].forEach(function(h){if(had&&had[h]===f)back=h});if(P.dots)Object.keys(P.dots).forEach(function(k){if(P.dots[k]===f)dot=k});
+    if(V.news&&V.news.wrap){var need=list.length?60:0;if(V.news.need.pins!==need){V.news.need.pins=need;V.news.fit();z=S.size();list.forEach(function(i){pinSpot(i,V)})}}
     P.marks.textContent='';P.areas=null;P.dots={};var pad=newPad(S.holder),B={x:-pad.left,y:-pad.top,w:z.w+pad.left+pad.right,h:z.h+pad.top+pad.bottom};
     var rects=list.map(function(i){var r=i.rect;return r.w||r.h?{x:r.x-4,y:r.y-4,w:r.w+8,h:r.h+8}:{x:r.x-8,y:r.y-8,w:16,h:16}}),taken=(V.news?V.news.taken:[]).slice();
     list.forEach(function(it,k){var r=rects[k],spot=el('div',it.rect.w||it.rect.h?'pin-box'+(it.draw==='mark'?' whole':''):'pin-spot');if(/pin-box/.test(spot.className))pinFit(spot,r);else{spot.style.left=r.x+'px';spot.style.top=r.y+'px'}
@@ -1418,7 +1438,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     var pins=[],left={};/*pins{*/pins=pinAll().filter(function(i){return !!i.p.words});
     function on(id,now){return pins.filter(function(i){return i.p.on===id}).map(function(i){left[i.key]=1;var r=pinPlace(i.p,now);return {who:i.who+', on '+pinLabel(i.p),text:i.p.words,why:r.why}})}/*demo{*/
     J.forEach(function(j){j.steps.forEach(function(s,k){group(j.title+', step '+(k+1)+': '+s.title,'#mockup-'+s.id,'Open this step',on(s.id,{there:true,rev:s.rev||1,hash:D.seen[s.id],marks:mergeHas(D.marks,s.id)?D.marks[s.id]:{}}))})});/*}demo*/
-    /*}pins*/(D.screens?D.screens.items:[]).forEach(function(x){var list=notesOn(x.id,ppl,docs);/*pins{*/list=list.concat(on(x.id,{there:true,rev:1,hash:D.seen[x.id],marks:{}}));/*}pins*/group(x.title,'#screen-'+x.id,'Open this picture',list)});/*pins{*/
+    /*}pins*/(D.screens?D.screens.items:[]).forEach(function(x){var list=notesOn(x.id,ppl,docs);/*pins{*/list=list.concat(on(x.id,{there:true,rev:1,hash:D.seen[x.id],marks:{}}));/*}pins*/group(x.id+'. '+x.title,'#screen-'+x.id,'Open this picture',list)});/*pins{*/
     group('Not in the review any more','','',pins.filter(function(i){return !left[i.key]}).map(function(i){return {who:i.who,text:i.p.words,why:pinPlace(i.p,{there:false}).why}}));/*}pins*/return groups}
   function paintRemarks(){var g=allRemarks(),sig=JSON.stringify([current,g]),n=0;g.forEach(function(x){n+=x.items.length});remarkCount=n;if(sig===remarkSig)return;remarkSig=sig;
     var boxes=[/*comments{*/ui.remarks/*}comments*/];/*pins{*/if(P.allBox)boxes.push(P.allBox);/*}pins*/

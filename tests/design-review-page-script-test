@@ -1921,7 +1921,7 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   const rowsOf = (p) => seenBy(p.app, 'pin-row'), boxOf = (row) => row.find((e) => e.tagName === 'TEXTAREA')[0];
   const write = (p, row, t) => { const b = boxOf(row); b.value = t; fire(b, 'input'); (p.docEvent || (() => {}))('input', b); };
   const leave = async (row) => { active = null; fire(row, 'focusout', { relatedTarget: null }); await new Promise((r) => setTimeout(r, 320)); };
-  const spotSay = (p) => seenBy(p.app, 'pin-say').map((e) => e.textContent).join(' ');
+  const spotSay = (p) => seenBy(p.app, 'pin-say').map((e) => e.textContent).join(' '), spotHint = (p) => seenBy(p.app, 'pin-hint').map((e) => e.textContent).join(' ');
   // The second step, with a place for each thing.
   const PSTEP = (more) => docOf([at([0, 0, 100, 20], ['a', { href: '#', 'data-mark': 'back', 'data-label': 'Back to the list', 'data-go': 'helpers-1' }, 'Back']),
     ['div', { 'data-mark': 'helpers-face', 'data-label': 'Face painting', rect: [10, 20, 200, 30] }, [['input', { type: 'number' }]]], ['input', { type: 'text', 'data-mark': 'helpers-books', 'data-label': 'Book stall', rect: [10, 60, 200, 30] }],
@@ -1939,7 +1939,7 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   });
   await check('pins: pressed, a click on a thing places one pin, opens its note, and turns marking off', async () => {
     const { p, store } = await marking(), b = markBtn(p.mock());
-    assert.deepStrictEqual([b.attrs['aria-pressed'], isMarking(p)], ['true', true]); assert.ok(/Click or tap/.test(spotSay(p)) && /Esc/.test(spotSay(p)), spotSay(p));
+    assert.deepStrictEqual([b.attrs['aria-pressed'], isMarking(p)], ['true', true]); assert.ok(/Click or tap/.test(spotHint(p)) && /Esc/.test(spotHint(p)), spotHint(p));
     tap(p, 70, 120);
     const ids = pinsOf(store, PINS, 'sam'); assert.strictEqual(ids.length, 1);
     assert.deepStrictEqual(draftOf(store, PINS, 'sam')[ids[0]].at, { on: 'helpers-2', mark: 'review', box: [50, 50], rev: 1, hash: SEEN['helpers-2'], to: '' });
@@ -1998,7 +1998,7 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     const { p, store } = await marking(), stops = seenBy(layer(p), 'pin-stop');
     assert.deepStrictEqual(stops.map((s) => [s.tagName, s.attrs['aria-label']]), ['Back to the list', 'Face painting', 'Book stall', 'The foot of the form', 'Check and share', 'Cancel'].map((l) => ['BUTTON', 'Mark: ' + l]));
     assert.deepStrictEqual([stops[4].style.left, stops[4].style.top, stops[4].style.width], ['10px', '100px', '120px']);
-    fire(stops[4], 'focus'); const say = seenBy(p.app, 'pin-say')[0]; assert.ok(say.attrs.role === 'status' && /Check and share/.test(say.textContent) && /Enter/.test(say.textContent), say.textContent);
+    fire(stops[4], 'focus'); const say = seenBy(p.app, 'pin-hint')[0]; assert.ok(say.attrs.role === 'status' && /Check and share/.test(say.textContent) && /Enter/.test(say.textContent), say.textContent);
     fire(stops[4], 'click', { detail: 0 });
     assert.deepStrictEqual(draftOf(store, PINS, 'sam')[pinsOf(store, PINS, 'sam')[0]].at.box, [50, 50]); assert.strictEqual(p.active(), boxOf(rowsOf(p)[0])); assert.strictEqual(seenBy(layer(p), 'pin-stop').length, 0);
     const q = await atStep(); fire(markBtn(q.p.mock()), 'click', { detail: 0 }); assert.strictEqual(q.p.active(), seenBy(layer(q.p), 'pin-stop')[0], 'turned on by the keyboard, the focus goes to the first');
@@ -2204,7 +2204,7 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   });
   await check('comments: the reviewer\'s box, then others\' general comments, then every one by card, by job and step, by picture', async () => {
     const { p } = await open2('#comments', COMM, { docs: crowd() }), box = panelOf(p, 'comments'), t = sayIn(box);
-    const order = ['Your general comment', 'alex in general', 'alex on C1', 'sam marked', 'alex marked <img src=x onerror=1>', 'alex on an old one', 'alex on F1', 'alex on the picture', 'alex on nothing']; let at = -1;
+    const order = ['Your general comment', 'alex in general', 'alex on C1', 'sam marked', 'alex marked <img src=x onerror=1>', 'alex on an old one', 'F1. The list page', 'alex on F1', 'F2. The numbers form', 'alex on the picture', 'alex on nothing']; let at = -1;
     order.forEach((x) => { const i = t.indexOf(x); assert.ok(i > at, x + ' at ' + i + ' after ' + at + ' in ' + t); at = i; });
     ['Alex, on Check and share', 'You, on Cancel', 'Fill in the list for the first time, step 2', 'This spot changed. Open the current step.', "This screen isn't in the review any more."].forEach((x) => assert.ok(t.includes(x), x));
     assert.deepStrictEqual(box.find((e) => e.tagName === 'A').map((x) => x.href), ['#c1', '#mockup-helpers-2', '#screen-F1', '#screen-F2']); assert.ok(!box.find((e) => e.tagName === 'IMG').length && !/broken|\[~/.test(t));
@@ -2396,6 +2396,35 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.ok(sayIn(p.bar).includes(WORDS), sayIn(p.bar)); assert.ok(panelOf(p, 'start').textContent.includes(WORDS), 'and on Start, where a phone has the button'); docs.sam = one('Sam', 'Accept'); p.hear(); await tick(); assert.ok(!sayIn(p.bar).includes(WORDS)); assert.ok(!by(panelOf(p, 'start'), 'blind-note').some((e) => !hiddenUp(e) && e.textContent));
     const q = load({}, asWho(BLIND, 'Sam'), BLIND, '#decisions'); await tick(); assert.ok(!/Everyone on this review sees your picks/.test(q.app.textContent) && /once everyone has submitted/.test(q.app.textContent)); assert.ok(!sayIn(q.bar).includes(WORDS), 'a page with no GitHub has no such words');
     assert.ok(!/Other people's picks appear/.test(p.app.textContent) || true); const r = load({}, asWho(BLINDBOTH, 'Sam'), BLINDBOTH, '#decisions', true); await tick(); assert.ok(!/picks appear (here|on the cards) after the next sync/.test(r.app.textContent), 'nor that they come after the next sync');
+  });
+
+
+  // ---- what a real browser showed ----
+  await check('pins: while marking, the browser\'s own drag of a picture and selection are stopped, and only then', async () => {
+    const { p, s } = await onPicture('F1'), stopped = (type) => { const e = { target: p.image('screen-F1'), preventDefault() { this.defaultPrevented = true; } }; (p.app.listeners[type] || []).forEach((f) => f(e)); return !!e.defaultPrevented; };
+    assert.deepStrictEqual(['dragstart', 'selectstart'].map(stopped), [false, false]); p.press(markBtn(s)); assert.deepStrictEqual(['dragstart', 'selectstart'].map(stopped), [true, true]);
+    assert.ok(fire(catcher(p), 'mousedown', {}).defaultPrevented); p.docKey('Escape'); assert.ok(!fire(catcher(p), 'mousedown', {}).defaultPrevented && !stopped('dragstart'));
+    assert.strictEqual(s.find((e) => e.tagName === 'IMG')[0].draggable, false); const q = await openDemo('#screen-F1', { page: SHOTS }); assert.notStrictEqual(shot(q, 'F1').find((e) => e.tagName === 'IMG')[0].draggable, false);
+  });
+  await check('pins: the help is over the instruction or the top of the card, and marking adds nothing to the row of buttons', async () => {
+    const { p } = await atStep(), row = () => by(p.app, 'pin-tools')[0].children.filter((e) => !e.hidden).length, n = row(); p.press(markBtn(p.mock())); assert.strictEqual(row(), n);
+    const h = seenBy(p.app, 'pin-hint')[0]; assert.ok(by(p.mock(), 'mock-left')[0].children.includes(h), 'over the instruction'); p.press(markBtn(p.mock())); assert.deepStrictEqual([row(), seenBy(p.app, 'pin-hint').length], [n, 0]);
+    p.goTo('#screen-F1'); p.press(markBtn(shot(p, 'F1'))); assert.ok(shot(p, 'F1').children.includes(seenBy(p.app, 'pin-hint')[0]), 'over the card');
+    assert.ok(by(p.app, 'pin-notes')[0].find((e) => e.className === 'pin-say').length === 1, 'what stays is said in the notes');
+  });
+  await check('pins: an area on no mark is an area of the screen, or of the picture', async () => {
+    const { p } = await marking(); drag(p, 700, 400, 900, 600); assert.ok(heads(p)[0] === 'You, on an area of the screen', heads(p)[0]); const x = await onPicture('F1'); x.p.press(markBtn(x.s)); drag(x.p, 100, 100, 300, 300); assert.strictEqual(heads(x.p)[0], 'You, on an area of the picture');
+  });
+  await check('pins: a picture\'s two buttons are in one row', async () => { const p = await openPins('#screen-F1'), row = by(shot(p, 'F1'), 'pin-slot')[0]; assert.ok(markBtn(row) && newSwitch(row)); });
+  await check('pins: the notes and What\'s new go under a picture, unless it is drawn at 900 px or more with them beside it', async () => {
+    const p = await openPins('#screen-F1'), s = shot(p, 'F1'), wrap = by(s, 'new-wrap')[0], frame = by(s, 'new-frame')[0], repaint = () => { p.press(newSwitch(s)); p.press(newSwitch(s)); };
+    for (const [w, beside] of [[844, false], [1084, false], [1276, true]]) { wrap.clientWidth = w; repaint(); assert.strictEqual(wrap.className.split(' ').includes('beside'), beside, String(w)); }
+    wrap.clientWidth = 1800; by(s, 'new-tag').forEach((t) => { t.offsetWidth = 90; }); repaint(); assert.ok(parseInt(frame.style.paddingLeft, 10) > 0); wrap.clientWidth = 844; repaint(); assert.strictEqual(parseInt(frame.style.paddingLeft, 10), 0); p.press(newSwitch(s)); assert.deepStrictEqual([parseInt(frame.style.paddingLeft, 10), parseInt(frame.style.paddingTop, 10)], [0, 0], 'with none, none');
+    const q = await openDemo('#screen-F1', { page: BOXES }), t = shot(q, 'F1'), w2 = by(t, 'new-wrap')[0]; w2.clientWidth = 1084; q.press(newSwitch(t)); q.press(newSwitch(t)); assert.ok(!w2.className.split(' ').includes('beside') && !w2.className.split(' ').includes('on'), 'a review with areas and no pins too');
+  });
+  await check('signed out on Google: what the line says of two browsers, on pages that take pins, blind or comments', async () => {
+    const OLD = 'Use one browser for this review. A second one can replace these answers.', NEW = 'Answers you send from two browsers are joined.';
+    for (const [k, want, not] of [[null, OLD, NEW], ['comments', NEW, OLD], ['pins', NEW, OLD], ['blind', NEW, OLD]]) { const d = JSON.parse(GOOGLE.DATA); if (k) d[k] = true; const p = load({}, asWho(GOOGLE, 'Sam'), { DATA: JSON.stringify(d), CODE: GOOGLE.CODE }, '#decisions', true); await tick(); const t = roundLine(p); assert.ok(t.includes(want) && !t.includes(not), k + ': ' + t); }
   });
 
 

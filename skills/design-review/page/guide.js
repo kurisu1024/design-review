@@ -104,3 +104,15 @@ function jobsLeft(jobs, done) {
   for (var i = 0; i < list.length; i++) if (!(guideHas(done, list[i].id) && done[list[i].id] === true)) n++;
   return n;
 }
+
+var PICTURE_MIN = 900, PICTURE_SIDE = 356;
+
+/**
+ * How a picture is laid out in this much room: {beside, pad}. beside is whether what is written about it (panel: there is
+ * some) goes beside it and not under it, and pad the room left at each side for its tags (tags: how wide the widest is,
+ * 0 for none). Each only while the picture is still drawn at 900 px or more.
+ */
+function pictureRoom(room, panel, tags) {
+  var beside = !!panel && room - PICTURE_SIDE >= PICTURE_MIN, left = beside ? room - PICTURE_SIDE : room;
+  return { beside: beside, pad: tags > 0 && left - 2 * tags >= PICTURE_MIN ? tags : 0 };
+}

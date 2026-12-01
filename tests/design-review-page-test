@@ -740,6 +740,13 @@ check('jobsLeft', () => {
   assert.strictEqual(G.jobsLeft([{ id: 'a' }, { id: 'b' }], { a: true, constructor: true }), 1);
   assert.deepStrictEqual([G.jobsLeft([{ id: 'constructor' }], {}), G.jobsLeft([{ id: 'a' }], { a: 1 }), G.jobsLeft([{ id: 'a' }], null), G.jobsLeft(null, {})], [1, 1, 1, 0]);
 });
+{ const G = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn pictureRoom;')();
+  check('pictureRoom: beside only while the picture is drawn at 900 px or more, and padding only while it is too', () => {
+    const P2 = (w, panel, tag) => { const r = G(w, panel, tag); return [r.beside, r.pad]; };
+    assert.deepStrictEqual([P2(844, true, 0), P2(844, true, 110), P2(1084, true, 0), P2(1084, true, 56), P2(1084, true, 110)], [[false, 0], [false, 0], [false, 0], [false, 56], [false, 0]]);
+    assert.deepStrictEqual([P2(1255, true, 0), P2(1256, true, 0), P2(1276, true, 110), P2(1276, false, 110), P2(1500, true, 56), P2(1500, true, 130)], [[false, 0], [true, 0], [true, 0], [false, 110], [true, 56], [true, 0]]);
+    assert.deepStrictEqual([P2(0, true, 50), P2(undefined, true, 50), P2(340, true, 110)], [[false, 0], [false, 0], [false, 0]]);
+  }); }
 process.exit(failed ? 1 : 0);
 JS
 ok "guide.js rules" '[ $? -eq 0 ]'; grep '^FAIL\|Error' "$tmp/guide.out"
@@ -1045,6 +1052,12 @@ check('while marking, the layer takes the presses and the pointer, the tags and 
   assert.strictEqual(prop(ruleWith('.pin-catch')[0], 'pointer-events'), 'none'); assert.strictEqual(prop(ruleWith('.pins-marking .pin-catch')[0], 'pointer-events'), 'auto');
   ['.pins-marking .new-layer', '.pins-marking .pin-marks', '.pins-hid .new-layer:not(.mock-point)', '.pins-hid .pin-marks'].forEach((s) => assert.deepStrictEqual(ruleWith(s).map((r) => prop(r, 'display')), ['none!important'], s));
 });
+check('the help covers the instruction or the top of the card, and moves nothing', () => {
+  const r = ruleWith('.pin-hint'); assert.strictEqual(r.length, 1); assert.strictEqual(prop(r[0], 'position'), 'absolute'); assert.deepStrictEqual(ruleWith('.mock-left').concat(ruleWith('.shot')).map((x) => prop(x, 'position')).filter(Boolean), ['relative', 'relative']);
+});
+check('nothing is selected or dragged while marking', () => ['.pins-marking .new-stage', '.pins-marking .mock-stage'].forEach((x) => { const r = ruleWith(x); assert.deepStrictEqual(r.map((y) => prop(y, 'user-select')), ['none'], x); assert.strictEqual(prop(r[0], '-webkit-user-select'), 'none'); }));
+check('the Comments tab\'s headings are in the sentence as written', () => { const r = ruleWith('.remarks h4'); assert.deepStrictEqual(r.map((x) => [prop(x, 'text-transform'), prop(x, 'letter-spacing'), prop(x, 'color')]), [['none', '0', 'var(--text)']]); });
+check('a picture has no padding of its own, at any width', () => { const r = ruleWith('.new-frame'); assert.strictEqual(r.length, 1); assert.strictEqual(prop(r[0], 'padding'), undefined); assert.strictEqual(ruleWith('.new-wrap.on').length, 0); });
 check('Mark a spot says that it is pressed by more than a color', () => { const r = ruleWith('.pin-tool[aria-pressed="true"]'); assert.strictEqual(r.length, 1); assert.ok(/solid/.test(prop(r[0], 'outline') || '')); });
 
 check('no rule uses opacity on the page, whatever the state', () => assert.strictEqual(R.filter((r) => prop(r, 'opacity') !== undefined).map((r) => r.sel).join('; '), ''));

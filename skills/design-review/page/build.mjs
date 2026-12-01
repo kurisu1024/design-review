@@ -507,7 +507,7 @@ function markedSpots(d, base, people, docs) {
     out.push(`- **${title}**`);
     for (const x of here) {
       listed.add(x);
-      const { p } = x, label = p.mark === '*' ? 'the whole screen' : p.mark === '-' ? where : marks && Object.hasOwn(marks, p.mark) ? marks[p.mark] : 'something that is not there any more';
+      const { p } = x, label = p.mark === '*' ? 'the whole screen' : p.mark === '-' ? (p.box.length > 2 ? `an area of ${where}` : where) : marks && Object.hasOwn(marks, p.mark) ? marks[p.mark] : 'something that is not there any more';
       const at = pinPlace(p, { there: true, rev, hash: seen[on] ?? p.hash, marks: marks || {} });
       const why = p.hash !== (seen[on] ?? p.hash) && p.rev === rev ? ' (this spot changed)' : at.why ? ' (an older version)' : '';
       out.push(`  - **${x.who}, on ${oneLine(label)}:** ${oneLine(p.words)}${why}`);

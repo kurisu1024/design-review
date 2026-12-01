@@ -496,7 +496,7 @@ ok "a mark that is gone keeps its last label, from the last publish" '[ "$(marks
 
 cat >"$tmp/place.js" <<'JS'
 const fs = require('fs'), assert = require('assert'), pg = process.argv[2];
-const P = new Function(['merge.js', 'draft.js', 'pins.js'].map((f) => fs.readFileSync(pg + '/' + f, 'utf8')).join('\n') + '\nreturn {pinPlace: pinPlace, pinFrom: pinFrom, pinRect: pinRect, pinResize: pinResize, pinPack: pinPack, pinRead: pinRead};')();
+const P = new Function(['merge.js', 'draft.js', 'pins.js'].map((f) => fs.readFileSync(pg + '/' + f, 'utf8')).join('\n') + '\nreturn {pinScroll: pinScroll, pinPlace: pinPlace, pinFrom: pinFrom, pinRect: pinRect, pinResize: pinResize, pinPack: pinPack, pinRead: pinRead};')();
 const t = (name, f) => { try { f(); } catch (e) { console.log('FAIL node: ' + name + ': ' + String(e.message).slice(0, 300)); } };
 const pin = (o) => ({ words: 'x', on: 'helpers-2', mark: 'booths', box: [1, 2], rev: 1, hash: 'aaaaaaaa', to: '', ...o }), now = (o) => ({ there: true, rev: 1, hash: 'aaaaaaaa', marks: { booths: true }, ...o });
 const SPOT = { draw: 'spot', why: '' }, MARK = { draw: 'mark', why: 'This screen has changed since.' }, CHANGED = { draw: 'none', why: 'This spot changed. Open the current step.' }, GONE = { draw: 'none', why: "This screen isn't in the review any more." };
@@ -531,6 +531,14 @@ for (const k of [1, 0.52, 0.26]) t('pinFrom and pinRect, there and back at scale
   }
 });
 t('pinRect: a mark that is not there, and the whole step', () => { assert.strictEqual(P.pinRect(pin({ mark: 'gone' }), marks, screen), null); assert.strictEqual(P.pinRect(pin({ mark: '*', box: null }), marks, screen), null); });
+const sc = (row, spot, box) => P.pinScroll({ top: row[0], bottom: row[1] }, spot && { top: spot[0], bottom: spot[1] }, { top: box[0], bottom: box[1] }, 0, 700);
+t('pinScroll: in view already, nothing moves', () => { assert.strictEqual(sc([100, 300], [50, 60], [150, 250]), 0); assert.strictEqual(sc([0, 700], [10, 20], [10, 50]), 0); });
+t('pinScroll: a row under the bar comes up, with its spot still in view', () => assert.strictEqual(sc([600, 800], [300, 320], [640, 740]), 100));
+t('pinScroll: a spot above the window comes down with it', () => assert.strictEqual(sc([100, 300], [-40, -20], [150, 250]), -40));
+t('pinScroll: both do not fit: the row with its box and buttons', () => assert.strictEqual(sc([900, 1100], [100, 120], [950, 1050]), 400));
+t('pinScroll: the row does not fit either: the box', () => { assert.strictEqual(sc([600, 1500], [100, 120], [900, 1000]), 300); assert.strictEqual(sc([-900, 400], null, [-300, -200]), -300); });
+t('pinScroll: a box taller than the window: its top', () => assert.strictEqual(sc([600, 2500], null, [900, 2000]), 900));
+t('pinScroll: no spot', () => assert.strictEqual(sc([600, 800], null, [640, 740]), 100));
 const size = (b, h, x, y) => P.pinResize(b, h, x, y), B = [40, 40, 20, 20];
 t('pinResize: each handle', () => { assert.deepStrictEqual(size(B, 'se', 5, 6), [40, 40, 25, 26]); assert.deepStrictEqual(size(B, 'nw', 5, 6), [45, 46, 15, 14]); assert.deepStrictEqual(size(B, 'ne', 5, 6), [40, 46, 25, 14]); assert.deepStrictEqual(size(B, 'sw', 5, 6), [45, 40, 15, 26]); });
 t('pinResize: stops at the edge', () => { assert.deepStrictEqual(size(B, 'se', 500, 500), [40, 40, 60, 60]); assert.deepStrictEqual(size(B, 'nw', -500, -500), [0, 0, 60, 60]); });

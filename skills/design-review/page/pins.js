@@ -195,3 +195,18 @@ function pinResize(box, handle, dx, dy) {
   var x = side(box[0], box[2], dx, handle.charAt(1) === 'w'), y = side(box[1], box[3], dy, handle.charAt(0) === 'n');
   return [x[0], y[0], x[1], y[1]];
 }
+
+/**
+ * How far to scroll (down is positive) so that a note that was opened is in view between top and bottom: its row with its
+ * spot when both fit, else its row, else its text box, and the box's top when not even that fits. Each is {top, bottom},
+ * spot may be null.
+ */
+function pinScroll(row, spot, box, top, bottom) {
+  var both = spot ? { top: Math.min(row.top, spot.top), bottom: Math.max(row.bottom, spot.bottom) } : row, list = [both, row, box];
+  for (var i = 0; i < list.length; i++) {
+    var r = list[i];
+    if (r.bottom - r.top > bottom - top) continue;
+    return r.top < top ? r.top - top : r.bottom > bottom ? r.bottom - bottom : 0;
+  }
+  return box.top - top;
+}
