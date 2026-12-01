@@ -288,12 +288,17 @@ function mdTable(t) {
   const cell = (c) => String(c).replace(/\|/g, '\\|').replace(/\n/g, ' ');
   return [`| ${t.columns.map(cell).join(' | ')} |`, `| ${t.columns.map(() => '---').join(' | ')} |`, ...t.rows.map((r) => `| ${r.map(cell).join(' | ')} |`)].join('\n');
 }
+// A part's name as typed: Markdown's own signs in it are escaped.
+const mdName = (n) => n.replace(/[\\*_[\]|`]/g, '\\$&');
 function markdown(a) {
   const d = load(a._[1]); check(d);
   if (!a.o) die('markdown needs -o <comment.md>');
   const L = [];
-  const who = a.mention ? `${a.mention} ` : '';
-  L.push(`${who}${d.lede}`, '');
+  if (hasContext(d)) {
+    if (a.mention) L.push(a.mention, '');
+    L.push('## The problem', '', d.start.problem, '', '## What we propose', '', ...d.start.proposal.map((p) => `- **${mdName(p.name)}.** ${p.text}`), '');
+    L.push('## What the review found', '', d.lede, '');
+  } else L.push(`${a.mention ? `${a.mention} ` : ''}${d.lede}`, '');
   if (a.pageUrl) L.push(`**Easiest way to answer:** open the [review page](${a.pageUrl}), pick an option on each card, choose your name and press **Submit answers**. Your picks show on the cards for everyone. The same content is below.`, '');
   L.push('## Plan', '', ...d.plan.map((p, i) => `${i + 1}. ${p}`), '');
   if (d.planNote) L.push(d.planNote, '');
@@ -306,6 +311,7 @@ function markdown(a) {
     L.push(`## ${g.title}`, '', ...(g.intro ? [g.intro, ''] : []));
     for (const c of g.cards) {
       L.push(`### ${c.id}. ${c.heading || c.title}`, '');
+      if (c.about) L.push(`- **Part of the proposal:** ${c.about.map(mdName).join(', ')}`);
       if (c.design) L.push(`- **The design:** ${c.design}`);
       if (c.found) L.push(`- **What we found:** ${c.found}`);
       if (c.example) L.push(`- **Example:** ${c.example}`);

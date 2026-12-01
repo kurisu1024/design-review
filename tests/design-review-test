@@ -220,4 +220,26 @@ jq '.start={what:"What this is."}' "$ex" >"$tmp/w.json"
 ok "start with only what still builds" 'node "$b" build "$tmp/w.json" -o "$tmp/w.html" >/dev/null 2>&1'
 ok "every command checks them: round refuses a partial review too" 'jq "del(.start.problem)" "$full" >"$tmp/rd.json"; ! node "$b" round "$tmp/rd.json" "$tmp/a" >"$tmp/err" 2>&1 && grep -qF "start.problem: text" "$tmp/err"'
 
+# the issue comment: with context it opens with the problem and the proposal, and each card names its parts
+J(){ jq -r "$1" "$full"; }
+{ printf '@someone\n\n## The problem\n\n%s\n\n## What we propose\n\n' "$(J .start.problem)"
+  printf -- '- **Posting stock.** %s\n- **Rollout.** %s\n\n' "$(J '.start.proposal[0].text')" "$(J '.start.proposal[1].text')"
+  printf '## What the review found\n\n%s\n\n' "$(J .lede)"; } >"$tmp/open.md"
+node "$b" markdown "$full" -o "$tmp/cx.md" --mention @someone >/dev/null 2>&1
+ok "the comment opens with the mention, the problem, the proposal and the outcome" '[ "$(head -c "$(wc -c <"$tmp/open.md")" "$tmp/cx.md")" = "$(cat "$tmp/open.md")" ] && [ "$(wc -l <"$tmp/open.md")" -gt 10 ]'
+node "$b" markdown "$full" -o "$tmp/cn.md" >/dev/null 2>&1
+ok "with no mention it opens with the problem" '[ "$(head -1 "$tmp/cn.md")" = "## The problem" ] && [ "$(sed 1,2d "$tmp/cx.md")" = "$(cat "$tmp/cn.md")" ]'
+ok "the outcome is there once" '[ "$(grep -cF "$(J .lede)" "$tmp/cn.md")" = 1 ]'
+node "$b" markdown "$full" -o "$tmp/cp.md" --page-url https://example.test/p >/dev/null 2>&1
+ok "the link to the page comes after the outcome" '[ "$(grep -nF "$(J .lede)" "$tmp/cp.md" | cut -d: -f1)" -lt "$(grep -n "Easiest way to answer" "$tmp/cp.md" | cut -d: -f1)" ]'
+first_bullet(){ awk -v h="### $1. " 'index($0,h)==1{on=1} on&&/^- /{print;exit}' "$2"; }
+ok "each card's first bullet says what it is about" '[ "$(first_bullet C1 "$tmp/cn.md")" = "- **Part of the proposal:** Posting stock" ] && [ "$(first_bullet D1 "$tmp/cn.md")" = "- **Part of the proposal:** Rollout" ]'
+jq '.groups[0].cards[0].about=["Rollout","Posting stock"]' "$full" >"$tmp/ab.json"; node "$b" markdown "$tmp/ab.json" -o "$tmp/ab.md" >/dev/null 2>&1
+ok "more than one part is joined by a comma, in the card's order" '[ "$(first_bullet C1 "$tmp/ab.md")" = "- **Part of the proposal:** Rollout, Posting stock" ]'
+odd='A|b *c* _d_ [e] `f` \g'
+jq --arg n "$odd" '.start.proposal[0].name=$n | .groups[0].cards[0].about=[$n]' "$full" >"$tmp/od.json"; node "$b" markdown "$tmp/od.json" -o "$tmp/od.md" >/dev/null 2>&1
+want='A\|b \*c\* \_d\_ \[e\] \`f\` \\g'
+ok "a name with markdown signs appears as typed, in the proposal and on the card" '[ "$(first_bullet C1 "$tmp/od.md")" = "- **Part of the proposal:** $want" ] && grep -qF -- "- **$want.** " "$tmp/od.md"'
+ok "a comment without context names no part" '! grep -q "Part of the proposal\|## The problem\|## What we propose\|## What the review found" "$tmp/none.md"'
+
 [ "$bad" = 0 ] && echo "design-review ok" || exit 1
