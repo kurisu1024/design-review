@@ -517,6 +517,11 @@ check('every font-size is at least 17 px, or at least 1 em', () => {
     n++; const m = d[1].match(/^([0-9.]+)(px|em|rem)$/);
     if (!m || (m[2] === 'px' ? +m[1] < 17 : +m[1] < 1)) bad.push(r.sel + ' {font-size:' + d[1] + '}');
   }));
+  // The font shorthand can carry a size too.
+  R.forEach((r) => decls(r.body).filter((d) => d[0] === 'font').forEach((d) => {
+    const px = d[1].match(/(?:^|\s)([0-9.]+)px(?=$|\s|\/)/);
+    if (px && +px[1] < 17) bad.push(r.sel + ' {font:' + d[1] + '}');
+  }));
   assert.ok(n > 20, 'only ' + n + ' sizes found');
   assert.strictEqual(bad.join('; '), '');
 });
@@ -542,6 +547,10 @@ check('one rule gives min-height:44px to the controls and the list links', () =>
 
 // Contrast from the two token blocks. The light block overrides the dark one, as in the browser.
 const tokens = (r) => { const t = {}; decls(r.body).forEach(([k, v]) => { if (k.startsWith('--')) t[k.slice(2)] = v; }); return t; };
+check('there is one dark token block and one light one', () => {
+  assert.strictEqual(ruleWith(':root').length, 1, 'rules for :root: ' + ruleWith(':root').length);
+  assert.strictEqual(ruleWith(':root[data-theme="light"]').length, 1, 'light blocks: ' + ruleWith(':root[data-theme="light"]').length);
+});
 const dark = tokens(ruleWith(':root')[0]), light = Object.assign({}, dark, tokens(ruleWith(':root[data-theme="light"]')[0]));
 const lin = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 const lum = (hex) => { assert.ok(/^#[0-9a-fA-F]{6}$/.test(hex), 'not a 6-digit color: ' + hex); const c = [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16) / 255)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
@@ -560,6 +569,22 @@ check('the contrast arithmetic: black on white is 21, a color on itself is 1', (
     .filter((x) => x[2] < MIN).map((x) => x[0] + ' on ' + x[1] + ' = ' + x[2].toFixed(2));
   assert.strictEqual(low.join('; '), '');
 }));
+
+// A control's outline is not a panel border (Decision 13): the outline each field, option and ghost button really
+// draws must reach 7:1 against its own background and against every surface it can sit on, in both themes.
+const SURFACES = ['bg', 'surface', 'surface-2'];
+const tokenOf = (v) => { const m = (v || '').match(/var\(--([a-z0-9-]+)\)/); return m ? m[1] : undefined; };
+// The color a control ends up with: the last border or border-color from the rules that name it, in file order.
+const outlineOf = (selector) => { let c; ruleWith(selector).forEach((r) => decls(r.body).forEach(([k, v]) => { if (k === 'border' || k === 'border-color') c = tokenOf(v) || c; })); return c; };
+const ownBg = (selector) => { let c; ruleWith(selector).forEach((r) => { const v = prop(r, 'background'); if (v !== undefined) c = tokenOf(v) || (v === 'transparent' ? undefined : c); }); return c; };
+['textarea', 'select', 'input[type=text]', '.opt', 'button.ghost'].forEach((sel) => check('the outline of ' + sel + ' is at least 7:1 on its background and its surroundings', () => {
+  const o = outlineOf(sel); assert.ok(o, 'no outline color found for ' + sel);
+  const against = SURFACES.concat(ownBg(sel) ? [ownBg(sel)] : []);
+  [['dark', dark], ['light', light]].forEach(([name, t]) => against.forEach((b) => {
+    const r = ratio(t[o], t[b]); assert.ok(r >= MIN, name + ': ' + sel + ' outline ' + o + ' on ' + b + ' = ' + r.toFixed(2));
+  }));
+}));
+check('the outline finder sees a panel border as a weak one', () => assert.ok(ratio(dark.border, dark.surface) < MIN && ratio(light.border, light.surface) < MIN));
 
 // An off control is told by a dashed border and keeps its 7:1 text: never by fading it.
 check('no rule fades a disabled control, and the off look is dashed', () => {

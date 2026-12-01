@@ -7,7 +7,7 @@
 :root{
   color-scheme:dark;
   --bg:#161619; --surface:#1C1C20; --surface-2:#2A2A30; --text:#FAFAF9; --text-2:#CFCFD4;
-  --border:#3A3A40; --border-strong:#B5B5BC; --link:#8CCBFA; --brand:#8CCBFA;
+  --border:#3A3A40; --border-strong:#B9B9C0; --link:#8CCBFA; --brand:#8CCBFA;
   --ok:#8FDB93; --warn:#FFC966; --err:#FFA8A8;
   --info-subtle:#0B1E2D; --ok-subtle:#12351A; --warn-subtle:#3D2801; --err-subtle:#42151A;
   --action:#14507A; --on-action:#FFFFFF;
@@ -59,8 +59,8 @@ ul,ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px}
 .example{border-left:4px solid var(--brand);background:var(--info-subtle);border-radius:8px;padding:12px 14px}
 fieldset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;min-width:0}
 legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--text-2)}
-.opt{display:flex;gap:12px;align-items:flex-start;border:2px solid var(--border);border-radius:12px;padding:12px 14px;cursor:pointer}
-.opt:hover{border-color:var(--border-strong)}
+.opt{display:flex;gap:12px;align-items:flex-start;border:2px solid var(--border-strong);border-radius:12px;padding:12px 14px;cursor:pointer}
+.opt:hover{border-color:var(--text)}
 .opt:has(input:checked){border-color:var(--brand);background:var(--info-subtle)}
 .opt input{margin-top:5px;width:18px;height:18px;accent-color:var(--brand);flex:none}
 .opt>span{min-width:0}
@@ -72,7 +72,7 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
 .others p{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:8px;padding:10px 14px}
 .changed{color:var(--warn);font-weight:700;font-size:17px}
 .replaced{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:8px;padding:10px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
-textarea,select,input[type=text]{background:var(--bg);color:var(--text);border:2px solid var(--border);border-radius:12px;padding:10px 12px;font:inherit;font-size:17px}
+textarea,select,input[type=text]{background:var(--bg);color:var(--text);border:2px solid var(--border-strong);border-radius:12px;padding:10px 12px;font:inherit;font-size:17px}
 textarea{width:100%;min-height:52px;resize:vertical}
 textarea:focus-visible,select:focus-visible,input:focus-visible,button:focus-visible,.opt:has(input:focus-visible),summary:focus-visible{outline:3px solid var(--link);outline-offset:2px}
 label.note{display:flex;flex-direction:column;gap:6px;font-size:17px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--text-2)}
