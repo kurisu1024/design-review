@@ -385,7 +385,7 @@ ok "draft.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/draft.out"; [ -s "$tmp/dr
 ok "page/state.js exists" '[ -f "$pg/state.js" ]'
 node - "$pg/state.js" >"$tmp/state.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
-const S = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, submitState: submitState, tabCounts: tabCounts, whoLeft: whoLeft, route: typeof route === "function" ? route : undefined };')();
+const S = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, submitState: submitState, tabCounts: tabCounts, whoLeft: whoLeft, route: typeof route === "function" ? route : undefined, barAway: typeof barAway === "function" ? barAway : undefined };')();
 let failed = 0;
 const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } };
 const d = { reviewers: ['Alex', 'Sam', 'Robin'], parts: { Robin: { asks: 'screens', line: 'Look at the screens only.' }, Sam: { asks: 'all' } } };
@@ -512,6 +512,20 @@ check('route: no address, or one nothing has, gives the default', () => {
   assert.deepStrictEqual(S.route('#constructor', known, 'start'), { tab: 'start', target: '' });
 });
 check('route: #screens on a page without screens gives the default', () => assert.deepStrictEqual(S.route('#screens', noScreens, 'start'), { tab: 'start', target: '' }));
+
+// The bar steps aside while a text field has the focus on a touch screen, where the keyboard is open (Decision 11).
+check('barAway: a text field on a touch screen', () => {
+  assert.strictEqual(S.barAway(true, 'TEXTAREA', ''), true);
+  assert.strictEqual(S.barAway(true, 'INPUT', 'text'), true);
+  assert.strictEqual(S.barAway(true, 'INPUT', ''), true);
+});
+check('barAway: not with a mouse, and not for a field that takes no typing', () => {
+  assert.strictEqual(S.barAway(false, 'TEXTAREA', ''), false);
+  assert.strictEqual(S.barAway(true, 'INPUT', 'radio'), false);
+  assert.strictEqual(S.barAway(true, 'INPUT', 'checkbox'), false);
+  assert.strictEqual(S.barAway(true, 'BUTTON', 'button'), false);
+  assert.strictEqual(S.barAway(true, '', ''), false);
+});
 process.exit(failed ? 1 : 0);
 JS
 ok "state.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/state.out"
@@ -679,6 +693,30 @@ check('printing shows every tab panel and hides the tabs, the bar and dialogs', 
   assert.ok(panel.length === 1 && prop(panel[0], 'display') === 'flex!important' && prop(panel[0], 'content-visibility') === 'visible!important', JSON.stringify(panel));
   ['.tabs', '.bar', 'dialog'].forEach((x) => assert.ok(with_(x).some((r) => prop(r, 'display') === 'none!important'), x + ' is not hidden in print'));
 });
+// The bar stays at the bottom of the window on every tab, leaves room for a phone's own bar, and the page keeps its
+// height clear below the last item and the focused control.
+check('the bar is fixed at the bottom of the window, the width of the window, with room for a phone\'s own bar', () => {
+  const bar = ruleWith('.bar').filter((r) => sels(r).length === 1 && prop(r, 'position'));
+  assert.strictEqual(bar.length, 1, 'rules giving .bar a position: ' + bar.length);
+  assert.strictEqual(prop(bar[0], 'position'), 'fixed');
+  assert.deepStrictEqual(['left', 'right', 'bottom'].map((k) => prop(bar[0], k)), ['0', '0', '0']);
+  const pad = decls(bar[0].body).filter(([k]) => /^padding/.test(k)).map(([, v]) => v).join(' ');
+  assert.ok(pad.includes('env(safe-area-inset-bottom'), 'padding: ' + pad);
+});
+check('the page keeps the bar\'s height clear at its foot and when it scrolls to a control', () => {
+  const body = ruleWith('body')[0], root = ruleWith('html')[0];
+  assert.ok(/calc\(var\(--bar-h[^)]*\) \+ 16px\)/.test(prop(body, 'padding-block') || prop(body, 'padding-bottom') || ''), 'body: ' + body.body);
+  assert.ok(root && /calc\(var\(--bar-h[^)]*\) \+ 16px\)/.test(prop(root, 'scroll-padding-bottom') || ''), 'html: ' + (root && root.body));
+});
+check('the bar steps aside with display none', () => {
+  assert.ok(ruleWith('.bar.away').some((r) => prop(r, 'display') === 'none'), 'no .bar.away rule');
+});
+['a.btn', 'a.gh'].forEach((a) => check('an off ' + a + ' has the dashed off look of a button, with no opacity', () => {
+  const off = ruleWith(a + '[aria-disabled="true"]');
+  assert.strictEqual(off.length, 1, 'rules: ' + off.length);
+  assert.ok(/dashed/.test(prop(off[0], 'border') || ''), off[0].body);
+  assert.deepStrictEqual([prop(off[0], 'background'), prop(off[0], 'color'), prop(off[0], 'opacity')], ['transparent', 'var(--text-2)', undefined]);
+}));
 check('no rule uses opacity on the page, whatever the state', () => assert.strictEqual(R.filter((r) => prop(r, 'opacity') !== undefined).map((r) => r.sel).join('; '), ''));
 process.exit(failed ? 1 : 0);
 JS

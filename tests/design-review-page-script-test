@@ -41,7 +41,12 @@ const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = 
 function El(tag) {
   this.tagName = String(tag).toUpperCase(); this.children = []; this.className = ''; this.attrs = {}; this.listeners = {};
   this.value = ''; this.checked = false; this.hidden = false; this._text = ''; this.style = {};
-  this.classList = { toggle() {}, contains() { return false; }, add() {}, remove() {} };
+  // Classes as the browser keeps them: classList changes className.
+  const self = this, list = () => self.className.split(/\s+/).filter(Boolean);
+  this.classList = {
+    toggle(c, on) { const l = list().filter((x) => x !== c), want = on === undefined ? !list().includes(c) : !!on; if (want) l.push(c); self.className = l.join(' '); return want; },
+    contains(c) { return list().includes(c); }, add(c) { this.toggle(c, true); }, remove(c) { this.toggle(c, false); }
+  };
 }
 El.prototype.appendChild = function (c) { if (c && c.isFrag) { c.children.forEach((x) => this.children.push(x)); return c; } this.children.push(c); return c; };
 Object.defineProperty(El.prototype, 'textContent', {
@@ -64,7 +69,10 @@ Dialog.prototype.close = function () { if (!this.open) return; this.open = false
 
 // One browser's page. docs is the store, shared by every browser; storage is this browser's own browser storage.
 // noStore: the view has no store (claude.use('db') gives nothing), as where shared answers are not available.
-function load(docs, storage, page, hash, noStore) {
+// opts.coarse: a touch screen. opts.afterSet(id, hear): runs after each store write, as another browser's write could.
+// opts.clipboard: copying works.
+function load(docs, storage, page, hash, noStore, opts) {
+  opts = opts || {};
   const { DATA, CODE } = page || PLAIN;
   const app = new El('div'), docL = {}, store = storage;
   const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
@@ -80,15 +88,16 @@ function load(docs, storage, page, hash, noStore) {
     onSnapshot: (cb) => { subs.push(cb); Promise.resolve().then(() => cb(snap())); },
     doc: (id) => ({
       get: () => Promise.resolve({ exists: !!docs[id], metadata: { fromCache: false }, data: () => docs[id] }),
-      set: (d) => { docs[id] = JSON.parse(JSON.stringify(d)); Promise.resolve().then(hear); return Promise.resolve(); }
+      set: (d) => { docs[id] = JSON.parse(JSON.stringify(d)); Promise.resolve().then(hear); if (opts.afterSet) opts.afterSet(id, hear); return Promise.resolve(); }
     })
   };
   const claude = { use: (w) => Promise.resolve(w === 'db' ? (noStore ? null : { collection: () => coll }) : w === 'user' ? { can: () => Promise.resolve(true) } : null) };
   function Option(text, value) { const o = new El('option'); o._text = text; o.value = value; return o; }
   // The address: history.replaceState writes the hash, as in a browser.
   const location = { hash: hash || '' }, history = { replaceState: (s, t, h) => { location.hash = h; } };
+  const navigator = opts.clipboard ? { clipboard: { writeText: () => Promise.resolve() } } : {};
   new Function('window', 'document', 'localStorage', 'navigator', 'Option', 'crypto', 'location', 'history', CODE)(
-    { claude, addEventListener() {}, localStorage, matchMedia: () => ({ matches: false }) }, document, localStorage, {}, Option, require('crypto').webcrypto, location, history);
+    { claude, addEventListener() {}, localStorage, matchMedia: (q) => ({ matches: !!opts.coarse && /coarse/.test(q) }) }, document, localStorage, navigator, Option, require('crypto').webcrypto, location, history);
   const ev = (type, target) => (docL[type] || []).forEach((f) => f({ target }));
   // Who are you: the dialog at the top of the page, its buttons by name, its box for Someone else, and in the bar the
   // name answering and the button that reopens the dialog.
@@ -101,11 +110,21 @@ function load(docs, storage, page, hash, noStore) {
   const opened = () => { if (!ask.open) press(reopen); };
   const radios = (id) => app.find((e) => e.tagName === 'INPUT' && e.type === 'radio' && e.name === id);
   const note = (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id.toLowerCase())[0].find((e) => e.tagName === 'TEXTAREA')[0];
-  const btn = app.find((e) => e.tagName === 'BUTTON' && /^Submit answers$/.test(e.textContent))[0];
+  // Submit: a button, or on a Google page a link. Off is disabled for a button, aria-disabled and no address for a link.
+  const btn = bar.find((e) => /\bsubmit\b/.test(e.className))[0], gh = bar.find((e) => e.tagName === 'A' && /\bgh\b/.test(e.className))[0];
+  const isOn = (el) => (el.tagName === 'A' ? el.attrs['aria-disabled'] !== 'true' : el.disabled !== true);
+  const line = bar.find((e) => /\bbar-line\b/.test(e.className))[0];
+  const navBtn = (which) => bar.find((e) => e.tagName === 'BUTTON' && e.className.split(' ').includes('bar' + which))[0];
   const tabEls = () => app.find((e) => e.attrs.role === 'tab'), tablist = app.find((e) => e.attrs.role === 'tablist')[0];
   const on = () => tabEls().filter((t) => t.attrs['aria-selected'] === 'true');
   return {
-    app, hear, location,
+    app, hear, location, bar, gh, navBtn,
+    // What Submit says: its label, whether it is on, and the line beside it ('' when hidden). With gh, Submit on GitHub.
+    // A label with a short form for phones (setTwo) is read in its long form.
+    sendState: (which) => { const b = which === 'gh' ? gh : btn; return { label: b.long !== undefined ? b.long : b.textContent, on: isOn(b), line: line.hidden ? '' : line.textContent }; },
+    submitEl: () => btn,
+    nav: () => [!navBtn('prev').disabled, !navBtn('next').disabled],
+    focusIn: (el) => ev('focusin', el), focusOut: (el) => ev('focusout', el), barAway: () => bar.classList.contains('away'),
     tabs: () => tabEls().map((t) => t.textContent),
     // The selected tab's name, and the tabs a Tab press can reach.
     selected() { const s = on(); assert.strictEqual(s.length, 1, 'one tab is selected'); return s[0].id.replace(/^tab-/, ''); },
@@ -127,7 +146,8 @@ function load(docs, storage, page, hash, noStore) {
     pick(id, v) { radios(id).forEach((r) => { r.checked = r.value === v; }); ev('change', radios(id)[0]); },
     type(id, t) { note(id).value = t; ev('input', note(id)); },
     shown(id) { const r = radios(id).filter((x) => x.checked)[0]; return { pick: r ? r.value : '', note: note(id).value }; },
-    submit() { btn.listeners.click.forEach((f) => f({ preventDefault() {} })); },
+    submit() { btn.listeners.click.forEach((f) => f({ target: btn, preventDefault() {} })); },
+    submitGh() { gh.listeners.click.forEach((f) => f({ target: gh, preventDefault() {} })); },
     // A key pressed with the focus on target (none: the page itself). Says whether the page took it.
     docKey(k, target, mods) {
       const e = Object.assign({ key: k, target: target || document.body, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }, mods || {});
@@ -442,6 +462,108 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.deepStrictEqual(['#c1', '#d1'].map((h) => p.entry('Cards', h).shown), [false, true]);
     p.only('Screens', false);
     assert.deepStrictEqual(['#screen-F1', '#screen-F2', '#screen-F3'].map((h) => p.entry('Screens', h).shown), [true, true, true]);
+  });
+
+  // The bar (Task 14): fixed at the bottom of the window on every tab, so it is outside the tabs.
+  await check('the bar is outside the tabs, so it is in view on every tab', async () => {
+    const p = load({}, asWho(PLAIN, 'Sam')); await tick();
+    assert.ok(p.app.children.includes(p.bar), 'the bar is one of the page\'s own children');
+    assert.strictEqual(p.app.find((e) => e.attrs.role === 'tabpanel').filter((x) => x.find((e) => e === p.bar).length).length, 0, 'no tab holds it');
+  });
+  // Submit says what it will do (submitState in state.js), on the page's store.
+  await check('Submit: nothing to send, then changes, then a store save that came back the same', async () => {
+    const docs = {}, p = load(docs, asWho(PLAIN, 'Sam')); await tick();
+    assert.deepStrictEqual(p.sendState(), { label: 'Nothing to send yet', on: false, line: '' });
+    p.pick('C1', 'Accept'); await tick();
+    assert.deepStrictEqual(p.sendState(), { label: 'Submit 1 change', on: true, line: '' });
+    p.type('D1', 'a note'); await tick();
+    assert.strictEqual(p.sendState().label, 'Submit 2 changes');
+    p.submit(); await tick(); await tick();
+    assert.deepStrictEqual(strip(docs.sam.answers), { C1: a('Accept', ''), D1: a('', 'a note') });
+    assert.deepStrictEqual(p.sendState(), { label: 'Nothing to send yet', on: false, line: 'Saved' });
+    p.type('D1', 'a newer note'); await tick();
+    assert.deepStrictEqual(p.sendState(), { label: 'Submit 1 change', on: true, line: '' });
+  });
+  await check('Submit: a store save that came back different reads Send again, and sending again saves it', async () => {
+    const docs = {}, raced = { name: 'Sam', submittedAt: '2026-11-30T10:00:00.000Z', answers: { SYS1: { pick: '', note: 'times1 zzzzzzz D1:' + t36(5), rev: 1 }, D1: a('', 'from another browser') } };
+    let race = true;
+    // Another browser's write lands just after this one's and does not hold C1.
+    const afterSet = (id, hear) => { if (!race) return; race = false; setTimeout(() => { docs[id] = JSON.parse(JSON.stringify(raced)); hear(); }, 1); };
+    const p = load(docs, asWho(PLAIN, 'Sam'), PLAIN, '', false, { afterSet }); await tick();
+    p.pick('C1', 'Accept'); p.submit(); await tick(); await tick();
+    assert.deepStrictEqual(strip(docs.sam.answers), { D1: a('', 'from another browser') }, 'the store lost C1');
+    assert.deepStrictEqual(p.sendState(), { label: 'Send again', on: true, line: 'The saved copy is different from yours. Press Send again.' });
+    p.submit(); await tick(); await tick();
+    assert.deepStrictEqual(strip(docs.sam.answers), { C1: a('Accept', ''), D1: a('', 'from another browser') });
+    assert.deepStrictEqual(p.sendState(), { label: 'Nothing to send yet', on: false, line: 'Saved' });
+  });
+  // Google: the link is made ahead. The page cannot see whether Google saved it, so after the link is followed Submit
+  // stays on as Send again.
+  await check('Google: an off link has no address; after following the link, Send again, and the line says what is known', async () => {
+    for (const [noStore, want] of [[false, 'Sent. Waiting to appear'], [true, "Sent. This view can't show saved answers, so check that Google's tab said Saved."]]) {
+      const p = load({}, asWho(GOOGLE, 'Sam'), GOOGLE, '', noStore); await tick();
+      assert.deepStrictEqual(p.sendState(), { label: 'Nothing to send yet', on: false, line: '' });
+      assert.deepStrictEqual([p.submitEl().attrs.href, p.submitEl().attrs['aria-disabled']], [undefined, 'true'], 'off: no address');
+      p.pick('C1', 'Accept'); await tick();
+      assert.deepStrictEqual(p.sendState(), { label: 'Submit 1 change', on: true, line: '' });
+      const link = p.submitEl().attrs.href;
+      assert.ok(/^https:\/\/example\.test\/macros\/s\/x\/exec\?z=0&d=/.test(link), 'the link is ready: ' + link);
+      p.submit(); await tick();
+      assert.deepStrictEqual(p.sendState(), { label: 'Send again', on: true, line: want }, noStore ? 'no store' : 'live store');
+      assert.strictEqual(p.submitEl().attrs.href, link, 'the same link stays ready');
+    }
+  });
+  await check('GitHub: once the comment is copied, Send again on GitHub; with a live store it is a second way to send', async () => {
+    const p = load({}, asWho(GITHUB, 'Sam'), GITHUB, '', true, { clipboard: true }); await tick();
+    assert.deepStrictEqual([p.submitEl().hidden, p.sendState('gh')], [true, { label: 'Nothing to send yet', on: false, line: '' }]);
+    assert.strictEqual(p.gh.attrs.href, undefined, 'off: no address');
+    p.pick('C1', 'Accept'); await tick();
+    assert.deepStrictEqual(p.sendState('gh'), { label: 'Submit 1 change on GitHub', on: true, line: '' });
+    assert.strictEqual(p.gh.attrs.href, 'https://github.com/o/r/issues/1#new_comment_field');
+    p.submitGh(); await tick();
+    assert.deepStrictEqual(p.sendState('gh'), { label: 'Send again on GitHub', on: true, line: 'Copied. Paste it as a comment on the issue that just opened, and press Comment.' });
+    const live = load({}, asWho(GITHUB, 'Sam'), GITHUB); await tick();
+    assert.deepStrictEqual([live.submitEl().hidden, live.sendState('gh').label, live.sendState('gh').on], [false, 'Submit on GitHub', false], 'off with Submit');
+    live.pick('C1', 'Accept'); await tick();
+    assert.deepStrictEqual([live.sendState().label, live.sendState('gh').label, live.sendState('gh').on], ['Submit 1 change', 'Submit on GitHub', true]);
+  });
+  // Previous and Next for the tab that is open.
+  await check('Previous and Next: on Start Previous is off and Next opens the reviewer\'s own tab', async () => {
+    const p = load({}, asWho(PARTS, 'Sam'), PARTS, '#start'); await tick();
+    assert.deepStrictEqual([p.selected(), p.nav()], ['start', [false, true]]);
+    p.press(p.navBtn('next'));
+    assert.deepStrictEqual([p.selected(), p.location.hash], ['decisions', '#decisions']);
+    const r = load({}, asWho(PARTS, 'Robin'), PARTS, '#start'); await tick();
+    r.press(r.navBtn('next'));
+    assert.strictEqual(r.selected(), 'screens', 'Robin is asked for the screens');
+  });
+  await check('Previous and Next step through the cards on Decisions and the screens on Screens; one turned off hands the focus over', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#decisions'); await tick();
+    assert.deepStrictEqual(p.nav(), [false, true]);
+    p.press(p.navBtn('next'));
+    assert.deepStrictEqual([p.location.hash, p.nav()], ['#c1', [false, true]]);
+    p.navBtn('next').focus(); p.press(p.navBtn('next'));
+    assert.deepStrictEqual([p.location.hash, p.nav(), p.active()], ['#d1', [true, false], p.navBtn('prev')]);
+    p.press(p.navBtn('prev'));
+    assert.deepStrictEqual([p.location.hash, p.nav()], ['#c1', [false, true]]);
+    p.clickTab('screens');
+    assert.deepStrictEqual([p.shownScreens(), p.nav()], [['screen-F1'], [false, true]]);
+    p.press(p.navBtn('next')); p.press(p.navBtn('next'));
+    assert.deepStrictEqual([p.shownScreens(), p.nav(), p.location.hash], [['screen-F3'], [true, false], '#screen-F3']);
+    p.docKey('ArrowLeft');
+    assert.deepStrictEqual([p.shownScreens(), p.nav()], [['screen-F2'], [true, true]], 'the arrow keys keep the bar in step');
+  });
+  await check('the bar steps aside while a text field has the focus on a touch screen, and comes back after', async () => {
+    const p = load({}, asWho(PLAIN, 'Sam'), PLAIN, '#decisions', false, { coarse: true }); await tick();
+    p.focusIn(p.textarea('c1'));
+    assert.strictEqual(p.barAway(), true, 'a note box');
+    p.focusOut(p.textarea('c1'));
+    assert.strictEqual(p.barAway(), false, 'after');
+    p.focusIn(p.card('c1').find((e) => e.tagName === 'INPUT' && e.type === 'radio')[0]);
+    assert.strictEqual(p.barAway(), false, 'an option takes no typing');
+    const m = load({}, asWho(PLAIN, 'Sam'), PLAIN, '#decisions'); await tick();
+    m.focusIn(m.textarea('c1'));
+    assert.strictEqual(m.barAway(), false, 'not with a mouse');
   });
 
   process.exit(failed ? 1 : 0);

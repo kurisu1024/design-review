@@ -130,3 +130,15 @@ function route(hash, known, defaultTab) {
   if (id && known && has.call(known, id)) return { tab: known[id], target: id };
   return { tab: defaultTab, target: '' };
 }
+
+/**
+ * Whether the bar at the bottom of the window steps aside: while a field that takes typing has the focus on a touch
+ * screen (coarse is the pointer: coarse media query), where the phone's keyboard is likely open. tag and type are the
+ * focused element's tagName and type. A field that takes no typing (an option, a checkbox, a button) leaves it be.
+ */
+function barAway(coarse, tag, type) {
+  if (!coarse) return false;
+  var t = String(tag || '').toUpperCase();
+  if (t === 'TEXTAREA') return true;
+  return t === 'INPUT' && /^(|text|search|email|url|tel|password|number)$/.test(String(type || '').toLowerCase());
+}
