@@ -2447,6 +2447,16 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
       assert.deepStrictEqual([at(1168), at(1259), at(1260), at(358)], [[true, 0], [true, 140], [false, 0], [true, 0]]); assert.deepStrictEqual(at(1600), [false, 140], 'the pointer\'s tag has its room where 900 px is left'); }
     const d = JSON.parse(DEMO.DATA); d.demo.jobs[0].steps[1].width = 400; const p = await openDemo('#mockup-helpers-2', { page: { DATA: JSON.stringify(d), CODE: DEMO.CODE } }), work = by(p.mock(), 'mock-wide')[0]; arrive(p, PSTEP()); work.clientWidth = 1040; p.press(mockButton(p, 'Full window')); p.press(mockButton(p, 'Leave full window')); assert.ok(!work.className.split(' ').includes('mock-stacked'), 'a small step at its full size has the panel beside it');
   });
+  await check('mock-up: with more than one job, a step says which it is and leads back to the list, in full window too', async () => {
+    const p = await openDemo('#mockup-move-2'); arrive(p); const row = by(p.mock(), 'mock-row').filter((e) => e.find((x) => x.tagName === 'STRONG').length)[0], first = () => row.find((e) => e.tagName === 'BUTTON' && !hiddenUp(e))[0];
+    assert.deepStrictEqual([row.find((e) => e.tagName === 'STRONG')[0].textContent, first().textContent], ['Job 2 of 2: Move a helper to another booth', 'All jobs']); p.press(mockButton(p, 'Full window')); assert.strictEqual(first().textContent, 'All jobs');
+    p.press(first()); assert.deepStrictEqual([p.location.hash, says(p).includes('Not done yet'), !!mockButton(p, 'Leave full window')], ['#mockup', true, false]); assert.strictEqual(p.active(), mockButton(p, /Open this job/));
+    const q = await openDemo('#mockup-helpers-1', { page: DEMOONE }); arrive(q); assert.ok(!mockButton(q, 'All jobs') && !/Job 1 of/.test(says(q)), 'one job has no list');
+  });
+  await check('mock-up: pressing the Mock-up tab while it is open goes to the list', async () => {
+    const p = await openDemo('#mockup-helpers-2'); arrive(p); p.clickTab('decisions'); p.clickTab('mockup'); assert.strictEqual(p.location.hash, '#mockup-helpers-2', 'from another tab it comes back to the step'); p.clickTab('mockup'); assert.deepStrictEqual([p.location.hash, says(p).includes('Not done yet'), p.selected()], ['#mockup', true, 'mockup']); p.clickTab('mockup'); assert.strictEqual(p.location.hash, '#mockup');
+    const q = await openDemo('#mockup-helpers-1', { page: DEMOONE }); arrive(q); q.clickTab('mockup'); assert.strictEqual(q.location.hash, '#mockup-helpers-1'); const d = load({}, asWho(PLAIN, 'Sam'), PLAIN, '#decisions'); await tick(); d.clickTab('decisions'); assert.strictEqual(d.selected(), 'decisions');
+  });
   await check('pins: a picture\'s two buttons are in one row', async () => { const p = await openPins('#screen-F1'), row = by(shot(p, 'F1'), 'pin-slot')[0]; assert.ok(markBtn(row) && newSwitch(row)); });
   await check('pins: the notes and What\'s new go under a picture, unless it is drawn at 900 px or more with them beside it', async () => {
     const p = await openPins('#screen-F1'), s = shot(p, 'F1'), wrap = by(s, 'new-wrap')[0], frame = by(s, 'new-frame')[0], repaint = () => { p.press(newSwitch(s)); p.press(newSwitch(s)); };

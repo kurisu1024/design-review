@@ -525,7 +525,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   var tabs=[],tab='',known={},tabList=null,panels=null,UNTIL=!!(document.body&&'onbeforematch' in document.body);
   function addTab(name,label){var t=el('button',null,label),p=el('div','tabpanel');t.type='button';t.id='tab-'+name;
     t.setAttribute('role','tab');t.setAttribute('aria-controls','panel-'+name);p.id='panel-'+name;p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby','tab-'+name);
-    t.addEventListener('click',function(){showTab(name,true)});p.addEventListener('beforematch',function(){showTab(name,true)});
+    t.addEventListener('click',function(){/*demo{*/if(name==='mockup'&&tab===name&&J.length>1&&M.view!=='list'){mockOpen('');paintNav()}/*}demo*/showTab(name,true)});p.addEventListener('beforematch',function(){showTab(name,true)});
     tabs.push({name:name,label:label,tab:t,panel:p});tabList.appendChild(t);panels.appendChild(p);return p}
   function showTab(name,follow){/*context{*/var left=tab==='start'&&name!=='start'&&current;/*}context*/tab=name;/*context{*/
     // Leaving Start, by any way, marks the name.
@@ -1063,7 +1063,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     M.note=el('p','meta');M.note.hidden=true;M.note.setAttribute('role','status');
     M.list=el('section','mock-list');M.page=el('section','panel mock-job');M.work=el('div','mock mock-wide mock-stacked');
     M.title=el('strong');M.about=btn('About this job',function(){mockFull(false);M.view='job';mockPaint();mockAddress();focusOn(M.start)},'ghost');
-    M.bar=add(el('div','mock-row'),M.title,M.about);
+    M.jobs=btn('All jobs',mockList,'ghost');M.jobs.hidden=J.length<2;M.bar=add(el('div','mock-row'),M.title,M.jobs,M.about);
     M.now=el('div','mock-now');M.now.setAttribute('role','status');M.now.tabIndex=-1;M.where=el('div','mock-where');M.act=el('div','mock-act');M.say=el('div','mock-say');M.say.hidden=true;add(M.now,M.where,M.act,M.say);
     M.holder=el('div','mock-holder');M.stage=el('div','mock-stage');M.layer=el('div','mock-layer');add(M.holder,M.stage);M.news=newView('mockup',function(){var p=newPad(M.holder);p.w=mockStep().width*M.scale;p.h=mockStep().height*M.scale;return p});add(M.layer,M.news.layer);M.news.paint();
     M.fail=el('div','panel mock-fail');M.fail.hidden=true;M.side=el('div','mock-side');M.guide=el('div','panel');add(M.side,M.guide,M.news.list);add(M.bar,M.news.tools);
@@ -1112,7 +1112,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function set(n,t){if(n.textContent!==t)n.textContent=t}
   // The instruction over the screen, and the panel beside it.
   function paintStep(){mockPoint();M.back.disabled=M.at===0;M.skip.disabled=M.at===J[M.job].steps.length-1;var j=J[M.job],s=mockStep(),list=s.actions||[],n=actionsDone(list,own(typed,s.id),own(pressed,s.id)),last=M.at===j.steps.length-1,G=M.guide;
-    set(M.title,j.title);set(M.where,'Step '+(M.at+1)+' of '+j.steps.length+(list.length>1&&n<list.length?', action '+(n+1)+' of '+list.length:''));
+    set(M.title,(J.length>1?'Job '+(M.job+1)+' of '+J.length+': ':'')+j.title);set(M.where,'Step '+(M.at+1)+' of '+j.steps.length+(list.length>1&&n<list.length?', action '+(n+1)+' of '+list.length:''));
     set(M.act,last?'Job done.':list[n]?list[n].say:'');
     G.textContent='';add(G,tx('h2',null,'Step '+(M.at+1)+' of '+j.steps.length+': '+s.title));
     if(last)G.appendChild(tx('p',null,'The job is done. '+s.situation));else G.appendChild(tx('p',null,s.situation));
