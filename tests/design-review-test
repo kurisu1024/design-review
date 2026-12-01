@@ -250,6 +250,8 @@ ok "the skill sets pins, comments and blind, and shows picks on the user's word 
 ok "the skill asks at intake: pictures, a guided mock-up, or both" 'has "$sk" "pictures, a guided mock-up, or both" && ! grep -qF "Don'"'"'t offer it at intake" "$sk"'
 ok "the skill warns before a page with notes is shared" 'has "$sk" "shows its comments and who wrote them to anyone with the link"'
 ok "the skill builds with everyone's answers, on a yes for each such publish" 'has "$sk" "--answers <answers>/reviewers" "its own yes"'
+ok "the skill builds with every folder that holds an aside.json, at every build" 'has "$sk" "every folder that holds an \`aside.json\`"'
+ok "the skill never takes pins or comments off a shared review" 'has "$sk" "Never take \`pins\` or \`comments\` off a review that is shared"'
 ok "the skill acts on CHECK PIN, and builds what was set aside into the page" 'has "$sk" "CHECK PIN" "--aside"'
 ok "the skill restarts the watcher from 0.7.0 before any page with pins or comments goes up" 'has "$sk" "Before a page with pins or comments goes up, restart the watcher from 0.7.0" "refuses the whole row"'
 ok "the skill tells who has submitted and not what, and never posts a round made with --show" 'has "$sk" "who has submitted, and not what they picked" "Never post a round report made with \`--show\`"'
@@ -299,11 +301,12 @@ node "$tmp/hide.js" >"$tmp/hide.out" 2>&1; ok "who has submitted and when picks 
 
 # round while picks are hidden
 jq '.blind=true' "$ex" >"$tmp/bl.json"; mkdir -p "$tmp/bl"; answers "$tmp/bl" "Keep as designed" "B: whatever" "" ""
+printf '{"name":"Kim","answers":{"C1":{"pick":"Discuss","note":"","rev":1}}}' >"$tmp/bl/reviewers/kim.json"
 jq '.answers.F1={"pick":"","note":"x","rev":1} | .answers.C1.note="alex says"' "$tmp/bl/reviewers/alex.json" >"$tmp/x"; mv "$tmp/x" "$tmp/bl/reviewers/alex.json"
 node "$b" round "$tmp/bl.json" "$tmp/bl" -o "$tmp/bl.md" >"$tmp/bl.out" 2>&1
 ok "round hidden: RESULT has no counts" '[ "$(tail -1 "$tmp/bl.out")" = "RESULT: OPEN hidden=1 cards=2" ]'
-ok "round hidden: no pick, and no Not agreed" '! grep -qi "Keep as designed\|whatever\|agreed" "$tmp/bl.out" "$tmp/bl.md"'
-ok "round hidden: it says so, and who has submitted" 'grep -qF "Picks are hidden until Alex and Sam have both submitted, or the review'"'"'s owner shows them." "$tmp/bl.out" && grep -q "^Submitted: Alex (2026-01-01T10:00:00.000Z).$" "$tmp/bl.out" && grep -q "^Not submitted yet: Sam.$" "$tmp/bl.out"'
+ok "round hidden: no pick, and no Not agreed" '! grep -qi "Keep as designed\|whatever\|Discuss\|agreed" "$tmp/bl.out" "$tmp/bl.md"'
+ok "round hidden: it says so, and who has submitted" 'grep -qF "Picks are hidden until Alex and Sam have both submitted, or the review'"'"'s owner shows them." "$tmp/bl.out" && grep -q "^Submitted: Alex (2026-01-01T10:00:00.000Z), Kim (no time recorded).$" "$tmp/bl.out" && grep -q "^Not submitted yet: Sam.$" "$tmp/bl.out"'
 ok "round hidden: each card says who has no pick on it" 'grep -q "^| C1 | .* | Waiting on Sam |$" "$tmp/bl.out"'
 ok "round hidden: the card notes are there" 'grep -qF -- "- **C1, Alex:** alex says" "$tmp/bl.out" && grep -qF -- "- **D1, Alex:** Behind a flag anyway." "$tmp/bl.out"'
 ok "round hidden: the file is the same" '[ "$(sed 1,2d "$tmp/bl.md")" = "$(sed "/^Wrote /d;/^RESULT/d" "$tmp/bl.out")" ]'

@@ -59,7 +59,7 @@ cat >"$tmp/people.js" <<'JS'
 const fs = require('fs'), [rev, page, out] = process.argv.slice(2), seen = JSON.parse(/<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(fs.readFileSync(page, 'utf8'))[1]).seen;
 const note = (n) => ({ pick: '', note: n, rev: 1 }), pin = (w, on, mark, box) => note(w + '\n[~' + on + ' ' + mark + ' ' + box + ' r1 h' + seen[on] + ']'), put = (who, name, answers) => fs.writeFileSync(out + '/' + who + '.json', JSON.stringify({ name, submittedAt: '2026-12-01T10:00:00.000Z', answers }));
 put('alex', 'Alex', { SYS1: note('times1 ccccccc'), C1: { pick: 'Keep', note: 'alex on C1', rev: 1 }, F1: note('alex on F1'), GEN1: note('alex in general <b>'), PZZ1: pin('alex marked <img src=x onerror=1>', 'helpers-2', 'review', '50,50'), PZZ2: pin('alex on the picture', 'F2', '-', '10,20') });
-put('sam', 'Sam', { C1: { pick: 'Accept', note: 'sam elsewhere on C1', rev: 1 }, D1: note('sam elsewhere on D1'), GEN1: note('sam elsewhere in general'), PYY1: pin('sam marked elsewhere', 'helpers-2', 'cancel-x', '50,50') });
+put('sam', 'Sam', { SYS1: note('times1 bbbbbbb' + ['C1', 'D1', 'GEN1', 'PYY1'].map((id) => ' ' + id + ':' + (1790000000000).toString(36)).join('')), C1: { pick: 'Accept', note: 'sam elsewhere on C1', rev: 1 }, D1: note('sam elsewhere on D1'), GEN1: note('sam elsewhere in general'), PYY1: pin('sam marked elsewhere', 'helpers-2', 'cancel-x', '50,50') });
 put('jo-out', 'Jo Out', { C1: note('jo on C1') });
 JS
 mkdir -p "$tmp/pe"; node "$tmp/people.js" "$tmp/dm/built.json" "$tmp/pins.html" "$tmp/pe"; node "$b" build "$tmp/dm/built.json" -o "$tmp/built.html" --answers "$tmp/pe" >/dev/null 2>&1
@@ -2106,7 +2106,7 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   await check('pins: a step button, or the row\'s own, is not leaving the note', async () => {
     const { p, store } = await marking(); tap(p, 70, 120); const row = rowsOf(p)[0], b = row.find((e) => e.tagName === 'BUTTON' && e.textContent === 'Make it an area')[0];
     fire(row, 'focusout', { relatedTarget: null }); p.press(b); await new Promise((r) => setTimeout(r, 320));
-    const e = draftOf(store, PINS, 'sam')[pinsOf(store, PINS, 'sam')[0]]; assert.deepStrictEqual(e.at.box, [45, 45, 10, 10]); assert.strictEqual(seenBy(layer(p), 'pin-handle').length, 4);
+    const e = draftOf(store, PINS, 'sam')[pinsOf(store, PINS, 'sam')[0]]; assert.deepStrictEqual(e.at.box, [13.3, 0, 73.3, 100]); assert.strictEqual(seenBy(layer(p), 'pin-handle').length, 4);
   });
   await check('pins: a pin whose screen changed is drawn on its mark, or nowhere, with why', async () => {
     const store = withPin(PINS, 'Sam', { PQX1: { on: 'helpers-2', mark: 'review', box: [5, 5], hash: '00000000' }, PQX2: { on: 'helpers-2', mark: '-', box: [5, 5], hash: '00000000' }, PQX3: { on: 'helpers-2', mark: 'no-more', box: [5, 5], hash: '00000000' }, PQX4: { on: 'helpers-2', mark: 'review', box: [5, 5], hash: SEEN['helpers-2'] } });
@@ -2163,11 +2163,11 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   });
   await check('notes: Make it an area, its four handles by the arrow keys and by a drag, and Delete', async () => {
     const docs = crowd(), { p, store } = await atStep({ docs }); await tick(); const r = rowsOf(p)[0], btn = (t) => r.find((e) => e.tagName === 'BUTTON' && e.textContent === t && !hiddenUp(e))[0], saved = () => PR.pinRead(draftOf(store, PINS, 'sam').PQX1.note).box;
-    p.press(btn('Make it an area')); assert.deepStrictEqual(saved(), [45, 45, 10, 10]); assert.ok(!btn('Make it an area'));
+    p.press(btn('Make it an area')); assert.deepStrictEqual(saved(), [13.3, 0, 73.3, 100]); assert.ok(!btn('Make it an area'));
     const H = () => seenBy(layer(p), 'pin-handle'); assert.deepStrictEqual(H().map((h) => h.attrs['aria-label']), ['top left', 'top right', 'bottom left', 'bottom right'].map((x) => 'Move the ' + x + ' corner. Use the arrow keys.'));
-    assert.strictEqual(p.active(), H()[3]); const e = fire(H()[3], 'keydown', { key: 'ArrowRight' }); assert.ok(e.defaultPrevented); assert.deepStrictEqual(saved(), [45, 45, 11, 10]); assert.strictEqual(p.active(), H()[3], 'the handle keeps the focus');
-    fire(H()[0], 'keydown', { key: 'ArrowUp' }); assert.deepStrictEqual(saved(), [45, 44, 11, 11]);
-    let h = H()[0]; fire(h, 'pointerdown', { clientX: 100, clientY: 100, pointerType: 'touch' }); fire(h, 'pointermove', { clientX: 88, clientY: 100, pointerType: 'touch' }); fire(h, 'pointerup', { clientX: 88, clientY: 100, pointerType: 'touch' }); assert.deepStrictEqual(saved(), [35, 44, 21, 11], '12 px of a mark of 120');
+    assert.strictEqual(p.active(), H()[3]); const e = fire(H()[3], 'keydown', { key: 'ArrowRight' }); assert.ok(e.defaultPrevented); assert.deepStrictEqual(saved(), [13.3, 0, 74.3, 100]); assert.strictEqual(p.active(), H()[3], 'the handle keeps the focus');
+    fire(H()[3], 'keydown', { key: 'ArrowUp' }); assert.deepStrictEqual(saved(), [13.3, 0, 74.3, 99]);
+    let h = H()[0]; fire(h, 'pointerdown', { clientX: 100, clientY: 100, pointerType: 'touch' }); fire(h, 'pointermove', { clientX: 88, clientY: 100, pointerType: 'touch' }); fire(h, 'pointerup', { clientX: 88, clientY: 100, pointerType: 'touch' }); assert.deepStrictEqual(saved(), [3.3, 0, 84.3, 99], '12 px of a mark of 120');
     assert.strictEqual(p.location.hash, '#mockup-helpers-2'); assert.strictEqual(PR.pinRead(draftOf(store, PINS, 'sam').PQX1.note).words, 'sam marked');
     p.press(btn('Delete')); assert.strictEqual(rowsOf(p).length, 2); assert.deepStrictEqual([draftOf(store, PINS, 'sam').PQX1.note, draftOf(store, PINS, 'sam').PQX1.u], ['', true]); p.submit(); await tick(); await tick();
     assert.ok(!docs.sam.answers.PQX1 && / PQX1:/.test(docs.sam.answers.SYS1.note), 'a deleted one stays deleted');
@@ -2242,11 +2242,18 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     p.type('D1', 'from here'); await tick(); await tick(); const link = JSON.stringify(linkOf(p)); p.copy(); await tick(); assert.strictEqual(p.sendState().label, 'Submit 1 change');
     [link, copied[0]].forEach((x) => assert.ok(/from here/.test(x) && !/elsewhere|alex|jo on/.test(x), x)); assert.deepStrictEqual(Object.keys(linkOf(p).answers), ['SYS1', 'D1']);
   });
-  await check('built in: a person\'s own from another browser is never over what this browser holds', async () => {
-    const { p } = await open2('#decisions', BUILT, { noStore: true }); p.type('C1', 'held here'); await tick(); const c1 = sayIn(p.card('c1')); assert.ok(!/sam elsewhere on C1/.test(c1) && p.shown('C1').note === 'held here');
-    assert.ok(/sam elsewhere on D1/.test(sayIn(p.card('d1')))); p.type('C1', ''); await tick(); assert.ok(!/sam elsewhere on C1/.test(sayIn(p.card('c1'))), 'cleared here is held too');
-    gen(p, 'mine'); await tick(); assert.ok(!/sam elsewhere in general/.test(sayIn(panelOf(p, 'comments'))));
-    const q = (await open2('#decisions', BUILT, { noStore: true, who: 'Alex' })).p; assert.ok(/Yours, from another browser: alex on C1/.test(sayIn(q.card('c1'))) && /Sam: sam elsewhere on C1/.test(sayIn(q.card('c1'))));
+  await check('built in: a person\'s own from another browser shows while it differs, and the page says what a send from here does', async () => {
+    const LINE = 'What you send from here replaces it.', { p, store } = await open2('#decisions', BUILT, { noStore: true }), c1 = () => sayIn(p.card('c1')); assert.ok(c1().includes('Yours, from another browser: sam elsewhere on C1 ' + LINE), c1());
+    p.type('C1', 'held here'); await tick(); assert.ok(p.shown('C1').note === 'held here' && c1().includes('Yours, from another browser: sam elsewhere on C1 ' + LINE), 'while it differs: ' + c1());
+    p.type('C1', ''); await tick(); assert.ok(c1().includes('sam elsewhere on C1 ' + LINE), 'a clear from here replaces it too'); p.type('C1', 'sam elsewhere on C1'); await tick(); assert.ok(!/Yours, from another browser/.test(c1()), 'the same text is nothing to say');
+    p.type('C1', 'sam elsewhere on C1, and more'); await tick(); assert.ok(!/Yours, from another browser/.test(c1()), 'and an edit of what this browser held isn\'t another browser\'s'); const again = (await open2('#decisions', BUILT, { noStore: true, store })).p; assert.ok(!/Yours, from another browser/.test(sayIn(again.card('c1'))), 'after a reload too');
+    gen(p, 'mine'); await tick(); const t = sayIn(panelOf(p, 'comments')); assert.ok(t.includes('sam elsewhere in general') && t.includes(LINE), t); assert.ok(!/Alex[^.]*What you send/.test(sayIn(p.card('c1')))); assert.ok(/sam elsewhere on D1/.test(sayIn(p.card('d1'))));
+    const q = (await open2('#decisions', BUILT, { noStore: true, who: 'Alex' })).p; assert.ok(/Yours, from another browser: alex on C1/.test(sayIn(q.card('c1'))) && /Sam: sam elsewhere on C1/.test(sayIn(q.card('c1')))); assert.ok(sayIn(shot(q, 'F1')).includes('Yours, from another browser: alex on F1 ' + LINE));
+  });
+  await check('built in: what this browser sent is known as its own, when an older copy of it is built in', async () => {
+    const { p, store } = await open2('#decisions', BUILT, { noStore: true }); p.type('D1', 'first words'); await tick(); await tick(); p.submit(); await tick(); const t = draftOf(store, BUILT, 'sam').D1.t; p.type('D1', 'second words'); await tick();
+    const d = JSON.parse(BUILT.DATA); d.built.sam.answers.D1 = { pick: '', note: 'first words', rev: 1, t }; const q = (await open2('#decisions', { DATA: JSON.stringify(d), CODE: BUILT.CODE }, { noStore: true, store })).p; assert.ok(!/first words/.test(sayIn(q.card('d1'))), sayIn(q.card('d1')));
+    d.built.sam.answers.D1.t = t + 60000; const r = (await open2('#decisions', { DATA: JSON.stringify(d), CODE: BUILT.CODE }, { noStore: true, store })).p; assert.ok(/first words/.test(sayIn(r.card('d1'))), 'a later one is from another browser'); assert.ok(!/knew/.test(JSON.stringify(linkOf(r))));
   });
   await check('built in: signed in, the store\'s record of a person replaces the built one whole', async () => {
     const docs = { alex: { name: 'Alex', answers: stamped({ C1: a('Accept', 'alex now') }) } }, { p } = await open2('#mockup-helpers-2', BUILT, { docs }); arrive(p, PSTEP()); await tick();
@@ -2344,11 +2351,11 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   const OWNER = ", or the review's owner shows them.";
   await check('hidden: another\'s pick, Agreed and the colors are not in the page, and every note is', async () => {
     for (const who of ['Robin', 'Sam', 'Alex', '']) {
-      const docs = { alex: one('Alex', 'Keep as designed', 'alex on C1') , sam: one('Sam', '', 'sam on C1') }, p = load(docs, who ? asWho(BLIND, who) : {}, BLIND, '#decisions'); await tick(); if (!who) p.esc();
+      const docs = { alex: one('Alex', 'Keep as designed', 'alex on C1') , sam: one('Sam', '', 'sam on C1'), kim: one('Kim', 'Accept', 'kim on C1') }, p = load(docs, who ? asWho(BLIND, who) : {}, BLIND, '#decisions'); await tick(); if (!who) p.esc();
       assert.deepStrictEqual(badges(p, 'c1'), who === 'Alex' ? ['Keep as designed.=Alex'].map((x) => x) && badges(p, 'c1').filter((x) => /=Alex$/.test(x)) : [], who); assert.strictEqual(p.app.find((e) => e.className === 'who').length, who === 'Alex' ? 1 : 0, who);
       assert.ok(!by(p.app, 'agreed').length && !p.app.find((e) => e.tagName === 'ARTICLE' && /\b(agreed|open)\b/.test(e.className)).length && !/Agreed|Not agreed|not agreed|agreed\./.test(sayIn(panelOf(p, 'decisions'))), who);
       const t = sayIn(p.card('c1')); assert.ok(t.includes('Alex: alex on C1') && t.includes('Sam: sam on C1') && sayIn(p.card('d1')).includes('Alex: Alex on D1'), t);
-      assert.deepStrictEqual([chip(p, 'c1'), chip(p, 'd1')], ['Waiting on Sam', 'Waiting on Alex, Sam']); assert.ok(p.entry('Cards', '#c1').who.includes('Alex') && p.entry('Cards', '#c1').dots.length === 2);
+      assert.deepStrictEqual([chip(p, 'c1'), chip(p, 'd1')], ['Waiting on Sam', 'Waiting on Alex, Sam, Kim']); assert.ok(p.entry('Cards', '#c1').who.includes('Alex') && p.entry('Cards', '#c1').dots.length === 3);
       assert.strictEqual(roundLine(p), "Other people's picks are hidden until Alex and Sam have both submitted" + OWNER + ' Alex has submitted.');
     }
   });
@@ -2465,8 +2472,40 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     const q = await openDemo('#screen-F1', { page: BOXES }), t = shot(q, 'F1'), w2 = by(t, 'new-wrap')[0]; w2.clientWidth = 1084; q.press(newSwitch(t)); q.press(newSwitch(t)); assert.ok(!w2.className.split(' ').includes('beside') && !w2.className.split(' ').includes('on'), 'a review with areas and no pins too');
   });
   await check('signed out on Google: what the line says of two browsers, on pages that take pins, blind or comments', async () => {
-    const OLD = 'Use one browser for this review. A second one can replace these answers.', NEW = 'Answers you send from two browsers are joined.';
+    const OLD = 'Use one browser for this review. A second one can replace these answers.', NEW = 'Answers you send from two browsers are joined. On the same card, picture or general comment, the later one replaces the earlier.';
     for (const [k, want, not] of [[null, OLD, NEW], ['comments', NEW, OLD], ['pins', NEW, OLD], ['blind', NEW, OLD]]) { const d = JSON.parse(GOOGLE.DATA); if (k) d[k] = true; const p = load({}, asWho(GOOGLE, 'Sam'), { DATA: JSON.stringify(d), CODE: GOOGLE.CODE }, '#decisions', true); await tick(); const t = roundLine(p); assert.ok(t.includes(want) && !t.includes(not), k + ': ' + t); }
+  });
+
+
+  // ---- what the review found ----
+  const hideBtn = (box) => box.find((e) => e.tagName === 'BUTTON' && e.textContent === 'Hide spots' && !hiddenUp(e))[0];
+  await check('pins: Hide spots, beside Mark a spot, does what H does, and says so', async () => {
+    const { p } = await atStep({ docs: crowd() }); await tick(); const b = hideBtn(p.mock()), hid = () => p.app.className.split(' ').includes('pins-hid'); assert.ok(b.attrs['aria-pressed'] === 'false' && by(p.app, 'pin-tools')[0].children.includes(b));
+    p.press(b); assert.ok(hid() && b.attrs['aria-pressed'] === 'true' && /hidden/.test(spotSay(p))); p.press(b); assert.deepStrictEqual([hid(), b.attrs['aria-pressed']], [false, 'false']);
+    p.docKey('h'); assert.strictEqual(b.attrs['aria-pressed'], 'true', 'H presses it'); p.press(markBtn(p.mock())); assert.deepStrictEqual([hid(), b.attrs['aria-pressed']], [false, 'false'], 'marking shows them again'); p.docKey('Escape'); p.goTo('#screen-F1'); assert.ok(hideBtn(shot(p, 'F1')));
+  });
+  await check('pins: a number is clear of the box of the mark it is on, when there is room', async () => {
+    const { p } = await atStep({ docs: { sam: { name: 'Sam', submittedAt: '2026-11-30T10:00:00.000Z', answers: stamped({ PQX1: pinNote('a', 'helpers-2', 'review', [20, 50]), PQX2: pinNote('b', 'helpers-2', 'cancel-x', [90, 50]), PQX3: pinNote('c', 'helpers-2', 'helpers-face', [50, 50]) }) } } }); await tick();
+    const boxes = { review: [10, 100, 120, 40], 'cancel-x': [200, 100, 120, 40], 'helpers-face': [10, 20, 200, 30] }, dots = seenBy(layer(p), 'pin-dot').map((d) => ({ x: parseFloat(d.style.left), y: parseFloat(d.style.top) })); assert.strictEqual(dots.length, 3);
+    Object.values(boxes).forEach(([x, y, w, h], i) => { const d = dots[i]; assert.ok(d.x >= x + w || d.x + 44 <= x || d.y >= y + h || d.y + 44 <= y, i + ': ' + JSON.stringify(d)); });
+    const whole = docOf([at([0, 0, 1280, 900], ['div', { 'data-mark': 'feet', 'data-label': 'All of it' }, [b1('helpers-face', 'x'), b1('helpers-books', 'x'), b1('review', 'x')]])]), q = (await atStep({ doc: whole, store: withPin(PINS, 'Sam', { PQX1: { on: 'helpers-2', mark: 'feet', box: [50, 50], hash: SEEN['helpers-2'] } }) })).p, dot = seenBy(layer(q), 'pin-dot')[0];
+    assert.ok(Math.abs(parseFloat(dot.style.left) - 640) < 80 && Math.abs(parseFloat(dot.style.top) - 450) < 80, 'with no room around the mark it is beside its spot');
+  });
+  await check('pins: an area starts at 20 percent, and at least 88 px each way', async () => {
+    const make = async (mark, rect) => { const x = await atStep({ doc: docOf([at(rect, b1(mark, 'x')), b1('helpers-face', 'x'), b1('helpers-books', 'x'), b1('review', 'x')].filter((e, i, l) => l.findIndex((y) => y[1]['data-mark'] === e[1]['data-mark']) === i)), store: withPin(PINS, 'Sam', { PQX1: { on: 'helpers-2', mark, box: [50, 50], hash: SEEN['helpers-2'] } }) }); x.p.press(rowsOf(x.p)[0].find((e) => e.tagName === 'BUTTON' && e.textContent === 'Make it an area')[0]); return PR.pinRead(draftOf(x.store, PINS, 'sam').PQX1.note).box; };
+    assert.deepStrictEqual(await make('big', [0, 0, 1000, 800]), [40, 40, 20, 20]); assert.deepStrictEqual(await make('big', [0, 0, 220, 176]), [30, 25, 40, 50]); assert.deepStrictEqual(await make('big', [0, 0, 80, 40]), [0, 0, 100, 100]);
+  });
+  await check('pins: more than 1,000 characters can\'t be kept, whatever the box lets in', async () => {
+    const { p, store } = await marking(); tap(p, 70, 120); write(p, rowsOf(p)[0], 'x'.repeat(1200)); await tick(); const e = draftOf(store, PINS, 'sam')[pinsOf(store, PINS, 'sam')[0]]; assert.strictEqual(PR.pinRead(e.note).words.length, 1000); assert.strictEqual(rowsOf(p).length, 1); assert.strictEqual(boxOf(rowsOf(p)[0]).value.length, 1000);
+  });
+  await check('pins: signed out, the letters look at the person\'s answers that are built in', async () => {
+    const x = await marking(); tap(x.p, 70, 120); const id = pinsOf(x.store, PINS, 'sam')[0], b = x.store['design-review-browser'], d = JSON.parse(BUILT.DATA); d.built.sam.answers = { [id]: { ...pinNote('theirs', 'helpers-3', '-', [1, 1]), t: 1790000000000 } };
+    const store = { ...began(BUILT, 'Sam'), 'design-review-browser': b }, p = await openDemo('#mockup-helpers-2', { page: { DATA: JSON.stringify(d), CODE: BUILT.CODE }, store, noStore: true }); arrive(p, PSTEP()); p.press(markBtn(p.mock())); tap(p, 70, 120); const mine = pinsOf(store, BUILT, 'sam'); assert.strictEqual(mine.length, 1); assert.notStrictEqual(mine[0].slice(0, 3), id.slice(0, 3));
+  });
+  await check('saving: signed out on Google, the size counts what another browser of this person sent', async () => {
+    const pins = fill(25, 960), d = JSON.parse(BUILT.DATA); d.built.sam.answers = {}; for (let i = 1; i <= 22; i++) d.built.sam.answers['PAB' + i] = { ...pinNote('w'.repeat(960), 'helpers-3', '-', [1, 1]), t: 1790000000000 };
+    const load2 = async (data) => { const p = await openDemo('#decisions', { page: { DATA: JSON.stringify(data), CODE: BUILT.CODE }, store: withPin(BUILT, 'Sam', pins), noStore: true, load: { gzip: true } }); for (let i = 0; i < 8; i++) await tick(); return p; };
+    const p = await load2(d); assert.ok(!p.sendState().on && /more than Google can save/.test(p.sendState().line), p.sendState().line); const e = JSON.parse(JSON.stringify(d)); e.built.sam.answers = {}; const q = await load2(e); assert.ok(q.sendState().on, q.sendState().line);
   });
 
 

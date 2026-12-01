@@ -107,6 +107,7 @@ const out = process.argv[2], put = (n, v) => fs.writeFileSync(out + '/' + n + '.
 const all = { C1: 1, F1: 1, PQX1: 1, PQX2: 1, PAB1: 1 };
 const badPins = { 'a broken line': pin('four', '[~helpers-2 oops]'), 'a pick': { ...pin('four'), pick: 'Accept' }, 'a version': { ...pin('four'), rev: 2 }, 'no text': { pick: '', note: 7, rev: 1 } };
 Object.values(badPins).forEach((x, i) => put('row' + (i + 1), { SYS1: sys('bbbbbbb', { ...all, PQX3: 9 }), ...good, PQX3: x }));
+put('mended', { SYS1: sys('bbbbbbb', { ...all, PQX3: 9 }), ...good, PQX3: pin('mended') });
 put('clean', { SYS1: sys('bbbbbbb', all), ...good });
 put('onlybad', { SYS1: sys('bbbbbbb', { PQX3: 9 }), PQX3: badPins['a broken line'] });
 // The page's record: a good copy of the pin that is bad in the row, saved earlier.
@@ -132,9 +133,9 @@ for i in 1 2 3 4; do paste "row$i"; enter_
   ok "enter $i: aside.json has it, beside the record" '[ "$(jq -c . "$tmp/e/aside.json")" = "{\"sam\":[\"PQX3\"]}" ]'
   enter_ --page "$tmp/pg"
   ok "enter $i: a good copy already saved stays" '[ "$(jq -r .answers.PQX3.note "$tmp/e/sam.json" | head -1)" = "the good copy" ] && [ "$(jq -r ".answers.PQX1.note" "$tmp/e/sam.json" | head -1)" = one ]'; done
-paste row1; enter_; mkdir "$tmp/e2"; paste clean; node "$b" enter "$tmp/pins.json" "$tmp/paste.txt" --name Sam -o "$tmp/e/sam.json" >"$tmp/out" 2>&1
+paste row1; enter_; mkdir "$tmp/e2"; paste mended; node "$b" enter "$tmp/pins.json" "$tmp/paste.txt" --name Sam -o "$tmp/e/sam.json" >"$tmp/out" 2>&1
 ok "enter: a good send takes the person out of aside.json" '[ "$(jq -c . "$tmp/e/aside.json")" = "{}" ] && ! grep -q "CHECK PIN" "$tmp/out"'
-node "$b" enter "$tmp/pins.json" "$tmp/paste.txt" --name Sam -o "$tmp/e2/sam.json" >"$tmp/out" 2>&1
+paste clean; node "$b" enter "$tmp/pins.json" "$tmp/paste.txt" --name Sam -o "$tmp/e2/sam.json" >"$tmp/out" 2>&1
 ok "enter: with nothing set aside no file is made" '[ ! -e "$tmp/e2/aside.json" ]'
 ok "enter: a step, mark or picture the review lacks is no fault" 'grep -q "^Wrote " "$tmp/out" && [ "$(kept "$tmp/e2/sam.json")" = "[$ids,$ids]" ]'
 paste onlybad; enter_
@@ -499,14 +500,14 @@ const fs = require('fs'), assert = require('assert'), pg = process.argv[2];
 const P = new Function(['merge.js', 'draft.js', 'pins.js'].map((f) => fs.readFileSync(pg + '/' + f, 'utf8')).join('\n') + '\nreturn {pinScroll: pinScroll, pinPlace: pinPlace, pinFrom: pinFrom, pinRect: pinRect, pinResize: pinResize, pinPack: pinPack, pinRead: pinRead};')();
 const t = (name, f) => { try { f(); } catch (e) { console.log('FAIL node: ' + name + ': ' + String(e.message).slice(0, 300)); } };
 const pin = (o) => ({ words: 'x', on: 'helpers-2', mark: 'booths', box: [1, 2], rev: 1, hash: 'aaaaaaaa', to: '', ...o }), now = (o) => ({ there: true, rev: 1, hash: 'aaaaaaaa', marks: { booths: true }, ...o });
-const SPOT = { draw: 'spot', why: '' }, MARK = { draw: 'mark', why: 'This screen has changed since.' }, CHANGED = { draw: 'none', why: 'This spot changed. Open the current step.' }, GONE = { draw: 'none', why: "This screen isn't in the review any more." };
+const SPOT = { draw: 'spot', why: '' }, MARK = { draw: 'mark', why: 'This screen has changed since.' }, CHANGED = { draw: 'none', why: 'This spot changed. Open the current step.' }, PICTURE = { draw: 'none', why: 'This spot changed. Open the current picture.' }, GONE = { draw: 'none', why: "This screen isn't in the review any more." };
 const OLD = { draw: 'spot', why: 'This was written on an earlier version.' };
 for (const [name, p, n, want] of [
   ['the same hash', pin(), now(), SPOT], ['the same hash, on no mark', pin({ mark: '-' }), now(), SPOT], ['the same hash, the whole step', pin({ mark: '*', box: null }), now(), SPOT],
   ['a row was added: another hash, the mark there', pin(), now({ hash: 'bbbbbbbb' }), MARK], ['another hash and the mark gone', pin(), now({ hash: 'bbbbbbbb', marks: {} }), CHANGED],
   ['another hash, the mark there, a later version', pin(), now({ hash: 'bbbbbbbb', rev: 2 }), CHANGED], ['another hash, on no mark', pin({ mark: '-' }), now({ hash: 'bbbbbbbb' }), CHANGED],
   ['another hash, the whole step', pin({ mark: '*', box: null }), now({ hash: 'bbbbbbbb' }), MARK], ['the whole step at a later version', pin({ mark: '*', box: null }), now({ hash: 'bbbbbbbb', rev: 2 }), CHANGED],
-  ['a picture with another file', pin({ on: 'F1', mark: '-' }), now({ hash: 'bbbbbbbb', marks: {} }), CHANGED], ['gone', pin(), now({ there: false }), GONE],
+  ['a picture with another file', pin({ on: 'F1', mark: '-' }), now({ hash: 'bbbbbbbb', marks: {} }), PICTURE], ['gone', pin(), now({ there: false }), GONE],
   ['the same hash at a later version', pin(), now({ rev: 2 }), OLD], ['a mark called constructor', pin({ mark: 'constructor' }), now({ hash: 'bbbbbbbb', marks: {} }), CHANGED]
 ]) t('pinPlace: ' + name, () => assert.deepStrictEqual(P.pinPlace(p, n), want));
 const screen = { w: 1000, h: 800 }, card = { name: 'card', x: 100, y: 100, w: 400, h: 300, depth: 2 }, one = { name: 'one', x: 120, y: 120, w: 100, h: 50, depth: 3 }, two = { name: 'two', x: 300, y: 120, w: 100, h: 50, depth: 3 }, marks = [card, one, two];
@@ -585,5 +586,25 @@ node "$tmp/round.js" "$tmp/rd"; rm -rf "$tmp/rd/demo"; node "$b" round "$tmp/rd/
 ok "with the demo's files away the spots are listed by their step's id, and the round goes on" '[ $? -eq 0 ] && grep -qxF -- "- **helpers-2**" "$tmp/rd/out3" && grep -qF "ask @<!-- -->sam" "$tmp/rd/out3" && [ "$(tail -1 "$tmp/rd/out3")" = "$(tail -1 "$tmp/rd/out")" ]'
 jq 'del(.pins,.comments)' "$fx/review.json" >"$tmp/rd/review.json"; node "$b" round "$tmp/rd/review.json" "$tmp/rd/ans" >"$tmp/rd/out4" 2>&1
 ok "a review without them lists neither" '! grep -q "Marked spots\|General comments" "$tmp/rd/out4"'
+
+# ---- what the review found ----
+# A missing note is a clear in every path, as in sync.py.
+jq -c '.PQX3={"pick":"","rev":1}' "$tmp/rows/row1.json" >"$tmp/rows/nonote.json"; paste nonote; enter_
+ok "enter: a pin with no note field is a clear, with its time, as in sync.py" '[ "$(jq -c .answers.PQX3 "$tmp/e/sam.json")" = null ] && jq -r .answers.SYS1.note "$tmp/e/sam.json" | grep -q " PQX3:" && ! grep -q "CHECK PIN" "$tmp/out"'
+# aside.json: a paste that doesn't mention a bad pin leaves it.
+node - "$tmp/rows" <<'JS'
+const fs = require('fs'), T = 1790000000000, sys = (t) => ({ pick: '', note: 'times1 ddddddd' + Object.keys(t).sort().map((id) => ' ' + id + ':' + (T + t[id] * 1000).toString(36)).join(''), rev: 1 }), C1 = { pick: 'Accept', note: '', rev: 1 };
+fs.writeFileSync(process.argv[2] + '/other.json', JSON.stringify({ SYS1: sys({ C1: 70 }), C1 })); fs.writeFileSync(process.argv[2] + '/cleared3.json', JSON.stringify({ SYS1: sys({ C1: 80, PQX3: 80 }), C1 }));
+JS
+paste row1; enter_; again(){ paste "$1"; node "$b" enter "$tmp/pins.json" "$tmp/paste.txt" --name Sam -o "$tmp/e/sam.json" >"$tmp/out" 2>&1; }
+again other; ok "enter: a paste from another browser leaves the pin that was set aside" '[ "$(jq -c . "$tmp/e/aside.json")" = "{\"sam\":[\"PQX3\"]}" ]'
+again row1; again cleared3; ok "enter: one that clears it takes it out" '[ "$(jq -c . "$tmp/e/aside.json")" = "{}" ]'
+paste other; enter_; ok "enter without --page says that the text may hold only what changed" 'grep -q "^Note: no --page\\." "$tmp/out"'
+enter_ --page "$tmp/pg"; ok "and with it says nothing" '! grep -q "^Note: no --page" "$tmp/out"'
+node "$b" enter "$tmp/nopins.json" "$tmp/paste.txt" --name Sam -o "$tmp/e/sam.json" >"$tmp/out" 2>&1; ok "nor in a review without pins" '! grep -q "no --page" "$tmp/out"'
+# Names in the report's new sections.
+jq '.pins=true | .comments=true' "$fx/review.json" >"$tmp/rn.json"; mkdir -p "$tmp/rna"; printf '{"name":"@some <b>one</b>","answers":{"GEN1":{"pick":"","note":"general","rev":1},"PQX1":{"pick":"","note":"w\\n[~F1 - 1,2 r1 h00000000]","rev":1},"PQX2":{"pick":"","note":"w\\n[~gone-1 - 1,2 r1 h00000000]","rev":1}}}' >"$tmp/rna/some.json"
+node "$b" round "$tmp/rn.json" "$tmp/rna" >"$tmp/out" 2>&1; ok "a name in the new sections names nobody and holds no markup" '[ "$(sed -n "/^### General/,/^RESULT/p" "$tmp/out" | grep -c "@<!-- -->some &lt;b>one&lt;/b>")" = 3 ] && ! sed -n "/^### General/,/^RESULT/p" "$tmp/out" | grep -q "@some\|<b>"'
+mkdir -p "$tmp/bt"; cp "$tmp/built/reviewers/sam.json" "$tmp/bt/"; jq '.pins=true | .comments=true' "$fx/review.json" >"$tmp/d/review.json"; ans --answers "$tmp/bt"; ok "every entry built in carries its time, when there is one" '[ "$(data | jq -c "[.built.sam.answers.C1.t > 0, .built.sam.answers.F1.t]")" = "[true,null]" ]'
 
 [ "$bad" = 0 ] && echo "design-review pins ok" || exit 1

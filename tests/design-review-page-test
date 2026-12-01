@@ -1072,6 +1072,10 @@ check('running text breaks a word that is too long, and a table\'s cells do not'
   assert.deepStrictEqual(ruleWith('td').concat(ruleWith('th')).map((x) => prop(x, 'overflow-wrap')).filter(Boolean), ['normal', 'normal']);
   ['.who', '.person'].forEach((x) => { const w = ruleWith(x).map((y) => prop(y, 'white-space')).filter(Boolean); assert.deepStrictEqual(w, ['normal'], x); });
 });
+check('a fallback picture and its layer are one size, and the link to a picture is 44 px tall', () => {
+  const r = ruleWith('.mock-fail .new-stage'), i = ruleWith('.mock-fail img'); assert.deepStrictEqual([r.length, r[0] && prop(r[0], 'width'), r[0] && prop(r[0], 'max-width'), i.map((x) => prop(x, 'display')).filter(Boolean)], [1, 'fit-content', '100%', ['block']]);
+  assert.deepStrictEqual(ruleWith('.pin-notes a').map((x) => prop(x, 'min-height')), ['44px']);
+});
 check('Mark a spot says that it is pressed by more than a color', () => { const r = ruleWith('.pin-tool[aria-pressed="true"]'); assert.strictEqual(r.length, 1); assert.ok(/solid/.test(prop(r[0], 'outline') || '')); });
 
 check('no rule uses opacity on the page, whatever the state', () => assert.strictEqual(R.filter((r) => prop(r, 'opacity') !== undefined).map((r) => r.sel).join('; '), ''));

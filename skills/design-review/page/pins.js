@@ -152,7 +152,7 @@ function pinPlace(p, now) {
   if (!now.there) return { draw: 'none', why: "This screen isn't in the review any more." };
   if (p.hash === now.hash) return { draw: 'spot', why: p.rev === now.rev ? '' : 'This was written on an earlier version.' };
   if (p.rev === now.rev && (p.mark === '*' || mergeHas(now.marks, p.mark))) return { draw: 'mark', why: 'This screen has changed since.' };
-  return { draw: 'none', why: 'This spot changed. Open the current step.' };
+  return { draw: 'none', why: 'This spot changed. Open the current ' + (/^[A-Z]/.test(p.on) ? 'picture.' : 'step.') };
 }
 
 /**

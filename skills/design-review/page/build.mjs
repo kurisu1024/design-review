@@ -315,7 +315,7 @@ function builtIn(d, path) {
       const x = docs[who].answers[id];
       const card = Object.hasOwn(rev, id), pick = card && typeof x?.pick === 'string' ? x.pick : '', note = typeof x?.note === 'string' ? x.note : '';
       if (!(card || notes.has(id) || (d.pins === true && isPin(id) && pinRead(note)))) continue;
-      if (pick || note) answers[id] = { pick: hide ? '' : pick, note, rev: Number.isInteger(x.rev) && x.rev > 0 ? x.rev : 1, ...(hide && pick ? { picked: true } : {}), ...(isPin(id) && times[id] > 0 ? { t: times[id] } : {}) };
+      if (pick || note) answers[id] = { pick: hide ? '' : pick, note, rev: Number.isInteger(x.rev) && x.rev > 0 ? x.rev : 1, ...(hide && pick ? { picked: true } : {}), ...(times[id] > 0 ? { t: times[id] } : {}) };
     }
     built[who] = { name: docs[who].name, answers };
   }
@@ -482,12 +482,13 @@ function isAside(dir, f) {
   try { const v = JSON.parse(readFileSync(join(dir, f), 'utf8')); return !!v && typeof v === 'object' && Object.values(v).every((x) => Array.isArray(x) && x.every(isPin)); } catch { return false; }
 }
 // Keeps which pins were set aside for these people, in the folder their records go to. build --aside reads it. found
-// maps a person's key to ids: none takes them out. A folder where nothing was ever set aside gets no file.
-function keepAside(dir, found) {
+// maps a person's key to ids: none takes them out. With told, the ids a text mentions, only those are taken out. A folder
+// where nothing was ever set aside gets no file.
+function keepAside(dir, found, told) {
   const file = join(dir, ASIDE), had = existsSync(file);
   let all = {};
   if (had) try { const v = JSON.parse(readFileSync(file, 'utf8')); if (v && typeof v === 'object' && !Array.isArray(v)) all = v; } catch { all = {}; }
-  for (const [who, ids] of Object.entries(found)) { if (ids.length) all[who] = ids; else delete all[who]; }
+  for (const [who, now] of Object.entries(found)) { const ids = [...new Set([...(told && Object.hasOwn(all, who) ? all[who].filter((id) => !told.includes(id)) : []), ...now])].sort(); if (ids.length) all[who] = ids; else delete all[who]; }
   if (had || Object.keys(all).length) writeFileSync(file, JSON.stringify(all, null, 2) + '\n');
 }
 const asideLine = (d, who, x) => `CHECK PIN ${d.id} ${who} ${x.id}: ${x.why}`;
@@ -510,14 +511,14 @@ function markedSpots(d, base, people, docs) {
       const { p } = x, label = p.mark === '*' ? 'the whole screen' : p.mark === '-' ? (p.box.length > 2 ? `an area of ${where}` : where) : marks && Object.hasOwn(marks, p.mark) ? marks[p.mark] : 'something that is not there any more';
       const at = pinPlace(p, { there: true, rev, hash: seen[on] ?? p.hash, marks: marks || {} });
       const why = p.hash !== (seen[on] ?? p.hash) && p.rev === rev ? ' (this spot changed)' : at.why ? ' (an older version)' : '';
-      out.push(`  - **${x.who}, on ${oneLine(label)}:** ${oneLine(p.words)}${why}`);
+      out.push(`  - **${oneLine(x.who)}, on ${oneLine(label)}:** ${oneLine(p.words)}${why}`);
     }
   };
   for (const j of found.demo?.jobs || []) j.steps.forEach((s, k) => group(`${j.title}, step ${k + 1}: ${s.title}`, s.id, s.rev || 1, found.marks[s.id], 'the screen'));
   for (const x of screensOf(d)) group(`${x.id}. ${x.title}`, x.id, 1, null, 'the picture');
   if (d.demo && !found.demo) for (const on of [...new Set(all.map((x) => x.p.on))].filter((v) => /-/.test(v)).sort()) group(on, on, all.find((x) => x.p.on === on).p.rev, null, 'the screen');
   const gone = all.filter((x) => !listed.has(x));
-  if (gone.length) out.push('- **Not in the review any more**', ...gone.map((x) => `  - **${x.who}:** ${oneLine(x.p.words)}`));
+  if (gone.length) out.push('- **Not in the review any more**', ...gone.map((x) => `  - **${oneLine(x.who)}:** ${oneLine(x.p.words)}`));
   return out;
 }
 function round(a) {
@@ -566,7 +567,7 @@ function round(a) {
   }
   if (d.comments === true) {
     const general = people.map((p) => [p.name, docs[p.slug]?.answers?.[GENERAL]?.note]).filter(([, n]) => typeof n === 'string' && n);
-    if (general.length) out.push('### General comments', '', ...general.map(([name, n]) => `- **${name}:** ${oneLine(n)}`), '');
+    if (general.length) out.push('### General comments', '', ...general.map(([name, n]) => `- **${oneLine(name)}:** ${oneLine(n)}`), '');
   }
   if (open.length) out.push('### Not agreed', '', ...open, '');
   if (notes.length) out.push('### Notes', '', ...notes, '');
@@ -601,7 +602,7 @@ export function checkAnswers(d, data, name) {
   const answers = {};
   let times = 0;
   for (const [id, x] of Object.entries(given)) {
-    const why = !pin(id) || (x && !x.pick && x.note === '' && x.rev === 1) ? '' : x?.pick ? 'it has a pick' : x?.rev !== 1 ? 'its version is not 1' : !pinRead(x?.note) ? "its last line can't be read" : '';
+    const why = !pin(id) || (x && !x.pick && (x.note ?? '') === '' && x.rev === 1) ? '' : x?.pick ? 'it has a pick' : x?.rev !== 1 ? 'its version is not 1' : !pinRead(x?.note) ? "its last line can't be read" : '';
     if (why) { badPin[id] = true; aside.push({ id, why }); }
   }
   if (Object.hasOwn(given, 'SYS1')) {
@@ -831,7 +832,8 @@ function enter(a) {
   const blank = Object.keys(cards).filter((id) => !answers[id]?.pick);
   const stale = Object.keys(answers).filter((id) => Object.hasOwn(cards, id) && answers[id]?.pick && answers[id].rev !== (cards[id].rev || 1));
   writeFileSync(a.o, JSON.stringify(record, null, 2));
-  if (d.pins === true) keepAside(dirname(resolve(a.o)), { [slug(a.name)]: aside.map((x) => x.id) });
+  if (d.pins === true) keepAside(dirname(resolve(a.o)), { [slug(a.name)]: aside.map((x) => x.id) }, Object.keys(data.answers).concat(Object.keys((readTimes(data.answers) || { times: {} }).times)));
+  if (d.pins === true && !a.page) console.log('Note: no --page. The text may hold only what changed since the last send. Before you save it, run this again with --page, so it merges into the record that the page holds.');
   // The merge kept the page's record as it was: it is newer than this text, which is not used.
   if (mine && JSON.stringify(record) === JSON.stringify(mine)) {
     console.log(`The answers saved on the page for ${a.name} are newer than this text, so the text was not used. ${a.o} holds the page's answers unchanged.`);

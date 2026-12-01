@@ -140,7 +140,8 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
    wide the step is at its actual size, and scrolls. On a wider one Actual size does that, as browser zoom needs. */
 .mock-full{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 .mock-full .mock-holder{overflow:auto}
-.mock-fail img{max-width:100%;height:auto;border:2px solid var(--border-strong);border-radius:12px}
+.mock-fail .new-stage{width:fit-content;max-width:100%}
+.mock-fail img{display:block;max-width:100%;height:auto;border:2px solid var(--border-strong);border-radius:12px}
 @media screen and (min-width:1000px){#panel-mockup .mock-wide{width:min(100vw - 32px,1600px);max-width:none;margin-left:calc((100% - min(100vw - 32px,1600px)) / 2)}}
 #panel-mockup .mock-full{width:auto;margin-left:0}
 /* Where the step would be under 900 px with the panel beside it (pictureRoom in the guide's rules): the instruction, the
@@ -177,6 +178,7 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
 .pin-head>b{min-width:0}
 .pin-go{flex:none;min-width:44px;padding:0 8px}
 .pin-words{white-space:pre-wrap}.pin-also{overflow-wrap:anywhere}
+.pin-notes a{display:inline-flex;align-items:center;min-height:44px}
 .pin-side{min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;align-items:start}
 .pin-slot{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 /* The help while marking covers the instruction over a step, or the top of a picture's card, so nothing moves. */
@@ -480,6 +482,15 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // Whether this person's answers shown here are the reviewer's own, from another browser, and whether this browser holds
   // its own copy of an id, a cleared one too: that one counts then.
   function elsewhere(s){/*built{*/if(s&&s===current&&!mergeHas(shared,s)&&mergeHas(D.built,s))return true;/*}built*/return false}
+  /*built{*/// local.knew: per name, the latest time of each note that this browser sent, or held with the same words as the one built
+  // in. One built in from then or before is this browser's own, and an edit of it here replaces nothing of another's.
+  function joinKnew(a,b){var out={};[a,b].forEach(function(k){if(k&&typeof k==='object')Object.keys(k).forEach(function(n){if(!k[n]||typeof k[n]!=='object')return;var to=mergeHas(out,n)?out[n]:(out[n]={});Object.keys(k[n]).forEach(function(id){var t=k[n][id];if(typeof t==='number'&&!(mergeHas(to,id)&&to[id]>=t))to[id]=t})})});return out}
+  function knewAt(n,id){return local.knew&&mergeHas(local.knew,n)&&mergeHas(local.knew[n],id)?local.knew[n][id]:0}
+  function know(n,id,t){if(!(t>knewAt(n,id)))return false;var k={};k[n]={};k[n][id]=t;local.knew=joinKnew(local.knew,k);return true}
+  function knowBuilt(){if(!elsewhere(current))return;var ans=D.built[current].answers,d=draft(),any=false;Object.keys(ans).forEach(function(id){var e=mergeHas(d,id)?d[id]:null;if(e&&holds(id)&&ans[id].note&&e.note===ans[id].note&&know(current,id,ans[id].t))any=true});if(any)save()}
+  /*}built*/// Whether a person's note shown here is left out: the reviewer's own from another browser, when this browser holds the same
+  // words, or an edit of them.
+  function leftOut(far,id,a){var e=draft()[id];if(!far)return false;/*built{*/if(a.t>0&&knewAt(current,id)>=a.t)return true;/*}built*/return holds(id)&&!!e&&e.note===a.note}
   function holds(id){var e=draft()[id];return !!e&&(mergeHas(e,'t')||mergeHasContent(e))}
   function people(){var seen={},out=[],docs=docsNow();(D.reviewers||[]).forEach(function(n){var s=slug(n);if(s&&!seen[s]){seen[s]=1;out.push({slug:s,name:n,counts:partOf(D,n).asks!=='screens'})}});
     Object.keys(docs).forEach(function(s){if(!seen[s]){seen[s]=1;out.push({slug:s,name:docs[s].name||s,counts:true})}});return out}
@@ -726,7 +737,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function save(){var st=null,kept=false,out=local,k;try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
     if(st&&st.drafts&&joinStored(st.drafts))syncControls();
     /*guide{*/joinNew(st&&st.whatsNew);
-    /*}guide*//*pins{*/pinJoin(st);
+    /*}guide*//*built{*/local.knew=joinKnew(local.knew,st&&st.knew);
+    /*}built*//*pins{*/pinJoin(st);
     /*}pins*//*demo{*/local.jobsDone=joinBegun(local.jobsDone,st&&st.jobsDone);
     /*}demo*//*context{*/local.begun=joinBegun(local.begun,st&&st.begun);
     /*}context*/if(!whoChosen&&st&&typeof st.who==='string'){out={};for(k in local)if(mergeHas(local,k))out[k]=local[k];out.who=st.who;if(st.reading===true)out.reading=true;else delete out.reading}
@@ -749,7 +761,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // link, comment or store write are marked, and only while unchanged since. An entry a later saved copy no longer
   // holds, still as this page sent it, is marked again. ----
   function markSentAs(name,sent,how){var log=mergeHas(sentLog,name)?sentLog[name]:(sentLog[name]={});sentHere[name]=true;
-    for(var id in sent)if(mergeHas(sent,id))log[id]={e:sent[id],via:how};if(remark(name))save()}
+    for(var id in sent)if(mergeHas(sent,id)){log[id]={e:sent[id],via:how};/*built{*/know(name,id,sent[id].t);/*}built*/}/*built{*/save();/*}built*/if(remark(name))save()}
   // A marked entry keeps how it was sent (via), so after a reload one sent to the store that the saved copy lacks is
   // still different, and one sent by Google or GitHub still waits to appear (remarkSent in draft.js).
   function remark(name){var r=remarkSent(local.drafts[name],sentLog[name]);if(r.changed)local.drafts[name]=r.draft;return r.changed}
@@ -762,7 +774,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     current=next;if(canAdopt&&current)adoptSaved(savedOf(current));else loadControls()}
   function anyUnsent(){return Object.keys(local.drafts).some(function(n){var d=local.drafts[n]||{};return IDS/*pins{*/.concat(pinIds(d,null))/*}pins*/.some(function(id){return draftUnsent(d[id])})})}
 
-  function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={},ppl=people(),docs=docsNow(),d=draft()/*blind{*/,hide=picksHidden(D,ppl,docs)/*}blind*/;
+  function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={}/*built{*/,known=knowBuilt()/*}built*/,ppl=people(),docs=docsNow(),d=draft()/*blind{*/,hide=picksHidden(D,ppl,docs)/*}blind*/;
     var part=partOf(D,reviewerName()),line=part.line,ro=part.asks==='screens';ui.part.hidden=!line;
     // The name is one line in the bar on a phone, cut when long: its whole text is on hover, and screen readers read it all.
     ui.as.textContent='';ui.as.long=ui.as.short=null;ui.as.title=current?'Answering as '+who():'';
@@ -785,7 +797,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       // clear it.
       u.fs.disabled=ro&&!(draftUnsent(mine)&&mine.pick);u.note.readOnly=ro&&!(draftUnsent(mine)&&mine.note);u.readonly.hidden=!ro});
     var wn=Object.keys(waitNames);
-    ui.round.textContent=/*blind{*/hide?blindLine(ppl,docs):/*}blind*//*google{*/(GOOGLE&&mode==='local')?'Answers are saved to Google when you press Submit. Other people\'s picks appear here after the next sync. '+(D.pins===true||D.comments===true||D.blind===true?'Answers you send from two browsers are joined.':'Use one browser for this review. A second one can replace these answers.'):/*}google*//*built{*/mode==='local'?'Other people\'s answers here are from when this page was published. Your own stay in this browser until you send them.':/*}built*/mode==='local'?'Shared answers are not available in this view. Your picks stay in this browser; use Copy answers to send them.':
+    ui.round.textContent=/*blind{*/hide?blindLine(ppl,docs):/*}blind*//*google{*/(GOOGLE&&mode==='local')?'Answers are saved to Google when you press Submit. Other people\'s picks appear here after the next sync. '+(D.pins===true||D.comments===true||D.blind===true?'Answers you send from two browsers are joined. On the same card, picture or general comment, the later one replaces the earlier.':'Use one browser for this review. A second one can replace these answers.'):/*}google*//*built{*/mode==='local'?'Other people\'s answers here are from when this page was published. Your own stay in this browser until you send them.':/*}built*/mode==='local'?'Shared answers are not available in this view. Your picks stay in this browser; use Copy answers to send them.':
       mode==='connecting'?(slow?'Shared answers cannot be reached yet. Still trying.':'Loading everyone\'s answers.'):
       (n.agreed===cards.length?'All '+cards.length+' cards are agreed. Tell Claude the review is ready to finalize.':
         n.agreed+' of '+cards.length+' agreed. '+n.open+' not agreed. '+n.waiting+' waiting'+(wn.length?' on '+wn.join(', '):'')+'.');
@@ -827,7 +839,9 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     var submitOn=st.on,near='';/*google{*//*pins{*/
     // Google takes a link of so many characters, and saves so many. The page says so before either is full. Over one,
     // Submit is off and the other ways to send are named: nothing is dropped to fit.
-    if(GOOGLE&&current){var size=savedSize(see?savedOf(current):null,toSend());if(linkLen>MAX_LINK)submitOn=false;else if(linkLen>=6000)near='The Google link is '+Math.floor(linkLen/MAX_LINK*100)+'% full.';
+    if(GOOGLE&&current){var far=null,size;/*built{*/if(!see&&elsewhere(current))far=D.built[current].answers;/*}built*/
+      // Where the saved copy can't be read, what was built in stands for it. It has no save times: each takes 16 characters.
+      size=savedSize(see?savedOf(current):far,toSend())+(far?16*Object.keys(far).filter(function(id){return !mergeHas(draft(),id)}).length:0);if(linkLen>MAX_LINK)submitOn=false;else if(linkLen>=6000)near='The Google link is '+Math.floor(linkLen/MAX_LINK*100)+'% full.';
       if(size>45000){submitOn=false;link='toolong';st.line='Your answers are more than Google can save. '+ALT+(st.line&&st.line.indexOf('Too long')!==0?' '+st.line:'')}else if(size>=40000)near+=(near?' ':'')+'Your saved answers fill '+Math.floor(size/450)+'% of what Google can save.';
       if(near)st.line+=(st.line?' ':'')+near}
     /*}pins*//*}google*/var main=path==='copy'?ui.copy:ui.submit;/*github{*/if(path==='github')main=ui.gh;/*}github*/
@@ -871,7 +885,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     paintNav();if(b.disabled&&!o.disabled)o.focus()}
   // Everyone else's note on a card or a screen, each with their name.
   function showOthers(box,id,ppl){var docs=docsNow();box.textContent='';ppl.forEach(function(p){var a=docs[p.slug]&&docs[p.slug].answers&&docs[p.slug].answers[id],far=elsewhere(p.slug);
-      if(a&&a.note&&!(far&&holds(id))){var line=el('p');add(line,el('b',null,(far?'Yours, from another browser':p.name)+': '));line.appendChild(document.createTextNode(a.note));box.appendChild(line)}})}
+      if(a&&a.note&&!leftOut(far,id,a)){var line=el('p');add(line,el('b',null,(far?'Yours, from another browser':p.name)+': '));line.appendChild(document.createTextNode(a.note));/*built{*/if(far)line.appendChild(el('span','changed',' What you send from here replaces it.'));/*}built*/box.appendChild(line)}})}
   // An unsent note that lost to a newer one from another browser or tab stays on its card, never dropped silently.
   function showReplaced(p,id){var old=(replacedNotes[current]||{})[id];p.hidden=!old;
     p.textContent=old?'Your note here was replaced by a newer one from another browser or tab. The older one: '+old:''}
@@ -1247,7 +1261,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   var P={on:false,ready:false,open:'',key:'',V:null,mine:{},nums:{},rows:{},sig:'',areas:null},PIN_HINT='Click or tap what you mean, or drag an area. Tab and Enter mark too. Esc stops.',PIN_TOUCH='Tap what you mean. Make it an area is under its note. Press Mark a spot again to stop.';
   function pinBtn(text,f,cls){var b=el('button',cls);b.textContent=text;b.type='button';b.addEventListener('click',f);return b}
   P.mark=pinBtn('Mark a spot',function(e){if(P.on)pinStop();else pinStart(e.detail===0)},'ghost pin-tool');P.mark.setAttribute('aria-pressed','false');
-  P.whole=pinBtn('Note on the whole screen',pinWhole,'ghost pin-tool');P.say=el('p','pin-say');P.say.setAttribute('role','status');P.say.id='pin-say';P.tools=add(el('div','pin-tools'),P.mark,P.whole);
+  P.whole=pinBtn('Note on the whole screen',pinWhole,'ghost pin-tool');P.say=el('p','pin-say');P.say.setAttribute('role','status');P.say.id='pin-say';P.hide=pinBtn('Hide spots',function(){pinHide(!P.hid);pinPaint()},'ghost pin-tool');P.hide.setAttribute('aria-pressed','false');P.tools=add(el('div','pin-tools'),P.mark,P.hide,P.whole);
   [P.mark,P.whole].forEach(function(b){b.setAttribute('aria-describedby','pin-say')});P.hint=el('div','pin-hint');P.hint.setAttribute('role','status');P.hint.hidden=true;
   P.layer=el('div','pin-layer');P.catcher=el('div','pin-catch');P.marks=el('div','pin-marks');P.stops=el('div','pin-stops');P.rub=el('div','pin-box');P.rub.hidden=true;add(P.layer,P.catcher,P.stops,P.rub,P.marks);
   P.panel=el('section','panel pin-notes');P.ul=el('ul');P.none=el('p','meta','No notes on this screen yet.');P.more=el('div','pin-side');add(P.panel,el('h3',null,'Notes'),P.say,P.none,P.ul,P.more);
@@ -1320,7 +1334,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     return 'You have made all the spots this browser can hold. '+(D.comments===true?'Use your general comment, on the Comments tab':'Submit, then go on in another browser')+(V.step?'':D.comments===true?', or the note under this picture':', or use the note under this picture')+'.'}
   // The number is taken before anything is typed, from the copy in browser storage, so no tab takes it too.
   function pinAdd(S,at){pinSweep('');pinJoin(pinStored());var d=draft(),saved=savedOf(current),both={},k,next=pinNext(local.pinN);if(!next)return '';
-    for(k in d)if(mergeHas(d,k))both[k]=d[k];for(k in saved)if(mergeHas(saved,k)&&!mergeHas(both,k))both[k]=saved[k];
+    for(k in d)if(mergeHas(d,k))both[k]=d[k];for(k in saved)if(mergeHas(saved,k)&&!mergeHas(both,k))both[k]=saved[k];/*built{*/
+    if(elsewhere(current)){var far=D.built[current].answers;for(k in far)if(mergeHas(far,k)&&!mergeHas(both,k))both[k]=far[k]}/*}built*/
     var id='P'+pinLetters(browserId(),both,local.pinsMade)+next.n;local.pinN=next.counter;local.pinsMade[id]=true;P.mine[id]=true;
     d[id]={pick:'',note:'',rev:1,at:{on:S.id,mark:at.mark,box:at.box,rev:S.rev,hash:S.hash,to:''}};save();pinOpen(id);return id}
   // Words, or the box, changed: a real change gets a time, as an edited card does.
@@ -1374,12 +1389,12 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     var r=pinPlace(p,{there:there,rev:step?V.step.rev||1:1,hash:D.seen[p.on],marks:names});it.why=step&&V.broken?"This step can't be shown here.":r.why;it.draw='none';it.rect=null;
     if(!S||S.id!==p.on||r.draw==='none'||p.mark==='*')return;
     var m=p.mark==='-'?null:S.marks().filter(function(x){return x.name===p.mark})[0];it.rect=r.draw==='mark'?m&&{x:m.x,y:m.y,w:m.w,h:m.h}:pinRect(p,m?[m]:[],S.size());
-    if(it.rect&&(m?m.w>0&&m.h>0:true))it.draw=r.draw;else{it.rect=null;it.why='This can\'t be seen on the screen now.'}}
+    it.of=m||S.size();it.box=m?{x:m.x,y:m.y,w:m.w,h:m.h}:null;if(it.rect&&(m?m.w>0&&m.h>0:true))it.draw=r.draw;else{it.rect=null;it.why='This can\'t be seen on the screen now.'}}
   function pinItems(V){var all=pinAll(),here=all.filter(function(i){return i.p.on===(V.step?V.step.id:V.picture.id)||(V.step&&V.broken&&V.picture&&i.p.on===V.picture.id)});
     here.forEach(function(i){pinSpot(i,V)});return {here:here,also:V.step&&V.picture&&!V.broken?all.filter(function(i){return i.p.on===V.picture.id}):[]}}
   function pinPaint(){if(!P.ready||!P.V)return;var V=P.V,left=pinLeft(),I=P.items=pinItems(V),keep={};
     P.mark.disabled=!P.on&&(!V.S||left<=0);P.whole.hidden=!V.step;P.whole.disabled=left<=0&&!(V.step&&pinWholeOf(V.step.id));
-    pinSay(P.hid?'Spots and tags are hidden. Press H to show them.':'');
+    pinSay(P.hid?'Spots and tags are hidden. Press Hide spots again, or H, to show them.':'');
     P.none.hidden=!!(I.here.length||I.also.length);
     I.here.forEach(function(it){keep[it.key]=1;var R=mergeHas(P.rows,it.key)&&P.rows[it.key].own===it.own?P.rows[it.key]:(P.rows[it.key]=pinRow(it));pinFill(R,it)});
     Object.keys(P.rows).forEach(function(k){if(!keep[k]){var li=P.rows[k].li;if(li.parentNode)li.parentNode.removeChild(li);delete P.rows[k]}});
@@ -1403,13 +1418,16 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     var old=pinRead((replacedNotes[current]||{})[it.id]),was=old?'Your note here was replaced by a newer one from another browser or tab. The older one: '+old.words:'';R.old.textContent=was;R.old.hidden=!was;
     R.box.setAttribute('aria-label','Your note '+t+', on '+pinLabel(it.p));if(R.box.value.trim()!==it.p.words)R.box.value=it.p.words;pinCount2(R);R.area.hidden=it.draw!=='spot'||!it.p.box||it.p.box.length>2}
   function pinCount2(R){var n=PIN_WORDS_MAX-R.box.value.length,t=n<=100?n+(n===1?' character left.':' characters left.'):'';if(R.left.textContent!==t)R.left.textContent=t;R.left.hidden=!t}
-  function pinTyped(id,R){var d=draft(),p=pinOf(d[id])||(R.it&&R.it.p);if(!p)return;if(!d[id]){d[id]={pick:'',note:'',rev:1,at:pinAt(p)}}P.mine[id]=true;p.words=R.box.value.trim();pinEdit(id,p);pinCount2(R)}
+  function pinTyped(id,R){var d=draft(),p=pinOf(d[id])||(R.it&&R.it.p);if(!p)return;if(!d[id]){d[id]={pick:'',note:'',rev:1,at:pinAt(p)}}P.mine[id]=true;if(R.box.value.length>PIN_WORDS_MAX)R.box.value=R.box.value.slice(0,PIN_WORDS_MAX);p.words=R.box.value.trim();pinEdit(id,p);pinCount2(R)}
   // Leaving an empty note removes its pin. Not at once: a press on its own buttons or handles is not leaving, and on a
   // phone such a press takes no focus.
   function pinHold(){clearTimeout(P.timer)}
   function pinLeave(id,R,to){if(R.box.value.trim())return;for(var n=to;n;n=n.parentNode)if(n===R.li||n===P.marks)return;
     pinHold();P.timer=setTimeout(function(){if(document.hasFocus&&!document.hasFocus())return;var e=draft()[id];if(e&&!e.note&&!(R.box===document.activeElement&&R.li.parentNode))pinDelete(id)},250)}
-  function pinArea(id){var p=pinOf(draft()[id]);if(!p||!p.box||p.box.length>2)return;P.open=id;pinBoxSet(id,[Math.max(0,Math.min(90,p.box[0]-5)),Math.max(0,Math.min(90,p.box[1]-5)),10,10]);var h=P.areas&&P.areas.se;if(h)h.focus()}
+  function pinArea(id){var p=pinOf(draft()[id]);if(!p||!p.box||p.box.length>2)return;P.open=id;
+    // 20 percent, and at least 88 px each way where there is that much: its four handles are 44 px.
+    var of=P.items.here.filter(function(i){return i.key===id})[0].of,w=Math.min(100,Math.max(20,8800/of.w)),h=Math.min(100,Math.max(20,8800/of.h));
+    pinBoxSet(id,[Math.max(0,Math.min(100-w,p.box[0]-w/2)),Math.max(0,Math.min(100-h,p.box[1]-h/2)),w,h]);var to=P.areas&&P.areas.se;if(to)to.focus()}
   function pinBoxSet(id,box){var d=draft(),p=pinOf(d[id]);if(!p)return;p.box=pinBox(box);if(p.words)pinEdit(id,p);else d[id].at=pinAt(p);P.sig='';save();refresh()}
   // Each pin: its spot or outline, its number beside it (place, in the guide's rules), and a line between them.
   function pinDraw(){if(!P.ready||!P.V||!P.V.S||!P.items)return;var V=P.V,S=V.S,z=S.size(),list;P.items.here.forEach(function(i){pinSpot(i,V)});list=P.items.here.filter(function(i){return i.draw!=='none'});
@@ -1422,7 +1440,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       var b=document.createElement('button'),num=el('span','pin-num');b.type='button';b.className='pin-dot'+(P.open===it.key?' cur':'');num.textContent=it.n+(it.mine?'':' '+initial(it.who));b.setAttribute('aria-label','Spot '+it.n+', '+it.who+', on '+pinLabel(it.p));b.appendChild(num);
       b.addEventListener('click',function(e){if(e.stopPropagation)e.stopPropagation();pinHold();pinOpen(it.key)});add(P.marks,spot,b);P.dots[it.key]=b;
       // An open area's handles reach 22 px past its corners, and its number stays clear of them.
-      var grip=it.own&&P.open===it.key&&it.draw==='spot'&&it.p.box.length>2,clear=grip?{x:it.rect.x-22,y:it.rect.y-22,w:it.rect.w+44,h:it.rect.h+44}:r,size={w:b.offsetWidth||44,h:44},at=place(clear,size,taken,rects.filter(function(q,j){return j!==k}),B,['right','above','left','below']);b.style.left=at.x+'px';b.style.top=at.y+'px';taken.push({x:at.x,y:at.y,w:size.w,h:size.h});
+      var grip=it.own&&P.open===it.key&&it.draw==='spot'&&it.p.box.length>2,clear=grip?{x:it.rect.x-22,y:it.rect.y-22,w:it.rect.w+44,h:it.rect.h+44}:r,size={w:b.offsetWidth||44,h:44},sides=['right','above','left','below'],near=rects.filter(function(q,j){return j!==k}),at=null;
+      // A spot on a mark: its number goes clear of the mark's own box, and of other marks, where that fits. Otherwise beside the spot.
+      if(it.box&&!grip){var fit=it.box,others=S.marks().filter(function(m){return !(placeOver(m,fit)&&(m.w*m.h>=fit.w*fit.h||(m.x>=fit.x&&m.y>=fit.y&&m.x+m.w<=fit.x+fit.w&&m.y+m.h<=fit.y+fit.h)))}),q=place(fit,size,taken,near.concat(others),B,sides);
+        if(q.x>=B.x&&q.y>=B.y&&q.x+size.w<=B.x+B.w&&q.y+size.h<=B.y+B.h&&!placeOver({x:q.x,y:q.y,w:size.w,h:size.h},fit))at=q}
+      at=at||place(clear,size,taken,near,B,sides);b.style.left=at.x+'px';b.style.top=at.y+'px';taken.push({x:at.x,y:at.y,w:size.w,h:size.h});
       var cx=at.x+size.w/2,cy=at.y+22,bx=Math.max(r.x,Math.min(cx,r.x+r.w)),by=Math.max(r.y,Math.min(cy,r.y+r.h)),l=el('div','pin-line');l.style.left=cx+'px';l.style.top=cy-1.5+'px';l.style.width=Math.hypot(bx-cx,by-cy)+'px';l.style.transform='rotate('+Math.atan2(by-cy,bx-cx)+'rad)';P.marks.insertBefore(l,b);
       if(grip)pinHandles(it,spot)});
     var to=back&&P.areas?P.areas[back]:dot?P.dots[dot]:null;if(to)try{to.focus({preventScroll:true})}catch(e){}}
@@ -1436,7 +1458,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       b.addEventListener('pointerup',function(){if(!from)return;from=null;pinBoxSet(it.id,box)});b.addEventListener('pointercancel',function(){if(from){from=null;put(r)}});
       P.marks.appendChild(b)});put(r)}
   // ---- keys: Esc stops marking, the arrows don't leave a screen that is being marked, and H hides spots and tags. ----
-  function pinHide(on){P.hid=on;app.classList.toggle('pins-hid',on)}
+  function pinHide(on){P.hid=on;P.hide.setAttribute('aria-pressed',String(on));app.classList.toggle('pins-hid',on)}
   function pinKey(e){if(!P.ready||asking||e.defaultPrevented)return;/*screens{*/if(zoom&&zoom.open)return;/*}screens*/
     if(P.on){if(e.key==='Escape'){e.preventDefault();pinStop();pinPaint();P.mark.focus()}else if(e.key==='ArrowLeft'||e.key==='ArrowRight')e.preventDefault();return}
     var t=e.target||{},tag=String(t.tagName||'').toUpperCase();if((e.key!=='h'&&e.key!=='H')||e.altKey||e.ctrlKey||e.metaKey||!P.V||tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||t.isContentEditable)return;
@@ -1451,7 +1473,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   var remarkCount=0,remarkSig='';
   // The notes left under one id: the reviewer's from the draft, then everyone else's.
   function notesOn(id,ppl,docs){var out=[],e=draft()[id];if(e&&typeof e.note==='string'&&e.note)out.push({who:'You',text:e.note});
-    ppl.forEach(function(p){var far=elsewhere(p.slug),a=docs[p.slug]&&docs[p.slug].answers&&docs[p.slug].answers[id];if((p.slug===current&&!far)||!a||typeof a.note!=='string'||!a.note||(far&&holds(id)))return;out.push({who:far?'Yours, from another browser':p.name,text:a.note})});return out}
+    ppl.forEach(function(p){var far=elsewhere(p.slug),a=docs[p.slug]&&docs[p.slug].answers&&docs[p.slug].answers[id];if((p.slug===current&&!far)||!a||typeof a.note!=='string'||!a.note||leftOut(far,id,a))return;out.push({who:far?'Yours, from another browser':p.name,text:a.note,why:far?'What you send from here replaces it.':''})});return out}
   function allRemarks(){var ppl=people(),docs=docsNow(),groups=[];function group(title,href,open,items){if(items.length)groups.push({title:title,href:href,open:open,items:items})}/*comments{*/
     group('General comments','','',notesOn('GEN1',ppl,docs));/*}comments*/
     cards.forEach(function(c){group(c.id+'. '+c.title,'#'+c.id.toLowerCase(),'Open '+c.id,notesOn(c.id,ppl,docs))});
