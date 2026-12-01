@@ -81,7 +81,10 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
 .others p{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:8px;padding:10px 14px}
 .changed{color:var(--warn);font-weight:700;font-size:17px}
 .replaced{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:8px;padding:10px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
-textarea,input[type=text]{background:var(--bg);color:var(--text);border:2px solid var(--border-strong);border-radius:12px;padding:10px 12px;font:inherit;font-size:17px}
+/*context{*//* The button on Start that leads to the work, and on a card the part of the proposal it is about. */
+.go{align-self:flex-start;min-height:44px}
+.about{font-size:17px;font-weight:700;color:var(--text-2)}
+/*}context*/textarea,input[type=text]{background:var(--bg);color:var(--text);border:2px solid var(--border-strong);border-radius:12px;padding:10px 12px;font:inherit;font-size:17px}
 textarea{width:100%;min-height:52px;resize:vertical}
 textarea:focus-visible,input:focus-visible,button:focus-visible,.opt:has(input:focus-visible),summary:focus-visible{outline:3px solid var(--link);outline-offset:2px}
 label.note{display:flex;flex-direction:column;gap:6px;font-size:17px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--text-2)}
@@ -279,7 +282,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   var local=(function(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){return {}}})();
   local.drafts=local.drafts||{}; local.who=local.who||'';
   var seen=draftCopy(local.drafts); // the drafts as this tab last wrote or read them in browser storage
-  var current=slug(local.who); // whose draft the controls show; '' until a name is chosen
+  /*context{*/// local.begun: {<name key>: true} for each name that has left Start on this review. It decides whether a visit opens
+  // on Start (begunBy in state.js), stays in this browser, and is no answer. linked: the page was opened by an address
+  // with a part (#c1, #screens), which wins.
+  var linked=!!location.hash;
+  /*}context*/var current=slug(local.who); // whose draft the controls show; '' until a name is chosen
 /*google{*/  // When the review names a Google address (submitUrl), Submit opens it with the answers in the link, and Google saves them.
   var GOOGLE=D.submitUrl||'', MAX_LINK=7000, linkState='none', linkUrl='';
 /*}google*/
@@ -379,7 +386,13 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // A name not on the review is told at once, while it is typed.
   function askNote(){var n=ui.other.value.trim();ui.askNote.textContent=outsider();ui.askNote.hidden=!slug(n)||onReview(n)}
   // After a name, the page opens on that person's work, unless the address names a place.
-  function chooseName(n){delete local.reading;closeAsk();savedNote='';nameChanged(n);if(!location.hash)showTab(defaultTab(),false);refresh()}
+  function chooseName(n){delete local.reading;closeAsk();savedNote='';nameChanged(n);/*context{*/
+    // On their first visit that is Start, unless the page was opened by an address. An address the page wrote follows.
+    // It scrolls only when the tabs are above the window, as after another person's work: otherwise the top of the
+    // page, with the person's own line, stays in view.
+    if(!linked&&current&&!begunBy(local.begun,current)){showTab('start',!!location.hash);var tr=tabList.getBoundingClientRect?tabList.getBoundingClientRect():null;
+      if(tr&&tr.top<0&&tabList.scrollIntoView)tabList.scrollIntoView({block:'start'});refresh();return}
+    /*}context*/if(!location.hash)showTab(defaultTab(),false);refresh()}
   // A typed name that is a reviewer's, in other letters, is that reviewer.
   function useTyped(){var n=ui.other.value.trim(),r=n;if(!slug(n)){ui.other.focus();return}
     (D.reviewers||[]).forEach(function(x){if(slug(x)===slug(n))r=x});chooseName(r)}
@@ -393,15 +406,18 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     t.setAttribute('role','tab');t.setAttribute('aria-controls','panel-'+name);p.id='panel-'+name;p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby','tab-'+name);
     t.addEventListener('click',function(){showTab(name,true)});p.addEventListener('beforematch',function(){showTab(name,true)});
     tabs.push({name:name,label:label,tab:t,panel:p});tabList.appendChild(t);panels.appendChild(p);return p}
-  function showTab(name,follow){tab=name;
+  function showTab(name,follow){/*context{*/var left=tab==='start'&&name!=='start'&&current;/*}context*/tab=name;/*context{*/
+    // Leaving Start, by any way, marks the name.
+    if(left&&!begunBy(local.begun,current)){var mark={};mark[current]=true;local.begun=joinBegun(local.begun,mark);save()}
+    /*}context*/
     tabs.forEach(function(x){var on=x.name===name;x.tab.setAttribute('aria-selected',String(on));x.tab.tabIndex=on?0:-1;
       if(on)x.panel.hidden=false;else if(UNTIL)x.panel.setAttribute('hidden','until-found');else x.panel.hidden=true});
     if(follow)setAddress('#'+name);cardY=null;paintNav()}
   function setAddress(h){if(location.hash===h)return;try{history.replaceState(null,'',h)}catch(e){try{location.replace(h)}catch(e2){}}}
   function hasTab(name){return tabs.some(function(x){return x.name===name})}
   // Where a person lands with no address: their own work. Decisions, or Screens for one asked for the screens only.
-  // With no name yet, Start.
-  function defaultTab(){return local.who?ownTab():'start'}
+  // With no name yet, Start./*context{*/ So does a first visit: one whose name has not left Start in this browser./*}context*/
+  function defaultTab(){/*context{*/if(!begunBy(local.begun,current))return 'start';/*}context*/return local.who?ownTab():'start'}
   // Every element id on a tab, for route(). Walks the children, so it needs no selector support.
   function placeIds(n,name){for(var i=0;n.children&&i<n.children.length;i++){var c=n.children[i];if(c.id)known[c.id]=name;placeIds(c,name)}}
   // An address that names a tab shows the top of it, even where an element has that id (a group called decisions):
@@ -413,7 +429,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     e.preventDefault();showTab(tabs[j].name,true);tabs[j].tab.focus()}
   // Each tab but Start says what is left to do there, in words.
   function showCounts(d,asks){var c=tabCounts(cards,D.screens?D.screens.items:null,d,asks);
-    tabs.forEach(function(x){var t=x.name==='start'?x.label:x.label+', '+(c[x.name]?c[x.name]+' to do':'none to do');if(x.tab.textContent!==t)x.tab.textContent=t})}
+    tabs.forEach(function(x){var t=x.name==='start'?x.label:x.label+', '+(c[x.name]?c[x.name]+' to do':'none to do');if(x.tab.textContent!==t)x.tab.textContent=t})/*context{*/;
+    var g=startGo(ownTab(),c,!!current);if(ui.go.textContent!==g)ui.go.textContent=g/*}context*/}
 
   // ---- build the page once ----
   function build(){
@@ -423,7 +440,17 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     ui.top=el('div','bar-top');ui.top.hidden=true;panels=el('div');add(app,tabList,ui.top,panels);
     var start=addTab('start','Start'),decide=addTab('decisions','Decisions');/*screens{*/var shotsTab=addTab('screens','Screens');/*}screens*/
 
-    if(D.start){var sb=el('div','panel startbox');add(sb,el('p','prose',D.start.what));
+    /*context{*/
+    // What a person reads before the questions: the problem, the proposal in its parts, and a button to their own work.
+    // A part's name is shown as it was typed.
+    var pb=section('problem','The problem');add(pb,el('p','prose',D.start.problem));start.appendChild(pb);
+    var pl=el('ul','prose'),pw=section('proposal','What we propose');D.start.proposal.forEach(function(x){var li=el('li'),b=el('b');b.textContent=x.name;
+      li.appendChild(b);li.appendChild(document.createTextNode('. '));li.appendChild(fmt(x.text));pl.appendChild(li)});add(pw,pl);start.appendChild(pw);
+    ui.go=el('button','go');ui.go.type='button';start.appendChild(ui.go);
+    // The button goes out of sight with Start, so the focus goes to the tab that opens.
+    ui.go.addEventListener('click',function(){showTab(ownTab(),true);if(tabList.scrollIntoView)tabList.scrollIntoView({block:'start'});
+      tabs.forEach(function(x){if(x.name===tab)try{x.tab.focus({preventScroll:true})}catch(e){}})});
+    /*}context*/if(D.start){var sb=el('div','panel startbox');add(sb,el('p','prose',D.start.what));
       if(D.start.settled&&D.start.settled.length)add(sb,el('h4',null,'Already settled'),list('ul',D.start.settled,'prose'));
       if(D.start.changed&&D.start.changed.length)add(sb,el('h4',null,'Changed since the last round'),list('ul',D.start.changed,'prose'));start.appendChild(sb)}
     var intro=el('div','stack');add(intro,el('p','lede',D.lede));/*designurl{*/
@@ -521,7 +548,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     if(window.ResizeObserver&&document.documentElement)new ResizeObserver(function(){if(!bar.classList.contains('away'))document.documentElement.style.setProperty('--bar-h',bar.offsetHeight+'px')}).observe(bar);
     return bar}
   function buildCard(c,g){var a=el('article','card'),u=ui[c.id]={badges:{},radios:[]};a.id=c.id.toLowerCase();u.card=a;
-    var h=el('header');u.chip=el('span','chip waiting','Waiting');add(h,el('span','num',c.id),el('h3',null,c.heading||c.title),el('span','tag '+(g.kind==='change'?'change':'decide'),g.kind==='change'?'Change':'Decide'),u.chip);a.appendChild(h);
+    var h=el('header');u.chip=el('span','chip waiting','Waiting');add(h,el('span','num',c.id),el('h3',null,c.heading||c.title),el('span','tag '+(g.kind==='change'?'change':'decide'),g.kind==='change'?'Change':'Decide'),u.chip);a.appendChild(h);/*context{*/
+    var ab=el('p','about');ab.textContent='Part of the proposal: '+c.about.join(', ');a.appendChild(ab);/*}context*/
     if(c.design||c.found){var cols=el('div','cols');
       if(c.design)add(cols,add(el('div'),el('h4',null,'The design'),el('p',null,c.design)));
       if(c.found)add(cols,add(el('div'),el('h4',null,'What we found'),el('p',null,c.found)));a.appendChild(cols)}
@@ -549,7 +577,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // new one. t is when the entry was last edited and u that it has not been seen saved: only a real edit sets them, so
   // answers sent from this browser never clear a card it did not touch.
   function who(){return local.who||''}
-  function draft(){return local.drafts[current]||(local.drafts[current]={})}
+  function draft(){var d=mergeHas(local.drafts,current)?local.drafts[current]:null;if(!d||typeof d!=='object')d=local.drafts[current]={};return d}
   // This browser's part of the save times: seven random base-36 characters, kept once per browser.
   function browserId(){var b='';try{b=localStorage.getItem(BROWSER_KEY)||''}catch(e){}
     if(/^[a-z0-9]{7}$/.test(b))return b;
@@ -571,7 +599,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   var whoChosen=false;
   function save(){var st=null,kept=false,out=local,k;try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
     if(st&&st.drafts&&joinStored(st.drafts))syncControls();
-    if(!whoChosen&&st&&typeof st.who==='string'){out={};for(k in local)if(mergeHas(local,k))out[k]=local[k];out.who=st.who;if(st.reading===true)out.reading=true;else delete out.reading}
+    /*context{*/local.begun=joinBegun(local.begun,st&&st.begun);
+    /*}context*/if(!whoChosen&&st&&typeof st.who==='string'){out={};for(k in local)if(mergeHas(local,k))out[k]=local[k];out.who=st.who;if(st.reading===true)out.reading=true;else delete out.reading}
     try{var text=JSON.stringify(out);localStorage.setItem(KEY,text);kept=localStorage.getItem(KEY)===text;if(kept){seen=draftCopy(local.drafts);whoChosen=false}}catch(e){}
     noStore=!kept}
   function readControls(){var d=draft(),now=Date.now();cards.forEach(function(c){var u=ui[c.id],pick='',old=d[c.id]||{};u.radios.forEach(function(r){if(r.checked)pick=r.value});
@@ -590,7 +619,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // appear, or that the saved copy came back different, rather than count it as a new change. Only the entries in that
   // link, comment or store write are marked, and only while unchanged since. An entry a later saved copy no longer
   // holds, still as this page sent it, is marked again. ----
-  function markSentAs(name,sent,how){var log=sentLog[name]=sentLog[name]||{};sentHere[name]=true;
+  function markSentAs(name,sent,how){var log=mergeHas(sentLog,name)?sentLog[name]:(sentLog[name]={});sentHere[name]=true;
     for(var id in sent)if(mergeHas(sent,id))log[id]={e:sent[id],via:how};if(remark(name))save()}
   // A marked entry keeps how it was sent (via), so after a reload one sent to the store that the saved copy lacks is
   // still different, and one sent by Google or GitHub still waits to appear (remarkSent in draft.js).
@@ -646,7 +675,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function paintSend(){var path=sendPath(),see=mode==='live'&&canAdopt,link=null;
     // After a read of the saved copy, an answer sent to the store that the copy does not hold is different. One sent
     // by Google or GitHub may still be on its way. Saved only after this page sent, in this visit, and nothing is left.
-    var c=sendTally(draft(),IDS,see?(savedOf(current)||{}):null,path,!!sentHere[current]);
+    var c=sendTally(draft(),IDS,see?(savedOf(current)||{}):null,path,mergeHas(sentHere,current));
     /*google{*/if(GOOGLE)link=linkState==='long'?'longnote':(linkState==='ok'||linkState==='preparing'||linkState==='toolong')?linkState:null;/*}google*/
     var st=submitState({path:path,named:!!current&&current===slug(who()),changes:c.changes,waiting:c.waiting,different:c.different,via:c.via,busy:saving,link:link,storageOk:!noStore,canSee:see,altHint:ALT});
     var main=path==='copy'?ui.copy:ui.submit;/*github{*/if(path==='github')main=ui.gh;/*}github*/

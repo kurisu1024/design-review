@@ -126,6 +126,7 @@ function check(d, base) {
       need(c.rev == null || (Number.isInteger(c.rev) && c.rev >= 1), `${w}: rev is a whole number from 1`);
     }
   }
+  checkContext(d, need);
   if (d.screens != null) checkScreens(d.screens, ids, base, need);
   const answerable = (d.groups || []).reduce((n, g) => n + (Array.isArray(g?.cards) ? g.cards.length : 0), 0) + (Array.isArray(d.screens?.items) ? d.screens.items.length : 0);
   need(answerable <= ANSWERS_MAX, `cards and screens: at most ${ANSWERS_MAX}, because the Google path keeps 200 answers`);
@@ -148,6 +149,41 @@ function checkParts(d, need) {
     need(line == null || (typeof line === 'string' && line.length <= PART_LINE_MAX), `parts.${name}.line: plain text, at most ${PART_LINE_MAX} characters`);
   }
   need(!(d.reviewers || []).length || !(d.reviewers || []).every((r) => screensOnly(d, r)), 'parts: nobody counts; at least one reviewer must be asked for "all"');
+}
+
+// What a reviewer reads before the questions: the problem, the proposal in named parts, and on each card the parts it
+// is about. All or none: a review with any of them has all of them, on every card. One with none is from before them.
+const PROBLEM_MAX = 600, PARTS_MAX = 8, NAME_MAX = 40, TEXT_MAX = 300;
+const hasContext = (d) => !!d.start?.problem;
+function checkContext(d, need) {
+  const start = d.start && typeof d.start === 'object' ? d.start : {};
+  const cards = (Array.isArray(d.groups) ? d.groups : []).flatMap((g) => (Array.isArray(g?.cards) ? g.cards : []));
+  if (start.problem == null && start.proposal == null && cards.every((c) => c?.about == null)) return;
+  const filled = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length <= max;
+  need(filled(start.problem, PROBLEM_MAX), `start.problem: text, at most ${PROBLEM_MAX} characters: who has the problem, and what they can't do today`);
+  const parts = Array.isArray(start.proposal) ? start.proposal : [];
+  need(parts.length >= 1 && parts.length <= PARTS_MAX, 'start.proposal: one to eight parts, each {"name", "text"}');
+  const keys = new Set(), names = new Set();
+  parts.forEach((x, i) => {
+    const w = `start.proposal[${i}]`;
+    need(filled(x?.text, TEXT_MAX), `${w}: text, at most ${TEXT_MAX} characters`);
+    if (!filled(x?.name, NAME_MAX)) return need(false, `${w}: name, at most ${NAME_MAX} characters`);
+    const key = x.name.trim().toLowerCase();
+    need(!keys.has(key), `start.proposal: two parts share the name "${x.name.trim()}"`);
+    keys.add(key); names.add(x.name);
+  });
+  for (const c of cards) {
+    const w = `card ${c?.id || '(no id)'}: about`;
+    if (!Array.isArray(c?.about) || !c.about.length) { need(false, `${w}: the proposal parts this card is about, one or more names from start.proposal`); continue; }
+    const used = new Set();
+    for (const n of c.about) {
+      need(names.has(n), `${w} names ${JSON.stringify(n)}, which is not in start.proposal`);
+      need(!used.has(n), `${w} names ${JSON.stringify(n)} twice`); used.add(n);
+    }
+  }
+}
+function noContext(d) {
+  if (!hasContext(d)) console.log('NO CONTEXT: this review has no start.problem, start.proposal and about. A new review is not published without them.');
 }
 
 // A screen takes a note, never a pick. Its note is stored in the reviewer's answers under the screen's id, so screen ids
@@ -223,8 +259,9 @@ function build(a) {
   const json = JSON.stringify(d).replace(/</g, '\\u003c').split(LS).join('\\u2028').split(PS).join('\\u2029');
   // Marked parts (see part()): google, the Google save path, kept with a submitUrl. github, the GitHub save path, kept
   // with an issueUrl. owner, words for a save path that counts only the listed reviewers, kept with either. designurl, the link to the full design. screens, the Screens section.
+  // context, the problem and the proposal on Start and the line on each card.
   let tpl2 = readFileSync(join(here, 'template.html'), 'utf8');
-  for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['owner', d.submitUrl || d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens]]) tpl2 = part(tpl2, name, !!keep);
+  for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['owner', d.submitUrl || d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens], ['context', hasContext(d)]]) tpl2 = part(tpl2, name, !!keep);
   tpl2 = tpl2.replace('/*__GITHUB_TEXT__*/', () => readFileSync(join(here, 'github-text.js'), 'utf8'));
   // Every page gets the merge rule, the draft (edit times, taking in the saved answers, joining tabs) and the tally.
   tpl2 = tpl2.replace('/*__MERGE_JS__*/', () => readFileSync(join(here, 'merge.js'), 'utf8'));
@@ -244,6 +281,7 @@ function build(a) {
   }
   // The same on every publish: leaving capabilities out of a republish keeps the ones the page had, comments included.
   console.log('Publish with capabilities {"db": {}, "user": {}}.');
+  noContext(d);
 }
 
 // ---- markdown (the issue comment) ----
@@ -251,12 +289,17 @@ function mdTable(t) {
   const cell = (c) => String(c).replace(/\|/g, '\\|').replace(/\n/g, ' ');
   return [`| ${t.columns.map(cell).join(' | ')} |`, `| ${t.columns.map(() => '---').join(' | ')} |`, ...t.rows.map((r) => `| ${r.map(cell).join(' | ')} |`)].join('\n');
 }
+// A part's name as typed: Markdown's own signs in it are escaped.
+const mdName = (n) => n.replace(/[\\*_[\]|`]/g, '\\$&');
 function markdown(a) {
   const d = load(a._[1]); check(d);
   if (!a.o) die('markdown needs -o <comment.md>');
   const L = [];
-  const who = a.mention ? `${a.mention} ` : '';
-  L.push(`${who}${d.lede}`, '');
+  if (hasContext(d)) {
+    if (a.mention) L.push(a.mention, '');
+    L.push('## The problem', '', d.start.problem, '', '## What we propose', '', ...d.start.proposal.map((p) => `- **${mdName(p.name)}.** ${p.text}`), '');
+    L.push('## What the review found', '', d.lede, '');
+  } else L.push(`${a.mention ? `${a.mention} ` : ''}${d.lede}`, '');
   if (a.pageUrl) L.push(`**Easiest way to answer:** open the [review page](${a.pageUrl}), pick an option on each card, choose your name and press **Submit answers**. Your picks show on the cards for everyone. The same content is below.`, '');
   L.push('## Plan', '', ...d.plan.map((p, i) => `${i + 1}. ${p}`), '');
   if (d.planNote) L.push(d.planNote, '');
@@ -269,6 +312,7 @@ function markdown(a) {
     L.push(`## ${g.title}`, '', ...(g.intro ? [g.intro, ''] : []));
     for (const c of g.cards) {
       L.push(`### ${c.id}. ${c.heading || c.title}`, '');
+      if (c.about) L.push(`- **Part of the proposal:** ${c.about.map(mdName).join(', ')}`);
       if (c.design) L.push(`- **The design:** ${c.design}`);
       if (c.found) L.push(`- **What we found:** ${c.found}`);
       if (c.example) L.push(`- **Example:** ${c.example}`);
@@ -296,6 +340,7 @@ function markdown(a) {
   console.log(`Wrote ${a.o} (${body.length} characters).`);
   for (const f of files) console.log(`Wrote ${f} (${statSync(f).size} bytes): post it as its own comment, after the main one.`);
   for (const f of [a.o, ...files]) if (statSync(f).size > 64000) console.log(`WARNING: ${basename(f)} is over GitHub's 65,536 character comment limit. Split it or link the page instead.`);
+  noContext(d);
 }
 
 // ---- round ----

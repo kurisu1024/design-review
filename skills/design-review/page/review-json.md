@@ -10,7 +10,7 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 | `title` | yes | Two to four words. The browser tab name. |
 | `heading` | no | The page's headline when it should differ from `title`. |
 | `meta` | yes | One line: project, issue, whose design, date, who it is for. |
-| `lede` | yes | The outcome in two or three sentences. Also opens the issue comment. |
+| `lede` | yes | The outcome in two or three sentences. It opens the issue comment too, or follows the problem and the proposal there when the review has them. |
 | `submitUrl` | no | The Google submit address, `https://…`. Only for a review that saves through Google (`../google/setup.md`). With it, Submit opens that address in a new tab with the answers in the link, and Google saves them. Without it, the page is built exactly as before. |
 | `designUrl` | no | The address of the current design page, `https://…`. The page shows it near the top as "Read the full design", opening in a new tab, and the issue comment names it in one line. |
 | `screens` | no | The design's frames, for people to look at and leave a note on. See "Screens" below. Without it, the page is built exactly as before. |
@@ -18,7 +18,9 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 | `github` | no | Each reviewer's GitHub login, by first name: `{"Sam": "samdev"}`. Every name must be on `reviewers`. Only comments by these logins count as answers (`build.mjs github`). Change it with `build.mjs invite` and `revoke`. The skill fills `issueUrl` and `github` at intake. |
 | `reviewers` | yes | First names of the people who must agree. A card is agreed when all of them, and anyone else who submits, pick the same option. A reviewer asked for the screens only (`parts`) is left out. |
 | `parts` | no | What each reviewer is asked for. See "Parts" below. Without it, everyone is asked for all of it. |
-| `start` | no | `what` (required): one paragraph, what this is and whether it exists today. `settled`: a list of earlier feedback that is already in. `changed`: a list of what changed since the last round. Shown on the Start tab: a reviewer with a name opens on Decisions, or on Screens when asked for the screens only, and finds it under Start. |
+| `start` | no | `what` (required): one paragraph, what this is and whether it exists today. `settled`: a list of earlier feedback that is already in. `changed`: a list of what changed since the last round. Shown on the Start tab. See "The problem and the proposal" below for what else Start holds and when a page opens there. |
+| `start.problem` | with the next two | Text, at most 600 characters: who has the problem, and what they can't do today. |
+| `start.proposal` | with the problem | One to eight parts of what the design proposes, each `{name, text}`. A name is unique, at most 40 characters. A text is at most 300 characters. |
 | `plan` | yes | Steps from here to building. At least two. |
 | `planNote` | no | One line under the plan, such as "No code has been written." |
 | `keep.items` | no | What the council would not reopen. `keep.intro`, `keep.title` optional. |
@@ -40,6 +42,7 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 | `id` | yes | `C1`, `D10`. Unique. Reviewers' answers are stored against it, so never renumber after the page is shared. Never `SYS` and digits: those ids are kept for the page. |
 | `rev` | no | Starts at 1. Raise it when the card's meaning changes; answers to the older version then ask for a fresh answer. |
 | `title` | yes | A short statement. Used in tallies and the copied answers. |
+| `about` | with the problem and the proposal | A list of one or more proposal names, as written in `start.proposal`: the parts of the proposal this card is about. |
 | `heading` | no | The question form shown on the card, for decide cards. |
 | `design`, `found` | one of them | What the design says. What the review found. |
 | `example` | no | A worked case with numbers. |
@@ -50,6 +53,26 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 `"open": true` marks an option that is not a resolution, such as Discuss. A card where everyone picks an open option counts as not agreed. Every change card needs one.
 
 Changing an option's `value` after answers exist orphans those answers. Raise `rev` in the same edit.
+
+## The problem and the proposal
+
+```json
+"start": {
+  "problem": "Who has the problem, and what they can't do today.",
+  "proposal": [ { "name": "Posting stock", "text": "One part of what the design proposes." } ],
+  "what": "What this is, and whether it exists today."
+}
+```
+
+A reviewer reads the problem and the proposal before the questions. `start.problem`, `start.proposal` and each card's `about` come together: a review with any of them has all of them, on every card, or the build is refused. It is also refused when an `about` names a part that is not in the proposal, or names one twice. Names are compared as written there. Two parts can't share a name, even in other letters. Screens have no `about`: their captions explain them.
+
+The words hold what the design proposes, not what the council would change. Cards hold that.
+
+On the page, Start opens with **The problem**, then **What we propose**, then a button to the reviewer's own work with their own count, such as **Go to the 20 decisions**, then `start.what`. Under its title, each card says **Part of the proposal:** and the names. The issue comment opens with the problem and the proposal, then the outcome, and each card has the same line.
+
+A first visit opens on Start. A visit is a first one until the person leaves Start, by the button, another tab or Next. After that the page opens on their work: Decisions, or Screens for someone asked for the screens only. The browser keeps this per name, so another browser shows Start once more. It is not an answer and is sent nowhere. An address that names a card, a screen or a tab opens there, on a first visit too. The page writes the open tab into its own address, so after a reload that address counts as one: a name chosen then stays on that tab.
+
+A review with none of the three builds and opens as before: a reviewer with a name opens on their work and finds `start` under Start. `build` and `markdown` then print one line, `NO CONTEXT`. A new review is not published without them.
 
 ## Parts
 

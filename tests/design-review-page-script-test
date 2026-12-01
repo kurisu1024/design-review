@@ -6,6 +6,8 @@ set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 b=skills/design-review/page/build.mjs; ex=skills/design-review/page/review.example.json
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+# The tests run on the example without the problem, the proposal and what each card is about. $full has them.
+jq 'del(.start) | del(.groups[].cards[].about)' skills/design-review/page/review.example.json >"$tmp/ex.json"; full="$PWD/skills/design-review/page/review.example.json"; ex="$tmp/ex.json"
 bad=0
 ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
 
@@ -30,13 +32,22 @@ jq '.issueUrl="https://github.com/o/r/issues/1"' "$ex" >"$tmp/github.json"; node
 jq '.submitUrl="https://example.test/macros/s/x/exec" | .issueUrl="https://github.com/o/r/issues/1"' "$ex" >"$tmp/both.json"; node "$b" build "$tmp/both.json" -o "$tmp/both.html" >/dev/null 2>&1
 ok "the Google and GitHub pages build" '[ -s "$tmp/google.html" ] && [ -s "$tmp/github.html" ] && [ -s "$tmp/both.html" ]'
 
-node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" "$tmp/both.html" >"$tmp/page.out" 2>&1 <<'JS'
+# The page with parts, with the problem, the proposal and what each card is about. And one whose words hold signs.
+jq --slurpfile f "$full" '.start.problem=$f[0].start.problem | .start.proposal=$f[0].start.proposal | .groups[0].cards[0].about=["Posting stock"] | .groups[1].cards[0].about=["Rollout"]' "$tmp/pt/review.json" >"$tmp/pt/ctx.json"
+node "$b" build "$tmp/pt/ctx.json" -o "$tmp/ctx.html" >/dev/null 2>&1
+jq '.start.problem="a & \"b\" **c**" | .start.proposal[0]={name:"A & *b* `c`",text:"Text with & and **bold**."} | .groups[0].cards[0].about=["Rollout","A & *b* `c`"]' "$tmp/pt/ctx.json" >"$tmp/pt/signs.json"
+node "$b" build "$tmp/pt/signs.json" -o "$tmp/signs.html" >/dev/null 2>&1
+jq '.submitUrl="https://example.test/macros/s/x/exec" | .issueUrl="https://github.com/o/r/issues/1"' "$tmp/pt/ctx.json" >"$tmp/pt/ctxboth.json"
+node "$b" build "$tmp/pt/ctxboth.json" -o "$tmp/ctxboth.html" >/dev/null 2>&1
+ok "the pages with context build" '[ -s "$tmp/ctx.html" ] && [ -s "$tmp/signs.html" ] && [ -s "$tmp/ctxboth.html" ]'
+
+node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" "$tmp/both.html" "$tmp/ctx.html" "$tmp/signs.html" "$tmp/ctxboth.html" >"$tmp/page.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
 function pageOf(file) {
   const html = fs.readFileSync(file, 'utf8'), parts = html.split('<script>');
   return { DATA: /<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(html)[1], CODE: parts[parts.length - 1].split('</script>')[0] };
 }
-const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]), BOTH = pageOf(process.argv[7]);
+const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]), BOTH = pageOf(process.argv[7]), CTX = pageOf(process.argv[8]), SIGNS = pageOf(process.argv[9]), CTXBOTH = pageOf(process.argv[10]);
 
 // ---- the fake page: elements as plain objects, events sent by hand ----
 function El(tag) {
@@ -85,7 +96,7 @@ Dialog.prototype.close = function () { if (!this.open) return; this.open = false
 // opts.cached: the view has only a cached copy of the shared answers.
 // opts.noWrite: the viewer may read the store but not write to it.
 // opts.late: the store's own snapshot of a write comes that many ms after the write is done.
-// opts.clipboard: copying works. opts.blockStorage: browser storage keeps nothing. opts.failSet: every store write fails.
+// opts.clipboard: copying works, and a list given here gets what was copied. opts.blockStorage: browser storage keeps nothing. opts.failSet: every store write fails.
 function load(docs, storage, page, hash, noStore, opts) {
   opts = opts || {};
   const { DATA, CODE } = page || PLAIN;
@@ -109,7 +120,7 @@ function load(docs, storage, page, hash, noStore, opts) {
   const claude = { use: (w) => Promise.resolve(w === 'db' ? (noStore ? null : { collection: () => coll }) : w === 'user' ? { can: () => Promise.resolve(!opts.noWrite) } : null) };
   // The address: history.replaceState writes the hash, as in a browser.
   const location = { hash: hash || '' }, history = { replaceState: (s, t, h) => { location.hash = h; } };
-  const navigator = opts.clipboard ? { clipboard: { writeText: () => Promise.resolve() } } : {};
+  const navigator = opts.clipboard ? { clipboard: { writeText: (t) => { if (Array.isArray(opts.clipboard)) opts.clipboard.push(t); return Promise.resolve(); } } } : {};
   new Function('window', 'document', 'localStorage', 'navigator', 'crypto', 'location', 'history', CODE)(
     { claude, addEventListener() {}, localStorage, matchMedia: (q) => ({ matches: (!!opts.coarse && /coarse/.test(q)) || (!!opts.short && /max-height/.test(q)) }) }, document, localStorage, navigator, require('crypto').webcrypto, location, history);
   const ev = (type, target) => (docL[type] || []).forEach((f) => f({ target }));
@@ -696,6 +707,255 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     const box = p.notesBox('Screens'), stopped = {};
     ['change', 'input'].forEach((t) => box.listeners[t].forEach((f) => f({ target: box, stopPropagation() { stopped[t] = true; } })));
     assert.deepStrictEqual([stopped, p.sendState()], [{ change: true, input: true }, before]);
+  });
+
+  // A name that is also a property every object has: "constructor" is the only one slug() leaves as it is.
+  await check('the name constructor: choose, type, Submit, reload, with the store connected', async () => {
+    // A real store has no such record before one is sent: this one inherits nothing.
+    const docs = Object.assign(Object.create(null), { sam: { name: 'Sam', answers: { C1: a('Accept', 'sam note') } } }), store = {}, p = load(docs, store, PLAIN); await tick();
+    p.typeName('constructor'); await tick();
+    assert.deepStrictEqual([p.answeringAs(), p.shown('C1'), p.sendState()], ['Answering as constructor', BLANK, { label: 'Nothing to send yet', on: false, line: '' }], 'nothing sent: it does not say Saved');
+    p.pick('C1', 'Accept'); p.type('D1', 'a note'); await tick();
+    assert.strictEqual(p.sendState().label, 'Submit 2 changes');
+    p.submit(); await tick(); await tick();
+    assert.deepStrictEqual([docs.constructor.name, strip(docs.constructor.answers)], ['constructor', { C1: a('Accept', ''), D1: a('', 'a note') }]);
+    assert.deepStrictEqual(p.sendState(), { label: 'Nothing to send yet', on: false, line: 'Saved' });
+    const again = load(docs, store, PLAIN); await tick();
+    assert.deepStrictEqual([again.answeringAs(), again.shown('C1').pick, again.shown('D1').note, again.sendState()], ['Answering as constructor', 'Accept', 'a note', { label: 'Nothing to send yet', on: false, line: '' }]);
+    again.setName('Sam'); await tick();
+    assert.deepStrictEqual(again.shown('C1'), { pick: 'Accept', note: 'sam note' }, "Sam's own answers, with nothing of the other name");
+    assert.strictEqual(again.shown('D1').note, '');
+    assert.deepStrictEqual(Object.keys(Object), [], 'nothing is written on Object itself');
+  });
+  // The problem and the proposal come before the questions (0.5.0).
+  const startOf = (p) => p.app.find((e) => e.id === 'panel-start')[0];
+  const byId = (p, id) => p.app.find((e) => e.id === id)[0];
+  const goOf = (p) => p.app.find((e) => e.tagName === 'BUTTON' && /\bgo\b/.test(e.className))[0];
+  const aboutOf = (p, id) => p.card(id).find((e) => e.className === 'about');
+  await check('Start holds the problem, the proposal and the button, then the start box', async () => {
+    const p = load({}, asWho(CTX, 'Sam'), CTX); await tick();
+    const four = startOf(p).children.slice(0, 4), d = JSON.parse(CTX.DATA).start;
+    assert.deepStrictEqual(four.map((e) => [e.tagName, e.id || e.className]), [['SECTION', 'problem'], ['SECTION', 'proposal'], ['BUTTON', 'go'], ['DIV', 'panel startbox']]);
+    assert.deepStrictEqual(four.slice(0, 2).map((s) => s.children[0].tagName + ' ' + s.children[0].textContent), ['H2 The problem', 'H2 What we propose']);
+    assert.strictEqual(four[0].children[1].textContent, d.problem);
+    assert.deepStrictEqual(four[1].find((e) => e.tagName === 'LI').map((l) => [l.children[0].tagName, l.children[0].textContent, l.textContent]), d.proposal.map((x) => ['B', x.name, x.name + '. ' + x.text]));
+    assert.strictEqual(four[2].type, 'button');
+  });
+  await check('the words are set as text: only bold and code become elements, and a name is shown as typed', async () => {
+    const p = load({}, asWho(SIGNS, 'Sam'), SIGNS); await tick();
+    const pr = byId(p, 'problem').children[1];
+    assert.deepStrictEqual([pr.textContent, pr.find((e) => e !== pr).map((e) => e.tagName + ' ' + e.textContent)], ['a & "b" c', ['B c']]);
+    const li = byId(p, 'proposal').find((e) => e.tagName === 'LI')[0];
+    assert.deepStrictEqual([li.textContent, li.find((e) => e !== li).map((e) => e.tagName + ' ' + e.textContent)], ['A & *b* `c`. Text with & and bold.', ['B A & *b* `c`', 'B bold']]);
+    const ab = aboutOf(p, 'c1')[0];
+    assert.deepStrictEqual([ab.textContent, ab.find((e) => e !== ab).length], ['Part of the proposal: Rollout, A & *b* `c`', 0]);
+  });
+  await check('each card says which part of the proposal it is about, to a screens-only reviewer too', async () => {
+    for (const who of ['Sam', 'Robin']) {
+      const p = load({}, asWho(CTX, who), CTX); await tick();
+      assert.deepStrictEqual(['c1', 'd1'].map((id) => aboutOf(p, id).map((e) => [e.tagName, e.textContent])), [[['P', 'Part of the proposal: Posting stock']], [['P', 'Part of the proposal: Rollout']]], who);
+      assert.deepStrictEqual(p.card('c1').children.slice(0, 2).map((e) => e.tagName + ' ' + e.className), ['HEADER ', 'P about'], 'right after the header');
+    }
+  });
+  await check('the button says what is left and leads there', async () => {
+    const sam = load({}, asWho(CTX, 'Sam'), CTX, '#start'); await tick();
+    assert.strictEqual(goOf(sam).textContent, 'Go to the 2 decisions');
+    sam.pick('C1', 'Accept');
+    assert.strictEqual(goOf(sam).textContent, 'Go to the 1 decision', 'a pick lowers it');
+    sam.pick('D1', 'A: quantities first');
+    assert.strictEqual(goOf(sam).textContent, 'Go to Decisions');
+    sam.press(goOf(sam));
+    assert.deepStrictEqual([sam.selected(), sam.location.hash], ['decisions', '#decisions']);
+    const robin = load({}, asWho(CTX, 'Robin'), CTX, '#start'); await tick();
+    assert.strictEqual(goOf(robin).textContent, 'Go to the 1 screen');
+    robin.press(goOf(robin));
+    assert.deepStrictEqual([robin.selected(), robin.location.hash], ['screens', '#screens']);
+    const none = load({}, {}, CTX); await tick();
+    assert.strictEqual(goOf(none).textContent, 'Go to Decisions', 'no name yet: no count');
+  });
+  await check('pressing the button puts the focus on the tab that opens; Next keeps its own', async () => {
+    for (const [who, t] of [['Sam', 'decisions'], ['Robin', 'screens']]) {
+      const p = load({}, asWho(CTX, who), CTX, '#start'); await tick();
+      goOf(p).focus(); p.press(goOf(p));
+      assert.strictEqual(p.active().id, 'tab-' + t, who);
+      const q = load({}, asWho(CTX, who), CTX, '#start'); await tick();
+      q.navBtn('next').focus(); q.press(q.navBtn('next'));
+      assert.strictEqual(q.active(), q.navBtn('next'), who + ', Next');
+    }
+  });
+  await check('a page without them has no button, problem, proposal or line on a card', async () => {
+    for (const page of [PLAIN, PARTS, SHOTS]) {
+      const p = load({}, asWho(page, 'Sam'), page); await tick();
+      assert.deepStrictEqual([goOf(p), byId(p, 'problem'), byId(p, 'proposal'), aboutOf(p, 'c1').length], [undefined, undefined, undefined, 0]);
+    }
+  });
+
+  // A first visit opens on Start. Leaving it marks the name in this browser, and later visits open on the work.
+  const keyOf = (page) => 'design-review:' + JSON.parse(page.DATA).id;
+  const kept = (store, page) => JSON.parse(store[keyOf(page || CTX)]);
+  const open = async (store, hash, page, opts) => { const p = load({}, store, page || CTX, hash || '', false, opts); await tick(); return p; };
+  const leaveBy = { 'the button': (p) => p.press(goOf(p)), 'a tab click': (p) => p.clickTab('decisions'), 'a tab arrow key': (p) => p.key('ArrowRight'), Next: (p) => p.press(p.navBtn('next')) };
+  await check('a damaged draft in browser storage is replaced, not a reason to stop', async () => {
+    for (const page of [PLAIN, CTX]) for (const bad of [null, 'x', 7]) {
+      const store = { [keyOf(page)]: JSON.stringify({ who: 'Sam', drafts: { sam: bad } }) }, p = await open(store, '', page);
+      p.pick('C1', 'Accept'); await tick();
+      assert.deepStrictEqual([p.shown('C1').pick, p.sendState().label], ['Accept', 'Submit 1 change'], JSON.stringify(bad));
+    }
+  });
+  for (const [who, work] of [['Sam', 'decisions'], ['Robin', 'screens'], ['Pat', 'decisions']]) {
+    await check(who + ': a first visit opens on Start, again after a reload, and on the work once Start was left', async () => {
+      for (const way of Object.keys(leaveBy)) {
+        const store = asWho(CTX, who);
+        assert.strictEqual((await open(store)).selected(), 'start', 'first');
+        const p = await open(store);
+        assert.strictEqual(p.selected(), 'start', 'a reload before leaving');
+        leaveBy[way](p);
+        assert.notStrictEqual(p.selected(), 'start', way);
+        const next = await open(store);
+        assert.strictEqual(next.selected(), work, 'after ' + way);
+        next.clickTab('start');
+        assert.strictEqual((await open(store)).selected(), work, 'going back to Start does not undo it');
+      }
+    });
+  }
+  await check('choosing a name on a first visit shows Start', async () => {
+    const store = {}, p = await open(store);
+    const tabList = p.app.find((e) => e.attrs.role === 'tablist')[0]; let scrolled = 0;
+    tabList.scrollIntoView = () => { scrolled++; }; tabList.getBoundingClientRect = () => ({ top: 260 });
+    p.setName('Sam');
+    assert.deepStrictEqual([p.selected(), p.location.hash], ['start', '']);
+    assert.strictEqual(scrolled, 0, 'the tabs are in view: the page does not move, so the person\'s own line stays in view');
+    assert.deepStrictEqual([p.answeringAs(), goOf(p).textContent], ['Answering as Sam', 'Go to the 2 decisions']);
+    p.press(goOf(p));
+    assert.deepStrictEqual(kept(store).begun, { sam: true });
+  });
+  await check('with no name, leaving Start marks nothing: choosing Sam then shows Start', async () => {
+    const store = {}, p = await open(store);
+    p.esc(); p.clickTab('decisions');
+    assert.ok(!('begun' in kept(store)) || Object.keys(kept(store).begun).length === 0, JSON.stringify(kept(store).begun));
+    p.setName('Sam');
+    assert.deepStrictEqual([p.selected(), p.location.hash], ['start', '#start']);
+  });
+  await check('a link to a card opens the card, on a first visit and after; it does not count as leaving Start', async () => {
+    const store = asWho(CTX, 'Sam');
+    assert.strictEqual((await open(store, '#c1')).selected(), 'decisions');
+    const p = await open(store);
+    assert.strictEqual(p.selected(), 'start');
+    p.press(goOf(p));
+    assert.strictEqual((await open(store, '#c1')).selected(), 'decisions');
+  });
+  await check('choosing a name on a page opened by a link to a card stays there', async () => {
+    const p = await open({}, '#c1');
+    let scrolled = 0; p.app.find((e) => e.attrs.role === 'tablist')[0].scrollIntoView = () => { scrolled++; };
+    p.setName('Sam');
+    assert.deepStrictEqual([p.selected(), p.location.hash, scrolled], ['decisions', '#c1', 0]);
+  });
+  // Review Focus 1.
+  await check('two tabs of one browser: one leaves Start, the other saves a note, and the mark survives', async () => {
+    const store = asWho(CTX, 'Sam'), a1 = await open(store), b1 = await open(store);
+    a1.press(goOf(a1));
+    b1.type('C1', 'typed in the other tab'); await tick();
+    assert.deepStrictEqual(kept(store).begun, { sam: true });
+    const again = await open(store);
+    assert.deepStrictEqual([again.selected(), again.shown('C1').note], ['decisions', 'typed in the other tab']);
+  });
+  // Review Focus 2.
+  await check('a browser that keeps nothing: the button leads to the work, and Start does not come back within the visit', async () => {
+    const p = await open({}, '', CTX, { blockStorage: true });
+    p.setName('Sam');
+    assert.strictEqual(p.selected(), 'start');
+    p.press(goOf(p));
+    assert.strictEqual(p.selected(), 'decisions');
+    p.setName('Sam');
+    assert.deepStrictEqual([p.selected(), p.location.hash], ['decisions', '#decisions']);
+    p.setName('Alex');
+    assert.strictEqual(p.selected(), 'start', 'another name sees Start');
+    p.press(goOf(p)); p.setName('Sam');
+    assert.strictEqual(p.selected(), 'decisions', "Alex's mark does not take Sam's away");
+  });
+  // Review Focus 3.
+  await check('a reviewer halfway through when the fields arrive sees Start once, with the draft as it was', async () => {
+    const store = asWho(PARTS, 'Sam'), old = await open(store, '', PARTS);
+    assert.strictEqual(old.selected(), 'decisions');
+    old.pick('C1', 'Accept'); old.type('D1', 'not sent yet'); await tick();
+    const p = await open(store);
+    assert.strictEqual(p.selected(), 'start');
+    assert.deepStrictEqual([p.shown('C1'), p.shown('D1'), p.sendState()], [old.shown('C1'), old.shown('D1'), old.sendState()]);
+    assert.deepStrictEqual([p.shown('C1').pick, p.shown('D1').note, p.sendState().label], ['Accept', 'not sent yet', 'Submit 2 changes']);
+    p.press(goOf(p));
+    const next = await open(store);
+    assert.deepStrictEqual([next.selected(), next.sendState().label], ['decisions', 'Submit 2 changes']);
+  });
+  // Review Focus 4.
+  await check('a name such as constructor: Start first, then the work', async () => {
+    const store = {}, p = await open(store);
+    p.typeName('constructor');
+    assert.strictEqual(p.selected(), 'start');
+    const again = await open(store);
+    assert.strictEqual(again.selected(), 'start');
+    again.press(goOf(again));
+    assert.strictEqual((await open(store)).selected(), 'decisions');
+  });
+  // Review Focus 5.
+  await check('a second person in the same browser, through Not you?, sees Start', async () => {
+    const store = asWho(CTX, 'Sam'), p = await open(store);
+    p.clickTab('decisions');
+    const tabList = p.app.find((e) => e.attrs.role === 'tablist')[0]; let scrolled = [];
+    tabList.scrollIntoView = (o) => { scrolled.push(o.block); }; tabList.getBoundingClientRect = () => ({ top: -900 });
+    p.setName('Alex');
+    assert.deepStrictEqual([p.selected(), p.location.hash], ['start', '#start']);
+    assert.deepStrictEqual(scrolled, ['start'], 'the top of Start is shown, wherever Sam had scrolled to');
+    scrolled = [];
+    p.setName('Sam');
+    assert.deepStrictEqual([p.selected(), p.location.hash], ['start', '#start'], 'back to Sam: the page stays where it is');
+    assert.deepStrictEqual(scrolled, [], 'and does not scroll');
+    assert.strictEqual((await open(store)).selected(), 'decisions', 'Sam');
+    const alex = { [keyOf(CTX)]: JSON.stringify({ ...kept(store), who: 'Alex' }) };
+    assert.strictEqual((await open(alex)).selected(), 'start', 'Alex');
+  });
+  // A known limit, held here so a change to it is deliberate: the page writes the open tab into the address, so after a
+  // reload that address counts as a link, and choosing a name stays there. The problem and the proposal are under Start.
+  await check('known limit: after a reload on a tab\'s address, a name chosen then is not shown Start', async () => {
+    for (const [first, next] of [['Sam', 'Alex'], ['', 'Sam']]) {
+      const store = first ? asWho(CTX, first) : {}, p = await open(store);
+      if (!first) p.esc();
+      p.clickTab('decisions');
+      const again = await open(store, p.location.hash);
+      again.setName(next);
+      assert.deepStrictEqual([again.selected(), again.location.hash], ['decisions', '#decisions'], (first || 'no name') + ', then ' + next);
+      assert.strictEqual(byId(again, 'problem').find((e) => e.tagName === 'H2')[0].textContent, 'The problem');
+      assert.strictEqual((await open(store)).selected(), 'start', 'a visit with no address still opens on Start');
+    }
+  });
+  await check('a page without the fields opens as it does today, and keeps no mark', async () => {
+    for (const [page, who, work] of [[PARTS, 'Sam', 'decisions'], [PARTS, 'Robin', 'screens'], [PLAIN, 'Sam', 'decisions']]) {
+      const store = asWho(page, who), p = await open(store, '', page);
+      assert.strictEqual(p.selected(), work);
+      p.clickTab('start'); p.clickTab('decisions'); p.type('C1', 'a note'); await tick();
+      assert.ok(!/begun/.test(store[keyOf(page)]), store[keyOf(page)]);
+      const fresh = await open({}, '', page);
+      fresh.setName(who);
+      assert.strictEqual(fresh.selected(), work, 'and after choosing a name');
+    }
+  });
+  await check('a mark that is not one, as kept by something else, counts as none', async () => {
+    for (const begun of ['x', 7, null, ['sam'], { sam: 1 }, { sam: 'true' }]) {
+      const store = { [keyOf(CTX)]: JSON.stringify({ who: 'Sam', drafts: {}, begun }) }, p = await open(store);
+      assert.strictEqual(p.selected(), 'start', JSON.stringify(begun));
+      p.press(goOf(p));
+      assert.deepStrictEqual([kept(store).begun, (await open(store)).selected()], [{ sam: true }, 'decisions'], JSON.stringify(begun));
+    }
+  });
+  await check('the mark never leaves the browser: not in the store, Copy answers, the Google link or the GitHub comment', async () => {
+    const docs = {}, copied = [], store = asWho(CTX, 'Sam'), p = load(docs, store, CTX, '', false, { clipboard: copied }); await tick();
+    p.press(goOf(p)); p.pick('C1', 'Accept'); p.copy(); p.submit(); await tick(); await tick();
+    const both = [], s2 = asWho(CTXBOTH, 'Sam'), q = load({}, s2, CTXBOTH, '', true, { clipboard: both }); await tick();
+    q.press(goOf(q)); q.pick('C1', 'Accept'); await tick(); await tick();
+    const href = q.submitEl().attrs.href, link = Buffer.from(/[?&]d=([^&]+)/.exec(href)[1], 'base64url').toString();
+    q.submitGh(); await tick();
+    assert.ok(kept(store).begun.sam && kept(s2, CTXBOTH).begun.sam, 'the mark is set in both');
+    assert.deepStrictEqual([docs.sam.answers.C1.pick, copied.length, both.length, JSON.parse(link).answers.C1.pick], ['Accept', 1, 1, 'Accept']);
+    [JSON.stringify(docs), copied[0], link, href, both[0]].forEach((text) => assert.ok(!/begun/.test(text), text));
   });
 
   // M3: on a page with Google and GitHub, an answer sent on GitHub is not said to have gone to Google.

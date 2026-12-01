@@ -5,6 +5,8 @@ set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 b=skills/design-review/page/build.mjs; ex=skills/design-review/page/review.example.json
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+# The tests run on the example without the problem, the proposal and what each card is about. $full has them.
+jq 'del(.start) | del(.groups[].cards[].about)' skills/design-review/page/review.example.json >"$tmp/ex.json"; full="$PWD/skills/design-review/page/review.example.json"; ex="$tmp/ex.json"
 bad=0
 ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
 

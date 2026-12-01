@@ -5,6 +5,14 @@
   "meta": "Example app · Issue #0000 · Review of Sam's design · 1 Jan 2026 · For Alex, then Sam",
   "lede": "The core of the design is right and we would keep it. One part needs to change before any code, because it does not match how visits are saved today. One more is a choice for Sam, with options.",
   "reviewers": ["Alex", "Sam"],
+  "start": {
+    "problem": "Service companies carry supplies on their trucks and can't see what is left on each one. A tech finds out that a jug is empty at the customer's address.",
+    "proposal": [
+      { "name": "Posting stock", "text": "Each dose a tech records takes that amount off the stock on their truck." },
+      { "name": "Rollout", "text": "Quantities and dollars are in the first release, for one company at a time." }
+    ],
+    "what": "Stock tracking for trucks. Today the app records doses and holds no stock."
+  },
   "plan": [
     "Alex answers each card and submits.",
     "Sam answers each card and submits. Cards where the two differ show as not agreed.",
@@ -48,6 +56,7 @@
           "id": "C1",
           "rev": 1,
           "title": "Post usage per visit, when the visit completes",
+          "about": ["Posting stock"],
           "design": "Each dose row posts when the row is written, keyed on that row's id.",
           "found": "Dose rows are rewritten on every web save. One edit would reverse and repost every dose.",
           "example": "A dose is edited from 12 oz to 10 oz. As designed the ledger holds −12, +12 and −10, and a usage report shows 22 oz used.",
@@ -72,6 +81,7 @@
           "id": "D1",
           "rev": 1,
           "title": "Dollars in the first release",
+          "about": ["Rollout"],
           "heading": "Does the first release need dollars?",
           "design": "One moving average cost per product. Stock value is reported in dollars from the start.",
           "found": "The quantity rules are sound. The dollar rules give wrong values in four ordinary cases.",
