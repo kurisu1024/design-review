@@ -892,19 +892,26 @@ check('a new area\'s tag is 44 px tall, and its tag and outline are at least 7:1
 check('the What\'s new menu and switch are 44 px tall', () => {
   ['.new-pick'].forEach((s) => assert.deepStrictEqual(ruleWith(s).map((r) => prop(r, 'min-height')), ['44px'], s));
 });
-// The pointer's tag is one line, so its size doesn't change with where it goes, and it is measured as it is drawn. A long
-// text is cut there: the bar over the screen says all of it.
-check('the pointer\'s tag is one line, at most 320 px wide', () => {
+// The pointer's tag is as wide as its text, so its size doesn't change with where it goes, and it is measured as it is
+// drawn. A text to type has to match exactly, so a long one wraps and is never cut.
+check('the pointer\'s tag is as wide as its text, up to 320 px, and then wraps: nothing in it is cut', () => {
   const t = ruleWith('.point-tag'); assert.strictEqual(t.length, 1);
-  assert.deepStrictEqual(['white-space', 'max-width', 'overflow', 'text-overflow'].map((k) => prop(t[0], k)), ['nowrap', '320px', 'hidden', 'ellipsis']);
+  assert.deepStrictEqual(['width', 'max-width', 'overflow-wrap', 'white-space', 'overflow', 'text-overflow'].map((k) => prop(t[0], k)), ['max-content', '320px', 'anywhere', undefined, undefined, undefined]);
 });
 check('full window fills the window at any width: the wide rule does not narrow it', () => {
   const r = ruleWith('#panel-mockup .mock-full'); assert.deepStrictEqual(r.map((x) => [prop(x, 'width'), prop(x, 'margin-left')]), [['auto', '0']]);
   assert.ok(css.indexOf('#panel-mockup .mock-full{') > css.indexOf('#panel-mockup .mock-wide{'), 'after the rule it undoes');
 });
-check('under 1000 px a step is the instruction, the screen, the panel, then the buttons', () => {
-  const r = ruleWith('.mock-wide>.mock-row'); assert.strictEqual(r.length, 1); assert.strictEqual(prop(r[0], 'order'), '2');
-  const i = css.indexOf('.mock-wide>.mock-row{'); assert.strictEqual(css.slice(css.lastIndexOf('@media', i), i).trim(), '@media screen and (max-width:999px){');
+check('under 1000 px a step is the instruction, the screen, the buttons, then the panel', () => {
+  const at = css.indexOf('@media screen and (max-width:999px){.mock-wide>.mock-work{'); assert.ok(at >= 0, 'no rule for it');
+  let depth = 0, k = css.indexOf('{', at); do { if (css[k] === '{') depth++; else if (css[k] === '}') depth--; k++; } while (depth);
+  const N = rules(css.slice(css.indexOf('{', at) + 1, k - 1)), of = (sel, key) => { const r = N.filter((x) => x.sel === sel); assert.strictEqual(r.length, 1, sel); return prop(r[0], key); };
+  assert.deepStrictEqual([of('.mock-wide>.mock-work', 'display'), of('.mock-left', 'order'), of('.mock-wide>.mock-row', 'order'), of('.mock-side', 'order')], ['contents', '1', '2', '3']);
+});
+check('in full window the buttons come first at every width', () => {
+  const r = ruleWith('.mock-full>.mock-row'); assert.deepStrictEqual(r.map((x) => prop(x, 'order')), ['0']);
+  assert.ok(css.indexOf('.mock-full>.mock-row{') > css.indexOf('.mock-wide>.mock-row{'), 'after the rule it undoes');
+  assert.ok(!css.slice(css.lastIndexOf('}\n', css.indexOf('.mock-full>.mock-row{')), css.indexOf('.mock-full>.mock-row{')).includes('@media'), 'at every width');
 });
 // The button on Start that leads to the work, and the line on each card that names its part of the proposal. Both keep
 // the page's own colors, so they are read against everything they can sit on.

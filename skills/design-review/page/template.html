@@ -129,7 +129,7 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
 .mock-tick{min-width:28px;height:28px;border-radius:999px;border:2px solid var(--border-strong);display:grid;place-items:center;font-weight:800;line-height:1}
 .mock-point{--point:#0B4F84;--point-on:#FFFFFF}
 .point-box{position:absolute;border:5px solid var(--point);border-radius:8px;box-shadow:0 0 0 2px var(--point-on);animation:point-pulse 1.4s ease-in-out infinite}
-.point-tag{position:absolute;background:var(--point);color:var(--point-on);border:2px solid var(--point-on);border-radius:10px;padding:8px 14px;font-size:18px;font-weight:800;line-height:1.25;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
+.point-tag{position:absolute;background:var(--point);color:var(--point-on);border:2px solid var(--point-on);border-radius:10px;padding:8px 14px;font-size:18px;font-weight:800;line-height:1.25;width:max-content;max-width:320px;overflow-wrap:anywhere}
 .point-line{position:absolute;height:5px;background:var(--point);box-shadow:0 0 0 2px var(--point-on);transform-origin:0 50%}
 @keyframes point-pulse{50%{box-shadow:0 0 0 2px var(--point-on),0 0 0 8px var(--point)}}
 @media (prefers-reduced-motion:reduce){.point-box{animation:none}}
@@ -141,8 +141,9 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
 @media screen and (min-width:1000px){#panel-mockup .mock-wide{width:min(100vw - 32px,1600px);max-width:none;margin-left:calc((100% - min(100vw - 32px,1600px)) / 2)}
 .mock-work{grid-template-columns:minmax(0,1fr) 340px}.mock-holder{padding:52px 96px}}
 #panel-mockup .mock-full{width:auto;margin-left:0}
-/* Below that: the instruction, the screen, the panel, then the buttons. */
-@media screen and (max-width:999px){.mock-wide>.mock-row{order:2}}
+/* Below that: the instruction, the screen, the buttons, then the panel. In full window the buttons come first. */
+@media screen and (max-width:999px){.mock-wide>.mock-work{display:contents}.mock-left{order:1}.mock-wide>.mock-row{order:2}.mock-side{order:3}}
+.mock-full>.mock-row{order:0}
 /*}demo*//*context{*//* The button on Start that leads to the work, and on a card the part of the proposal it is about. */
 .go{align-self:flex-start;min-height:44px}
 .about{font-size:17px;font-weight:700;color:var(--text-2)}
@@ -998,7 +999,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function mockShown(){if(M.view==='step'&&!M.frame)mockLoad();mockFit();mockInView()}
   // Going to a step never leaves the instruction out of view. Under 1000 px, where the screen is under it, it goes to the top.
   function mockInView(){if(!M.moved||tab!=='mockup'||M.view!=='step'||!M.now.scrollIntoView)return;M.moved=false;var r=M.now.getBoundingClientRect?M.now.getBoundingClientRect():null,foot=window.innerHeight-(M.isFull?0:ui.bar&&ui.bar.offsetHeight||0);
-    if(window.innerWidth<1000||(r&&(r.top<0||r.bottom>foot)))M.now.scrollIntoView({block:'start'})}
+    var to=M.isFull&&M.bar.scrollIntoView?M.bar:M.now;if(window.innerWidth<1000||(r&&(r.top<0||r.bottom>foot)))to.scrollIntoView({block:'start'})}
   function mockGo(job,at,inFrame){M.view='step';M.job=job;M.at=at;M.last[job]=at;M.gone='';M.inFrame=!!inFrame;M.moved=true;M.read=null;M.frame=null;say('');
     if(at===J[job].steps.length-1&&!mockDone(J[job])){var m={};m[J[job].id]=true;local.jobsDone=joinBegun(local.jobsDone,m);if(M.ready){save();refresh()}}
     mockPaint();mockAddress();if(tab==='mockup'){mockLoad();mockInView()}paintNav()}
