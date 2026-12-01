@@ -2,21 +2,21 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** On a step of the mock-up and on a picture, a reviewer marks a spot or an area and writes a comment there, and the people who run the review read it. On Decisions, other people's picks stay hidden until everyone has answered, or the user says so.
+**Goal:** On a step of the mock-up and on a picture, a reviewer marks a spot or an area and writes a comment there, and the people who run the review read it. On Decisions, other people's picks stay hidden until everyone has submitted, or the user says so. A Comments tab holds a general comment from each person and lists every other one.
 
 **Architecture:** A pin is one entry in the reviewer's answers, under an id that the deployed Google script already keeps. The pure rules are in a new `page/pins.js`, inlined like `guide.js`: the packed text, ids and numbers, limits, what to send, positions, and whether a pin may be drawn. `google/pins.py` is the pattern and the reader in Python, and both run the same cases. Every save path learns pins before the page makes any. The template draws marking, pins and the notes panel in one marked part, `pins`, used by both styles through one small adapter each.
 
 **Tech Stack:** Node with no dependencies, plain browser JavaScript and CSS, Python 3.9, bash tests with `jq`.
 
-**Spec:** `docs/superpowers/specs/2026-12-01-guided-mockup-design.md`, sections **Spots and notes**, **A pin**, **Hidden picks**, **Safety** and **Constraints**.
+**Spec:** `docs/superpowers/specs/2026-12-01-guided-mockup-design.md`, sections **Spots and notes**, **A pin**, **Hidden picks**, **The Comments tab**, **Who sees whose notes**, **Safety** and **Constraints**.
 
 **Approved:** by the user on December 1, 2026, to be built by one session with one fresh review of the whole branch at the end. Use superpowers:executing-plans.
 
-**Scope.** This pull request: pins in every save path, marking on steps and pictures, areas, the notes panel, All notes, other people's pins for a signed-in viewer, the round report, hidden picks, the skill. Not here: replies, `build --answers` (other people's pins for a signed-out viewer), the pins of a viewer's other browser while signed out, and everything for agents. The spec had replies and `--answers` in the same pull request. They move to PR 5 (0.8.0), and agents move to PR 6 (0.9.0), so that marking ships first. The packed line already carries a reply target, so nothing is changed twice. Task 8 updates the spec's rollout.
+**Scope.** This pull request: pins in every save path, marking on steps and pictures, areas, the notes panel, All notes, other people's comments for every viewer, the Comments tab, the round report, hidden picks, the skill. Not here: replies by people, automatic republishing, and everything for agents. `build --answers` is here, because comments must show to everyone, and a signed-out viewer sees only what's built in. Replies move to PR 5 (0.8.0) and agents to PR 6 (0.9.0), so that marking ships first. The packed line already carries a reply target, so nothing is changed twice. Task 8 updates the spec's rollout.
 
 ## Global Constraints
 
-- A review without `"blind": true` shows picks as before, and hidden picks share no code path with pins: either works without the other. A test proves that its page carries none of `blind{`, `}blind`, `are hidden until`.
+- `pins`, `blind` and `comments` are three switches. Each works with and without the other two, and a review with none of them is as it was. Without `"blind": true`, picks show as before. A test proves that a page without them carries none of `blind{`, `}blind`, `are hidden until`, `comments{`, `}comments`, `Your general comment`. Building takes nothing from `--answers` into a draft, a link, a comment or Copy answers.
 - A review without `"pins": true` builds and behaves as before. Byte-identical to 0.6.1: `markdown` and `round` output, and the page's `<title>` line and data block. A test proves that such a page carries none of `pins{`, `}pins`, `Mark a spot`, `pinPack`.
 - The deployed Google script isn't changed, and neither is the merge rule: no line of `Code.gs`, `merge.js` or `merge.py` changes.
 - 17 px text, 44 px controls, 7:1 contrast in both themes, no meaning by color alone.
@@ -85,6 +85,18 @@
 - [ ] **Step 4: Run `scripts/check`.** Expected: nine test files pass.
 - [ ] **Step 5: Commit** `Pins: every save path keeps them`
 
+### Task 2b: The general comment's id, and the answers built in
+
+**Files:** Modify: `build.mjs` (`check`, `checkAnswers`, `build`), `sync.py`. Test: `tests/design-review-pins-test`, `tests/design-review-google-test`
+
+**Interfaces (Produces):**
+- `GEN1` in a review with `comments: true` passes `sync.py`, `enter` and `github` like a screen's note: no pick, version 1, at most 4,000 characters, its time kept. In a review without, it's refused as today.
+- `build --answers <folder>` puts `D.built = {"sam": {name, answers}}` in the page's data, for the people with a record in that folder, read as `round` reads it. `answers` has each card's `{pick, note}`, each screen's, `GEN1` and each readable pin, and never `SYS1`. Every `pick` is `''` when `picksHidden` says so. A record that can't be read stops the build and writes nothing. `D.submitted` is the slugs who have submitted.
+
+- [ ] **Step 1: Write the failing tests.** `GEN1` through the three paths, kept, cleared, over 4,000, with a pick, and in a review without `comments`. `comments: "yes"` refused; a card called `GEN1` refused with comments and taken without. The 159 and 199 limits count it. `--answers` with two people, hidden: no pick's value anywhere in the built page's data, every note there. Shown: the picks are there. An outsider's and a screens-only person's notes are there. A record holding `</script>` and `<img>` builds and is text. No `--answers`: no `built`, byte-identical data.
+- [ ] **Step 2: Run both.** Expected: FAIL. - [ ] **Step 3: Implement.** `picksHidden` and `hasSubmitted` are Task 7's functions: write them here, with Task 7's tests of them. - [ ] **Step 4: Run `scripts/check`.** Expected: nine files pass.
+- [ ] **Step 5: Commit** `The general comment's id, and the answers built into a page`
+
 ### Task 3: Where a pin is drawn, and what it was drawn on
 
 **Files:**
@@ -114,13 +126,13 @@
 - Produces one adapter for each style, the only place they differ: `surface = {kind: 'step' | 'picture', id, rev, hash, size() -> {w, h}, marks() -> [...], holder, stage, toScreen(event) -> {x, y}, listen(on) }`. The mock-up's listens in the frame's document and in the layer, the picture's on the image. A page with pins keeps the `guide` part, with or without a demo.
 - Produces `marking(surface)`, and `pinAdd(surface, {mark, box}) -> id`, which takes the next number before anything is typed and puts an entry in the draft with the cursor in its note.
 
-- [ ] **Step 1: Write the failing tests,** in the fake page. **Mark a spot** is a button of 44 px with `aria-pressed`, on a step and on a picture, and not on a page without pins. Pressed, a click on an element places one pin, opens its note, and turns marking off. A drag of 8 px or more places an area. A press while marking does no action of the job, ticks nothing, and goes nowhere; the pointer and the tags are hidden and come back after. Esc cancels and nothing is kept. With the keyboard, Tab goes through the marks in reading order, each is outlined and named in a live region, and Enter places the pin. A step that can't be read (the fallback picture) takes pins as a picture of that step, on no mark. **Note on the whole screen** on a step places a pin with `*`. At the limit, marking is off and says `You have made all the spots this browser can hold. Delete nothing: use the note on the whole screen, or Submit and go on in another browser.` With no name chosen it works, and the pins move to the name chosen next. Leaving an empty note removes its pin, and its number isn't used again.
+- [ ] **Step 1: Write the failing tests,** in the fake page. **Mark a spot** is a button of 44 px with `aria-pressed`, on a step and on a picture, and not on a page without pins. Pressed, a click on an element places one pin, opens its note, and turns marking off. A drag of 8 px or more places an area. A press while marking does no action of the job, ticks nothing, and goes nowhere; the pointer and the tags are hidden and come back after. Esc cancels and nothing is kept. With the keyboard, Tab goes through the marks in reading order, each is outlined and named in a live region, and Enter places the pin. While a step can't be read, a spot on its fallback picture is saved under the picture's own id, with `-` and the picture's hash, and the same percent never draws on the step. The step's own pins are listed and not drawn, with `This step can't be shown here.` When the step can be read, the picture's pins are listed under `On the picture of this step` with a link, and never drawn on the step. A step with no picture takes only **Note on the whole screen**, under the step's id with `*`. **Note on the whole screen** on a step places a pin with `*`. At the limit, marking is off and says `You have made all the spots this browser can hold. Delete nothing: use the note on the whole screen, or Submit and go on in another browser.` With no name chosen it works, and the pins move to the name chosen next. Leaving an empty note removes its pin, and its number isn't used again.
 - [ ] **Step 2: Run both.** Expected: FAIL, no **Mark a spot** button.
 - [ ] **Step 3: Implement.** Pins are drawn with `place`, outside their spot, with a line of at least 3 px to it and a number in a circle of at least 28 px with a 44 px press area. H hides pins and tags, not inside a field.
 - [ ] **Step 4: Run `scripts/check`.** Expected: nine files pass.
 - [ ] **Step 5: Commit** `Pins: mark a spot or an area, on a step and on a picture`
 
-### Task 5: The notes panel, All notes, and saving
+### Task 5: The notes panel, the Comments tab, and saving
 
 **Files:**
 - Modify: `skills/design-review/page/template.html`, `skills/design-review/page/state.js` (`tabCounts` unchanged), `skills/design-review/page/draft.js`
@@ -132,7 +144,9 @@
 
 - [ ] **Step 1: Write the failing tests.**
   - **Notes** beside the screen lists this screen's pins, the reviewer's first, with the number, the author, the label of what it's on, and the words. The reviewer's own has its text box, how many characters are left from 900, **Make it an area**, and **Delete**. Pressing one goes to its pin, and pressing a pin goes to its note. Another person's is text only.
-  - **All notes,** under it and collapsed at first, lists every one by job and step, then by picture, with a link that opens it. A pin that isn't drawn is there with its reason. A picture's own note is listed under its picture.
+  - **Comments** is the last tab, with `#comments`, the keyboard's tab order, and the count of everyone's comments. It opens with **Your general comment**, a box that saves as the cards' notes do and counts in Submit. Then others' general comments, then every comment by card, by job and step, then by picture, each with a link that opens it. A pin that isn't drawn is there with its reason. A review with neither screens nor a mock-up has it too. In a review with pins and no `comments`, the same list is **All notes** under the screen, collapsed at first.
+  - A person asked for the screens only can write a general comment. With no name chosen it's kept, and moves to the name chosen next.
+  - Signed out, with `D.built`: other people's notes on cards, screen notes, general comments and pins show, at the same spots, and nothing of them is in the draft, the link, Copy answers or Submit's count. A person's own from another browser show as `Yours, from another browser`, read only, and never over what this browser holds. Signed in, the store's record of a person replaces the built one whole.
   - For a signed-in viewer, another person's pins from the store show at the same spots, with their initial and name, and change when the store does. An unreadable pin of another person shows nothing. Their words are set as text: `<img src=x onerror=1>` appears as those characters.
   - **Only ones with notes** counts pins. **Show what's new** and pins can be on together.
   - Submit's count, Copy answers, Submit on GitHub and the Google link carry pins. In Copy answers a pin reads `PQX3. Spot on <title>: <label>` and `Notes: <words>`, and the packed line is in the `DATA` line only.
@@ -144,51 +158,51 @@
 - [ ] **Step 2: Run both.** Expected: FAIL, no **Notes** panel.
 - [ ] **Step 3: Implement.** `build` takes `--aside <folder>`: it reads the `CHECK PIN` ids that `sync.py`, `enter` and `github` keep in `<folder>/aside.json`.
 - [ ] **Step 4: Run `scripts/check`.** Expected: nine files pass.
-- [ ] **Step 5: Commit** `Pins: the notes beside the screen, All notes, and saving`
+- [ ] **Step 5: Commit** `Pins: the notes beside the screen, the Comments tab, and saving`
 
 ### Task 6: The round report
 
 **Files:** Modify: `skills/design-review/page/build.mjs` (`round`). Test: `tests/design-review-pins-test`
 
-- [ ] **Step 1: Write the failing test.** **Marked spots** comes after **Screen notes**: by job and step in order, then by picture, each `- **<job>, step 2: <title>**`, then `  - **Sam, on <label>:** <words>`, with `(an older version)` or `(this spot changed)` when it's so. The packed line isn't in it. `@sam` in the words reads `@<!-- -->sam`, and a `|` or a line break doesn't break the list. `RESULT` and the tally are the same with and without pins.
+- [ ] **Step 1: Write the failing test.** **General comments** comes first after the table, one line for each person. **Marked spots** comes after **Screen notes**: by job and step in order, then by picture, each `- **<job>, step 2: <title>**`, then `  - **Sam, on <label>:** <words>`, with `(an older version)` or `(this spot changed)` when it's so. The packed line isn't in it. `@sam` in the words reads `@<!-- -->sam`, and a `|` or a line break doesn't break the list. `RESULT` and the tally are the same with and without pins.
 - [ ] **Step 2: Run it.** Expected: FAIL. - [ ] **Step 3: Implement.** - [ ] **Step 4: Run it.** Expected: ok.
 - [ ] **Step 5: Commit** `Pins: marked spots in the round report`
 
 ### Task 7: Hidden picks
 
 **Files:**
-- Modify: `skills/design-review/page/state.js`, `skills/design-review/page/template.html` (`refresh`, `showOthers`, the words beside Submit on GitHub, the two `ui.how` texts that say everyone sees the picks), `skills/design-review/page/build.mjs` (`check`, `build`'s `blind` part, `round`, `markdown` only if it names picks)
+- Modify: `skills/design-review/page/state.js`, `skills/design-review/page/template.html` (`refresh`, the words beside Submit on GitHub, the two `ui.how` texts that say everyone sees the picks), `skills/design-review/page/build.mjs` (`check`, `build`'s `blind` part, `round`)
 - Test: `tests/design-review-page-script-test`, `tests/design-review-page-test`, `tests/design-review-test`
 
 **Interfaces (Produces),** in `state.js`:
-- `picksHidden(d, people, docs) -> boolean`: `d.blind === true`, `d.reveal !== true`, and some person who counts and is on `d.reviewers` lacks a saved pick, of any version, on some card.
-- `answeredCount(cards, doc) -> number`: the cards this record has a pick on.
+- `hasSubmitted(cards, doc) -> boolean`: the saved record has a pick, of any version, on at least one of these cards.
+- `picksHidden(d, people, docs) -> boolean`: `d.blind === true`, `d.reveal !== true`, and some person who counts and is on `d.reviewers` has not submitted.
 
 - [ ] **Step 1: Write the failing tests.**
-  - `picksHidden`: no `blind`, false. Blind with nobody's answers, true. One of two people done with every card, true. Both, false. Both but one card of one person blank, true. A pick at an older version counts. A person asked for the screens only, and one not on the list, change nothing either way. `reveal: true`, false. `reveal: "yes"` and `blind: "yes"` are refused by `build`, `blind: true or left out`.
-  - The page, hidden, with two people's records in the store, as a third, as one of them, and with no name: no other name on an option, no other note on a card, no `Agreed` or `Not agreed`, no `agreed` or `open` class on a card, and no text anywhere in the page's elements that holds the other person's pick's label beside their name, or their note. The viewer's own pick and note show. The line and the per-person counts are exact. The dots in the list are there.
-  - The store then gains the last pick: everything shows with no reload, as it does today. A snapshot that loses it hides them again.
-  - Screen notes and pins of others show while picks are hidden.
-  - A signed-out page shows the line without counts: "Other people's picks are hidden until everyone has answered every card, or the review's owner shows them."
-  - `round` hidden: no pick, no card note, no **Not agreed** section, `Waiting on` and who answered how many, and its `RESULT` line reads `RESULT: OPEN hidden=1 cards=20`, with no counts. `-o` writes the same. `--show` prints today's report and refuses `-o`. Shown: byte-identical to a review with no `blind`.
+  - `picksHidden`: no `blind`, false. Blind with nobody's record, true. One of two submitted, true. Both, false, with 1 of 20 cards and 20 of 20. Both, one with only notes, pins and a general comment, true. A pick at an older version, or on an option that's gone, counts. A pick on a card that isn't in the review any more doesn't. A person asked for the screens only, and one not on the list, change nothing either way. `reveal: true`, false. A card added after both submitted, false. `reveal: "yes"` and `blind: "yes"` are refused by `build`, `blind: true or left out`.
+  - Own name: choosing an option puts the viewer's name on it at once, unsent, and moving the choice moves the name. With no name chosen, none. The saved copy's older pick of theirs doesn't show beside it.
+  - The page, hidden, with two people's records in the store, as a third, as one of them, and with no name: no other name on an option, no `Agreed` or `Not agreed`, and no `agreed` or `open` class on a card. Every note on a card shows, with its author. The line is exact with one, two and three people who decide. The dots in the list are there.
+  - The store then gains the last submission: everything shows with no reload, as it does today. A snapshot that loses it hides them again.
+  - Signed out, from `D.built`: the same, hidden and shown.
+  - `round` hidden: no pick, no **Not agreed** section, the card notes as today, who has submitted, and its `RESULT` line reads `RESULT: OPEN hidden=1 cards=20`, with no counts. `-o` writes the same. `--show` prints today's report and refuses `-o`. Shown: byte-identical to a review with no `blind`.
   - The words beside Submit on GitHub are there when hidden, and gone when shown.
-- [ ] **Step 2: Run the three files.** Expected: FAIL, `picksHidden is not defined`.
+- [ ] **Step 2: Run the three files.** Expected: FAIL.
 - [ ] **Step 3: Implement.** One call to `picksHidden` in `refresh`, passed down. Nothing hides by style: what's hidden isn't in the page's elements.
 - [ ] **Step 4: Run `scripts/check`.** Expected: nine files pass.
-- [ ] **Step 5: Commit** `Hidden picks on Decisions, until everyone has answered`
+- [ ] **Step 5: Commit** `Hidden picks on Decisions, until everyone has submitted`
 
 ### Task 8: The skill, the docs, and the version
 
 **Files:** Modify: `skills/design-review/SKILL.md`, `skills/design-review/page/review-json.md`, `skills/design-review/google/setup.md`, `.claude-plugin/plugin.json`, the spec's Rollout, Runbook and Goals. Test: `tests/design-review-test`
 
-- [ ] **Step 1: Write the failing test:** version `0.7.0`, and the skill names `"pins": true`, the intake question (pictures, a guided mock-up, or both), the sharing warning, `CHECK PIN`, `"blind": true`, `"reveal": true`, and restarting the watcher from 0.7.0 before any page with pins goes up.
-- [ ] **Step 2: Run it.** Expected: FAIL. - [ ] **Step 3: Write them.** The skill sets `"blind": true` on every new review, tells the user who has answered how many and not what, sets `"reveal": true` on the user's word or in the rebuild that adds or reworks a card after everyone has answered, and never posts a round report made with `--show`. It sets `"pins": true` on a new review with screens or a mock-up, and adds it to a page that's already shared only on the user's yes for that page. The watcher that runs refuses a row with a pin until it's restarted from 0.7.0, picks included. The spec's rollout gets PR 4 as marking, PR 5 (0.8.0) as replies and `--answers`, and PR 6 (0.9.0) as agents. Runbook 11 moves to PR 5.
+- [ ] **Step 1: Write the failing test:** version `0.7.0`, and the skill names `"pins": true`, the intake question (pictures, a guided mock-up, or both), the sharing warning, `CHECK PIN`, `"blind": true`, `"reveal": true`, `"comments": true`, `--answers`, and restarting the watcher from 0.7.0 before any page with pins goes up.
+- [ ] **Step 2: Run it.** Expected: FAIL. - [ ] **Step 3: Write them.** The skill sets `"blind": true` and `"comments": true` on every new review, tells the user who has submitted and not what, sets `"reveal": true` on the user's word only, builds with `--answers` on every republish of a page that takes comments and asks the user's yes for each such publish, and never posts a round report made with `--show`. It sets `"pins": true` on a new review with screens or a mock-up, and adds it to a page that's already shared only on the user's yes for that page. The watcher that runs refuses a row with a pin until it's restarted from 0.7.0, picks included. The spec's rollout gets PR 4 as marking, PR 5 (0.8.0) as replies, and PR 6 (0.9.0) as agents. Runbook 11 moves to PR 5.
 - [ ] **Step 4: Run `scripts/check`.** Expected: nine files pass.
 - [ ] **Step 5: Commit** `0.7.0: spots and notes`
 
 ### Task 9: By hand, and one fresh review
 
-- [ ] Walk hidden picks on a private sample page: two people, one card left blank, then answered, then `reveal`.
+- [ ] Walk hidden picks on a private sample page: two people, one with cards left blank, then submitted, then `reveal`. Then the Comments tab, signed in and signed out.
 - [ ] Walk runbook 7, 9, 10 and 12 of the spec on a private sample page, at 1440, 720 x 450 and 390 x 844, in both themes. Two browsers means two browser profiles, not two tabs. Use a throwaway Google script or the tests' runner, never the user's. Runbook 8, someone who has never seen the page marks a spot with no help, is the user's to run: say that it wasn't.
 - [ ] Measure, and write in the spec's **Not verified** in place of the guess: how many pins of 80 characters fit the 7,000-character link.
 - [ ] One fresh reviewer for the whole branch, given the spec, this plan and the diff. Critical and Important findings are fixed on this branch, test first, and the reviewer checks the fixes before the branch is handed over.

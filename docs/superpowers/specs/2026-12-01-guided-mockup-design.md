@@ -41,7 +41,7 @@ A throwaway example was tried twice. The first showed one line of instructions f
 
 ## Tabs
 
-Start, Decisions, **Mock-up**, Screens. Mock-up is there only with a `demo`, and Screens only with `screens`. Every picture and its notes stay in Screens.
+Start, Decisions, **Mock-up**, Screens, **Comments**. Comments is there only with `comments`. Mock-up is there only with a `demo`, and Screens only with `screens`. Every picture and its notes stay in Screens.
 
 - `#mockup` opens the list of jobs, and `#mockup-<step>` opens a step. An element or tab address wins over the rest, as today.
 - The tab says how many jobs are left: **Mock-up, 2 to do**. A job is done when its last step has been reached in this browser. It isn't an answer, and it's never sent.
@@ -104,7 +104,7 @@ A review takes pins when it has `"pins": true`. The skill sets that on every new
 - **On a picture,** it's a position.
 - **Note on the whole screen** is the other kind. Each picture keeps its note box. It's saved under the picture's own id, as today, and a reply or a closing can name it.
 - A pin sits outside its spot with a short line to it, and moves to another side when that side is taken. H hides pins and tags. While marking, the pointer and tags step aside.
-- **Notes** beside the screen lists this screen's. **All notes**, under it, lists every one by job and step, then by picture, with a link that opens it.
+- **Notes** beside the screen lists this screen's. The **Comments** tab lists every one, with a link that opens it. In a review with no `comments`, **All notes** under the screen does that.
 - **Replies:** anyone can reply. An agent's reply is labeled with the seat's name and "agent".
 - **Only ones with notes** in the screens list counts pins too.
 
@@ -229,25 +229,34 @@ A pin is one entry in the reviewer's answers. The words come first, so that a pe
 
 Asked for by the user on December 1, 2026, for PR 4. Seeing another person's pick changes one's own.
 
-- A review with `"blind": true` hides other people's picks on Decisions until everyone who decides has a saved pick on every card, at any version, or the user says so. The user's word is `"reveal": true` in `review.json` and a republish. The skill sets `blind` on every new review, and adds it to a page that's already shared only on the user's yes for that page. Without `blind`, nothing changes.
-- **Hidden,** from every viewer, the author included: each pick and its name on an option, notes on cards, **Agreed** and **Not agreed**, the color of a card's edge, and how many cards are agreed. A viewer's own pick and note always show.
-- **Shown:** who has answered a card, who hasn't, and one line at the top: "Other people's picks are hidden until everyone has answered every card, or the review's owner shows them. Sam has answered 12 of 20. Alex has answered 0 of 20." A card says "Waiting on Sam" or, when all have answered it, "Answered by everyone".
-- Screen notes and spots aren't picks. They aren't hidden.
-- A person asked for the screens only, or not on the list, doesn't count for showing them. Their picks are hidden and shown with the rest.
-- Nobody who decides is ever none: `build` refuses a blind review with nobody asked for all of it, as it does today for any review.
-- **Once shown, they stay shown.** A card that's added or reworked afterwards would hide them again, so the skill sets `reveal` in the same rebuild.
+- A review with `"blind": true` hides other people's picks on Decisions until everyone who decides has submitted, or the user says so. The user's word is `"reveal": true` in `review.json` and a republish. The skill sets `blind` on every new review, and adds it to a page that's already shared only on the user's yes for that page. Without `blind`, nothing changes.
+- **Submitted** means that the person's saved record has a pick on at least one card, at any version. It doesn't matter whether every card has one. A record with only comments isn't a submission, so commenting on a screen first shows nobody's picks.
+- **A person's own pick shows their name on its option as soon as they choose it,** before they submit, from this browser's draft.
+- **Hidden,** from every viewer, the author included: each other person's pick and their name on an option, **Agreed** and **Not agreed**, the color of a card's edge, and how many cards are agreed.
+- **Always shown:** every comment, notes on cards included. Who has submitted, and one line at the top: "Other people's picks are hidden until Sam and Alex have both submitted, or the review's owner shows them. Sam has submitted." A card says "Waiting on Alex", naming who has no pick on it, or "Answered".
+- A person asked for the screens only, or not on the list, isn't waited for. Their picks are hidden and shown with the rest.
+- Once everyone has submitted, a card that's added or reworked hides nothing again: a pick on any card counts.
 - `round` hides them too, in what it prints and in the file it writes, until then. `--show` prints them, and writes no file.
 - It hides them on the page, and no more. A signed-in viewer who reads the page's store by hand can see them, and a GitHub comment shows its writer's picks to everyone who can read the issue. On a blind review the page says the second beside Submit on GitHub, until they're shown.
-- The page tells from the saved answers it can see. A signed-out page has no one else's, so it shows none either way.
+
+## The Comments tab
+
+Asked for by the user on December 1, 2026, for PR 4.
+
+- A review with `"comments": true` has a **Comments** tab, last, at `#comments`. The skill sets it on every new review, with or without screens. Without it, nothing changes.
+- **Your general comment** is at its top: one text box for each person, at most 4,000 characters, for anything that isn't about one card or screen. It's saved like a screen's note, under the id `GEN1`, with no pick, at version 1. A card or screen can't be `GEN1` in a review with comments. A person asked for the screens only has it too.
+- Under it, everyone's general comments, and then every other comment: by card, by job and step, then by picture, each with its author, what it's on, and a link that opens it. A spot that isn't drawn is there with its reason. It takes the place of **All notes** under each screen.
+- The tab says how many comments there are from everyone: **Comments, 7**.
+- Comments are never hidden, tallied or counted as a submission. `round` lists the general ones first, under **General comments**.
 
 ## Who sees whose notes
 
 | Viewer | Sees others' notes | Saves with | From |
 | --- | --- | --- | --- |
 | Signed in to Claude | As soon as the session writes them to the page's store | Submit | PR 4 |
-| Signed out | After the next republish | Submit | PR 4, on the user's yes each time. PR 5, automatically |
+| Signed out | After the next republish | Submit | PR 4, on the user's yes each time. PR 6, automatically |
 
-`build --answers <folder>` builds everyone's pins, picture notes, replies and closings into the page as `notes`, for reading only. The page never takes them into a draft, so they can't bring back a deleted note or replace an answer. A viewer's own pins from another browser show as "Yours, from another browser" and are edited there. Card answers aren't built in. For a signed-in viewer, the store's copy of a person replaces the built one entirely.
+`build --answers <folder>` builds everyone's pins, picture notes, replies and closings into the page as `notes`, for reading only. The page never takes them into a draft, so they can't bring back a deleted note or replace an answer. A viewer's own comments from another browser show as "Yours, from another browser" and are edited there. Notes on cards and general comments are built in too. Picks are built in only when they aren't hidden, so a page that hides them doesn't hold them. For a signed-in viewer, the store's copy of a person replaces the built one entirely.
 
 **Automatic republishing.** With the user's standing yes for a review, recorded in `review.json` as `"republish": { "minutes": 15 }`, the session rebuilds and publishes when new notes or replies have come in, at most that often. It uses `build --notes-only --answers <folder> --previous <ws>/published/<n>`, which refuses to write unless `review.json`, every demo file, every picture and the plugin's version are the same as that publish. Agents' notes and closings are in a file of their own, `<ws>/notes.json`, so they count as notes. Without the standing yes, the session asks each time. It works only while the session and the computer are running, and the page shows when its notes were last updated.
 
