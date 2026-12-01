@@ -242,4 +242,10 @@ want='A\|b \*c\* \_d\_ \[e\] \`f\` \\g'
 ok "a name with markdown signs appears as typed, in the proposal and on the card" '[ "$(first_bullet C1 "$tmp/od.md")" = "- **Part of the proposal:** $want" ] && grep -qF -- "- **$want.** " "$tmp/od.md"'
 ok "a comment without context names no part" '! grep -q "Part of the proposal\|## The problem\|## What we propose\|## What the review found" "$tmp/none.md"'
 
+# the skill asks for them, and the version says so
+sk=skills/design-review/SKILL.md; rj=skills/design-review/page/review-json.md
+ok "the version is 0.5.0" '[ "$(jq -r .version .claude-plugin/plugin.json)" = "0.5.0" ]'
+ok "the skill names the notice and the fields" 'grep -qF "NO CONTEXT" "$sk" && grep -qF "start.problem" "$sk" && grep -qF "start.proposal" "$sk" && grep -qF "\`about\`" "$sk"'
+ok "the field guide names the fields and their limits" 'grep -qF "| \`start.problem\` |" "$rj" && grep -qF "| \`start.proposal\` |" "$rj" && grep -qF "| \`about\` |" "$rj" && grep -qF "at most 600 characters" "$rj" && grep -qF "at most 40 characters" "$rj" && grep -qF "at most 300 characters" "$rj" && grep -qF "One to eight" "$rj"'
+
 [ "$bad" = 0 ] && echo "design-review ok" || exit 1

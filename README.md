@@ -8,7 +8,7 @@ A Claude Code plugin that reviews a design before any code is written. It works 
 
 Nothing reaches GitHub without your yes for that exact write.
 
-The review page asks who you are on the first visit, shows each person's part, and has Start, Decisions and Screens tabs, with a bar at the bottom of the window for Previous, Next, Submit and Copy.
+The review page asks who you are on the first visit and opens on the problem and the proposal. Each card says which part of the proposal it is about. The page shows each person's part, and has Start, Decisions and Screens tabs, with a bar at the bottom of the window for Previous, Next, Submit and Copy.
 
 ## Install
 

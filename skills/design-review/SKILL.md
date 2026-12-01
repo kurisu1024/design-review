@@ -52,6 +52,9 @@ The code check is not "explore the area". It tests the design's claims one by on
 | `rollout` | The pull request split, one row per PR, in order, with what people see when it merges. |
 | `runbook` | Numbered steps to switch it on and check it, matched to the rollout rows. |
 | `how` | Who reviewed, how votes moved, and `unverified`: what was not run, not measured and not compared. An empty list has to be true. |
+| `start.problem` | Who has the problem, and what they can't do today. The words come from the design. If the design does not state the problem, ask the user. Never invent one. |
+| `start.proposal` | One to eight named parts of what the design proposes, in the design's own words. It does not hold what the council would change: cards hold that. |
+| `about`, on every card | The names of the proposal parts the card is about, as written in `start.proposal`. |
 | `start` | What this is and whether it exists today, from the issue. `settled`: earlier feedback that is already in. `changed`: what changed since the last round, left out in the first round. |
 | `parts` | What each reviewer was asked at intake, with their one line. |
 
@@ -60,6 +63,8 @@ Write every field in plain words for the design's author, not for the council: p
 **When the design has mockups,** add `screens`: one per frame, in reading order, each image rendered at the frame's real width and saved under `<ws>/screens/`, so its path in `review.json` is `screens/<id>.png`. Give screens ids like `F1` that no card uses. Add `designUrl`, the address of the design page, so people can read the whole design beside the screens.
 
 **6. Build, publish, check.**
+
+**Before the first publish,** show the user the problem, the proposal, and each card's part, as they stand in `review.json`, and wait for a yes. When `build` or `markdown` prints `NO CONTEXT`, the review has no problem, proposal and `about`. Don't publish a new review, or post its comment, without them: go back to step 5. For a review already shared, tell the user and ask whether to add them or to go on without. The same holds at every later build, in any phase.
 
 **Only if the user wants reviewers to save without a Claude invite: the Google path.** `<google>` is `$DESIGN_REVIEW_GOOGLE_DIR` if it is set, otherwise `<home>/google/`, the user's own settings (`<base>/google/setup.md`). If it has no `submit-url.txt`, hand the user that guide and wait: the Google permission clicks are theirs, and you never type a password or read out the watch key. Otherwise:
 
@@ -91,7 +96,7 @@ When the page has screens, tell the user how screen comments reach you: **a note
 
 If you do not know which fits, ask. Do not post to the issue. Do not start Phase C.
 
-Tell the user what a reviewer sees first: on their first visit the page asks **Who are you?** with a button for each name on the review. After they choose, it opens on the Decisions tab, or on the Screens tab for someone asked for the screens only. The top of the page shows that person's one line from `parts`, and the Start tab holds the `start` text. A person who is not on the review can type a name, and the page tells them whether it will count. At the bottom of the window a bar stays in view with their name, Previous and Next, what is not sent yet, **Submit** (or **Submit on GitHub** on a GitHub-only page) and **Copy answers**. Submit says what it will do: "Nothing to send yet", "Submit 3 changes" or "Send again". On a short window, which is what browser zoom gives, the bar keeps only its buttons, and the name, Previous and Next and what is not sent yet sit at the top of the open tab.
+Tell the user what a reviewer sees first: on their first visit the page asks **Who are you?** with a button for each name on the review. After they choose, Start opens: the problem, what the design proposes, and a button to their own work with their own count, such as **Go to the 20 decisions**. Once they leave Start, later visits in that browser open on the Decisions tab, or on the Screens tab for someone asked for the screens only. A link to a card, a screen or a tab opens there instead. Each card says which part of the proposal it is about. On a review without the problem and the proposal, the page opens on their work from the first visit. The top of the page shows that person's one line from `parts`, and the Start tab also holds the `start` text. A person who is not on the review can type a name, and the page tells them whether it will count. At the bottom of the window a bar stays in view with their name, Previous and Next, what is not sent yet, **Submit** (or **Submit on GitHub** on a GitHub-only page) and **Copy answers**. Submit says what it will do: "Nothing to send yet", "Submit 3 changes" or "Send again". On a short window, which is what browser zoom gives, the bar keeps only its buttons, and the name, Previous and Next and what is not sent yet sit at the top of the open tab.
 
 **8. Only if the user asks for the review on the issue too:** `node <base>/page/build.mjs markdown <ws>/review.json -o <ws>/issue-comment.md --mention @<author's login> --page-url <url> --addendum "Research report=<ws>/research.md"`. It writes the comment and one file per addendum. Show them the first lines, get their yes, post the comment, then each addendum as its own comment.
 
@@ -124,7 +129,7 @@ If the fetch fails, stop and say so: never tally without GitHub on a review that
 3. Check any factual claim in a reviewer's note against the code. Under that note in `round-<n>.md`, add one line: what the code shows, or that the claim is about something the code cannot show.
 4. Report to the user: the count line, who has not submitted or left a card blank and so has to act next, then only the cards that are not agreed, each with both positions, their notes, your check and your suggestion. A note that puts a condition on an accepted option ("fine, as long as…") is reported too: the card counts as agreed, and the condition needs a yes from the other reviewer or a place in the design.
 5. On the user's yes, post `round-<n>.md` to the issue as a comment. It records the answers as they stood, before any rework.
-6. For a card that is not agreed, offer one of two moves. One side reconsiders in light of a fact or the other's note, and changes their pick on the page. Or the card is reworked: a new option, a narrower question, a condition added to an option. On the user's yes, edit the card in `review.json`, **raise its `rev` by one**, rebuild and publish the same file to the same link, with the same capabilities as the first publish (`{"db": {}, "user": {}}`, as in Phase A step 6). That card then asks both people for a fresh answer: the page stops showing their old pick and will not submit it as an answer to the new version. Every other card keeps its answers.
+6. For a card that is not agreed, offer one of two moves. One side reconsiders in light of a fact or the other's note, and changes their pick on the page. Or the card is reworked: a new option, a narrower question, a condition added to an option. On the user's yes, edit the card in `review.json`, **raise its `rev` by one**, rebuild and publish the same file to the same link, with the same capabilities as the first publish (`{"db": {}, "user": {}}`, as in Phase A step 6). That card then asks both people for a fresh answer: the page stops showing their old pick and will not submit it as an answer to the new version. Every other card keeps its answers. On a review with the problem and the proposal, a card added or reworked keeps an `about`.
 
 **A reviewer who could not save** and sent their Copy answers text instead. The user handing you the text and asking you to enter it is the yes. Do this before step 1:
 
@@ -188,6 +193,7 @@ Neither writes to GitHub, so neither needs a yes beyond the command.
 | Tell every reviewer "Contributor is enough" | True inside the organization only. An outside reviewer stays read-only below Editor. |
 | Make everyone re-answer every round | Raise `rev` only on the cards that changed. |
 | Settle a card yourself, or on one reviewer's say-so, to keep things moving | Report it. Offer a reworked card. The people settle it. |
+| Write the problem from your own reading of the code | Take it from the design, or ask the user. |
 | Skip the code check or the debate round to save time | The code check finds the change cards. The debate decides between fixes. |
 | Paste the research report into the body of the page or the comment | It is an addendum on the page and its own comment on the issue. |
 | Post to the issue because the page was approved | Each GitHub write needs its own yes. |
