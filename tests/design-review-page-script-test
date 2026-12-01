@@ -41,11 +41,11 @@ Object.defineProperty(El.prototype, 'textContent', {
 El.prototype.setAttribute = function (k, v) { this.attrs[k] = v; };
 El.prototype.removeAttribute = function (k) { delete this.attrs[k]; };
 El.prototype.addEventListener = function (t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); };
-El.prototype.focus = function () {}; El.prototype.select = function () {};
+El.prototype.focus = function () {}; El.prototype.select = function () {}; El.prototype.scrollIntoView = function () {};
 El.prototype.find = function (pred, out) { out = out || []; if (pred(this)) out.push(this); this.children.forEach((c) => c.find && c.find(pred, out)); return out; };
 
 // One browser's page. docs is the store, shared by every browser; storage is this browser's own browser storage.
-function load(docs, storage, page) {
+function load(docs, storage, page, hash) {
   const { DATA, CODE } = page || PLAIN;
   const app = new El('div'), docL = {}, store = storage;
   const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
@@ -65,16 +65,28 @@ function load(docs, storage, page) {
   };
   const claude = { use: (w) => Promise.resolve(w === 'db' ? { collection: () => coll } : w === 'user' ? { can: () => Promise.resolve(true) } : null) };
   function Option(text, value) { const o = new El('option'); o._text = text; o.value = value; return o; }
-  new Function('window', 'document', 'localStorage', 'navigator', 'Option', 'crypto', 'location', CODE)(
-    { claude, addEventListener() {}, localStorage, matchMedia: () => ({ matches: false }) }, document, localStorage, {}, Option, require('crypto').webcrypto, { hash: '' });
+  // The address: history.replaceState writes the hash, as in a browser.
+  const location = { hash: hash || '' }, history = { replaceState: (s, t, h) => { location.hash = h; } };
+  new Function('window', 'document', 'localStorage', 'navigator', 'Option', 'crypto', 'location', 'history', CODE)(
+    { claude, addEventListener() {}, localStorage, matchMedia: () => ({ matches: false }) }, document, localStorage, {}, Option, require('crypto').webcrypto, location, history);
   const ev = (type, target) => (docL[type] || []).forEach((f) => f({ target }));
   const sel = app.find((e) => e.tagName === 'SELECT')[0];
   const other = app.find((e) => e.tagName === 'INPUT' && e.attrs['aria-label'] === 'Your name')[0];
   const radios = (id) => app.find((e) => e.tagName === 'INPUT' && e.type === 'radio' && e.name === id);
   const note = (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id.toLowerCase())[0].find((e) => e.tagName === 'TEXTAREA')[0];
   const btn = app.find((e) => e.tagName === 'BUTTON' && /^Submit answers$/.test(e.textContent))[0];
+  const tabEls = () => app.find((e) => e.attrs.role === 'tab'), tablist = app.find((e) => e.attrs.role === 'tablist')[0];
+  const on = () => tabEls().filter((t) => t.attrs['aria-selected'] === 'true');
   return {
-    app, hear,
+    app, hear, location,
+    tabs: () => tabEls().map((t) => t.textContent),
+    // The selected tab's name, and the tabs a Tab press can reach.
+    selected() { const s = on(); assert.strictEqual(s.length, 1, 'one tab is selected'); return s[0].id.replace(/^tab-/, ''); },
+    focusable: () => tabEls().filter((t) => t.tabIndex === 0).map((t) => t.id.replace(/^tab-/, '')),
+    shownPanels: () => app.find((e) => e.attrs.role === 'tabpanel' && !e.hidden).map((x) => x.id),
+    key(k) { tablist.listeners.keydown.forEach((f) => f({ key: k, target: on()[0], preventDefault() {} })); },
+    clickTab(n) { tabEls().filter((t) => t.id === 'tab-' + n)[0].listeners.click.forEach((f) => f({ preventDefault() {} })); },
+    noteOn(id, t) { const n = app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0].find((e) => e.tagName === 'TEXTAREA')[0]; n.value = t; ev('input', n); },
     setName(n) { sel.value = n; ev('change', sel); },
     typeName(n) { for (let i = 1; i <= n.length; i++) { other.value = n.slice(0, i); ev('input', other); } ev('change', other); },
     pick(id, v) { radios(id).forEach((r) => { r.checked = r.value === v; }); ev('change', radios(id)[0]); },
@@ -163,6 +175,48 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     const box = p.app.find((e) => /\bstartbox\b/.test(e.className))[0].textContent;
     assert.ok(box.includes('What this is.') && box.includes('Earlier feedback.') && box.includes('What changed.'), box);
     assert.strictEqual(load({}, {}).app.find((e) => /\bstartbox\b/.test(e.className)).length, 0, 'a page without start has no start box');
+  });
+
+  // Tabs: Start, Decisions and, on a review with screens, Screens. Each tab but Start counts what is left to do.
+  const asWho = (page, who) => ({ ['design-review:' + JSON.parse(page.DATA).id]: JSON.stringify({ who, drafts: {} }) });
+  await check('a page without screens has no Screens tab, and with no name it opens on Start', async () => {
+    const p = load({}, {}); await tick();
+    assert.deepStrictEqual(p.tabs(), ['Start', 'Decisions, 2 to do']);
+    assert.deepStrictEqual([p.selected(), p.focusable(), p.shownPanels()], ['start', ['start'], ['panel-start']]);
+    assert.deepStrictEqual(p.app.children.slice(0, 2).map((e) => e.tagName + ' ' + (e.attrs.role || '')), ['HEADER ', 'DIV tablist'], 'the heading, then the tabs');
+  });
+  await check('Robin, asked for the screens only, opens on Screens; her line is above the tabs and the start box is on Start', async () => {
+    const p = load({}, asWho(PARTS, 'Robin'), PARTS); await tick();
+    assert.deepStrictEqual([p.selected(), p.shownPanels()], ['screens', ['panel-screens']]);
+    assert.deepStrictEqual(p.tabs(), ['Start', 'Decisions, none to do', 'Screens, 1 to do']);
+    p.noteOn('screen-F1', 'The checklist needs a skip.'); await tick();
+    assert.strictEqual(p.tabs()[2], 'Screens, none to do');
+    assert.ok(p.app.children[0].find((e) => e.className === 'partline' && !e.hidden).length === 1, 'the part line is in the heading');
+    const start = p.app.find((e) => e.id === 'panel-start')[0];
+    assert.strictEqual(start.find((e) => /\bstartbox\b/.test(e.className)).length, 1, 'the start box is on Start');
+  });
+  await check('Sam opens on Decisions, and a pick lowers its count', async () => {
+    const p = load({}, asWho(PARTS, 'Sam'), PARTS); await tick();
+    assert.deepStrictEqual([p.selected(), p.tabs()[1]], ['decisions', 'Decisions, 2 to do']);
+    p.pick('C1', 'Accept'); await tick();
+    assert.strictEqual(p.tabs()[1], 'Decisions, 1 to do');
+  });
+  await check('Left, Right, Home and End move between tabs, only the selected one takes Tab, and the address follows', async () => {
+    const p = load({}, asWho(PARTS, 'Sam'), PARTS); await tick();
+    const steps = [['ArrowRight', 'screens'], ['ArrowRight', 'start'], ['ArrowLeft', 'screens'], ['Home', 'start'], ['End', 'screens'], ['ArrowLeft', 'decisions']];
+    steps.forEach(([k, want]) => {
+      p.key(k);
+      assert.deepStrictEqual([p.selected(), p.focusable(), p.shownPanels(), p.location.hash], [want, [want], ['panel-' + want], '#' + want], k);
+    });
+    p.clickTab('start');
+    assert.deepStrictEqual([p.selected(), p.location.hash], ['start', '#start']);
+  });
+  await check('the address opens its tab: #decisions is the tab even with a group of that id, a card or a screen opens its own', async () => {
+    assert.strictEqual(load({}, {}, PLAIN, '#decisions').selected(), 'decisions');
+    assert.strictEqual(load({}, {}, PLAIN, '#c1').selected(), 'decisions');
+    assert.strictEqual(load({}, {}, PLAIN, '#screens').selected(), 'start', 'no Screens tab on a page without screens');
+    assert.strictEqual(load({}, asWho(PARTS, 'Sam'), PARTS, '#screen-F1').selected(), 'screens');
+    assert.strictEqual(load({}, asWho(PARTS, 'Robin'), PARTS, '#plan').selected(), 'start');
   });
 
   process.exit(failed ? 1 : 0);

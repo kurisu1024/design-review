@@ -113,3 +113,20 @@ function whoLeft(id, people, docs) {
   }
   return names;
 }
+
+/**
+ * Which tab an address opens, and the element on it to go to. hash is the address's #part ('' when there is none),
+ * known maps each element id on the page to the tab it is on, and defaultTab is the tab to open otherwise. #start,
+ * #decisions and #screens name their tab and win over an element with that id, with nothing to go to. A tab name
+ * counts only where the page has that tab: it is the default, or some element is on it. Returns {tab, target}, target
+ * '' when there is none.
+ */
+function route(hash, known, defaultTab) {
+  var has = Object.prototype.hasOwnProperty, id = String(hash == null ? '' : hash).replace(/^#/, ''), tabs = {};
+  try { id = decodeURIComponent(id); } catch (e) {}
+  tabs[defaultTab] = true;
+  for (var k in known) if (has.call(known, k)) tabs[known[k]] = true;
+  if ((id === 'start' || id === 'decisions' || id === 'screens') && tabs[id] === true) return { tab: id, target: '' };
+  if (id && known && has.call(known, id)) return { tab: known[id], target: id };
+  return { tab: defaultTab, target: '' };
+}

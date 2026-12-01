@@ -367,7 +367,7 @@ ok "draft.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/draft.out"; [ -s "$tmp/dr
 ok "page/state.js exists" '[ -f "$pg/state.js" ]'
 node - "$pg/state.js" >"$tmp/state.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
-const S = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, submitState: submitState, tabCounts: tabCounts, whoLeft: whoLeft };')();
+const S = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, submitState: submitState, tabCounts: tabCounts, whoLeft: whoLeft, route: typeof route === "function" ? route : undefined };')();
 let failed = 0;
 const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } };
 const d = { reviewers: ['Alex', 'Sam', 'Robin'], parts: { Robin: { asks: 'screens', line: 'Look at the screens only.' }, Sam: { asks: 'all' } } };
@@ -475,6 +475,25 @@ check('whoLeft: an id that only an object has is nobody', () => {
   assert.deepStrictEqual(S.whoLeft('constructor', crew, { alex: rec({}) }), []);
   assert.deepStrictEqual(S.whoLeft('C1', [{ slug: 'constructor', name: 'X' }], {}), []);
 });
+
+// Which tab an address opens. The example review has a group whose id is decisions: the tab wins (Review Focus 5).
+const known = { plan: 'start', answers: 'start', changes: 'decisions', decisions: 'decisions', c1: 'decisions', d1: 'decisions', screens: 'screens', 'screen-F1': 'screens' };
+const noScreens = { plan: 'start', decisions: 'decisions', c1: 'decisions' };
+check('route: a screen opens Screens and goes to it', () => assert.deepStrictEqual(S.route('#screen-F1', known, 'start'), { tab: 'screens', target: 'screen-F1' }));
+check('route: #decisions is the tab, not the group with that id', () => assert.deepStrictEqual(S.route('#decisions', known, 'start'), { tab: 'decisions', target: '' }));
+check('route: a card opens Decisions and goes to it', () => assert.deepStrictEqual(S.route('#c1', known, 'start'), { tab: 'decisions', target: 'c1' }));
+check('route: an element on Start opens Start', () => assert.deepStrictEqual(S.route('#plan', known, 'decisions'), { tab: 'start', target: 'plan' }));
+check('route: #start and #screens are their tabs', () => {
+  assert.deepStrictEqual(S.route('#start', known, 'decisions'), { tab: 'start', target: '' });
+  assert.deepStrictEqual(S.route('#screens', known, 'start'), { tab: 'screens', target: '' });
+});
+check('route: no address, or one nothing has, gives the default', () => {
+  assert.deepStrictEqual(S.route('', known, 'decisions'), { tab: 'decisions', target: '' });
+  assert.deepStrictEqual(S.route('#', known, 'screens'), { tab: 'screens', target: '' });
+  assert.deepStrictEqual(S.route('#nowhere', known, 'start'), { tab: 'start', target: '' });
+  assert.deepStrictEqual(S.route('#constructor', known, 'start'), { tab: 'start', target: '' });
+});
+check('route: #screens on a page without screens gives the default', () => assert.deepStrictEqual(S.route('#screens', noScreens, 'start'), { tab: 'start', target: '' }));
 process.exit(failed ? 1 : 0);
 JS
 ok "state.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/state.out"
@@ -599,6 +618,21 @@ check('no rule fades a disabled control, and the off look is dashed', () => {
     const bg = prop(r, 'background');
     assert.ok(bg === 'transparent' || /^var\(--(bg|surface|surface-2)\)$/.test(bg), r.sel + ' background: ' + bg);
   });
+});
+// Tabs (Decision 12): a hidden element stays hidden whatever display a rule gives it, except one hidden until found,
+// which Find in page can open. Printing shows every tab and hides the tabs, the bar and dialogs.
+check('a hidden element is never shown by a display rule, except one hidden until found', () => {
+  const r = ruleWith('[hidden]:not([hidden="until-found"])');
+  assert.ok(r.length === 1 && prop(r[0], 'display') === 'none!important', JSON.stringify(r));
+});
+check('printing shows every tab panel and hides the tabs, the bar and dialogs', () => {
+  const at = css.indexOf('@media print{'); assert.ok(at >= 0, 'no print rule');
+  let depth = 0, j = css.indexOf('{', at);
+  do { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; } while (depth);
+  const P = rules(css.slice(css.indexOf('{', at) + 1, j - 1)), with_ = (x) => P.filter((r) => r.sel.split(',').map((y) => y.trim()).includes(x));
+  const panel = P.filter((r) => /\.tabpanel\[hidden\]$/.test(r.sel));
+  assert.ok(panel.length === 1 && prop(panel[0], 'display') === 'flex!important' && prop(panel[0], 'content-visibility') === 'visible!important', JSON.stringify(panel));
+  ['.tabs', '.bar', 'dialog'].forEach((x) => assert.ok(with_(x).some((r) => prop(r, 'display') === 'none!important'), x + ' is not hidden in print'));
 });
 check('no rule uses opacity on the page, whatever the state', () => assert.strictEqual(R.filter((r) => prop(r, 'opacity') !== undefined).map((r) => r.sel).join('; '), ''));
 process.exit(failed ? 1 : 0);

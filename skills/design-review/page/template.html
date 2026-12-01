@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@500;600&display=swap">
 <style>
 /* Design review page. Content comes from the JSON block at the bottom; build.mjs fills it. Do not hand-edit a built page. */
-/* Layout: one reading column; each change or decision is a card with the design, the finding, the options and everyone's picks. */
+/* Layout: the heading, then three tabs (Start, Decisions and, with screens, Screens), each one reading column. Each change or decision is a card with the design, the finding, the options and everyone's picks. */
 :root{
   color-scheme:dark;
   --bg:#161619; --surface:#1C1C20; --surface-2:#2A2A30; --text:#FAFAF9; --text-2:#CFCFD4;
@@ -102,6 +102,14 @@ button{font:inherit;font-weight:700;background:var(--action);color:var(--on-acti
 button.ghost{background:transparent;color:var(--text);border-color:var(--border-strong)}
 button:disabled{background:transparent;color:var(--text-2);border:2px dashed var(--border-strong);cursor:default}
 button[hidden],input[hidden]{display:none}
+/* Hidden stays hidden whatever display a rule gives. A tab hidden until found keeps its box, so Find in page reaches it. */
+[hidden]:not([hidden="until-found"]){display:none!important}
+/* Tabs: the selected one has a thick underline and full-strength text, not only another color. */
+.tabs{display:flex;flex-wrap:wrap;gap:4px 8px;border-bottom:2px solid var(--border)}
+.tabs [role=tab]{background:transparent;color:var(--text-2);border:0;border-bottom:4px solid transparent;border-radius:0;padding:8px 14px;margin-bottom:-2px}
+.tabs [role=tab]:hover{color:var(--text)}
+.tabs [role=tab][aria-selected="true"]{color:var(--text);border-bottom-color:var(--brand);font-weight:800}
+.tabpanel{display:flex;flex-direction:column;gap:36px}
 /* Every control is at least 44 px tall. The list links of the screens part join the rule only where that part is built. */
 /*screens{*/.shot-index a,/*}screens*/button,select,input[type=text],summary,[role=tab],.opt{min-height:44px}
 /*google{*/a.btn{display:inline-block;min-height:44px;font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer;text-decoration:none}
@@ -142,6 +150,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 /*}screens*/@media (max-width:760px){
   h1{font-size:30px} h2{font-size:23px}
   .cols,.flow{grid-template-columns:minmax(0,1fr)}
+}
+/* Printing shows every tab and leaves out the controls that only work on screen. */
+@media print{
+  main .tabpanel[hidden]{display:flex!important;content-visibility:visible!important}
+  .tabs,.bar,dialog{display:none!important}
 }
 </style>
 
@@ -204,52 +217,86 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // The reviewer the chosen name belongs to, for their part. '' when no name is chosen or it is not on the review.
   function reviewerName(){var n='';(D.reviewers||[]).forEach(function(r){if(current&&slug(r)===current)n=r});return n}
 
+  // ---- the tabs: Start, Decisions and, on a review with screens, Screens. The address names a tab (#start,
+  // #decisions, #screens) or an element on one, and route() in state.js says which tab opens. A hidden tab is hidden
+  // until found where the browser has that, so Find in page still reaches it and opens it. ----
+  var tabs=[],tab='',known={},tabList=null,panels=null,UNTIL=!!(document.body&&'onbeforematch' in document.body);
+  function addTab(name,label){var t=el('button',null,label),p=el('div','tabpanel');t.type='button';t.id='tab-'+name;
+    t.setAttribute('role','tab');t.setAttribute('aria-controls','panel-'+name);p.id='panel-'+name;p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby','tab-'+name);
+    t.addEventListener('click',function(){showTab(name,true)});p.addEventListener('beforematch',function(){showTab(name,true)});
+    tabs.push({name:name,label:label,tab:t,panel:p});tabList.appendChild(t);panels.appendChild(p);return p}
+  function showTab(name,follow){tab=name;
+    tabs.forEach(function(x){var on=x.name===name;x.tab.setAttribute('aria-selected',String(on));x.tab.tabIndex=on?0:-1;
+      if(on)x.panel.hidden=false;else if(UNTIL)x.panel.setAttribute('hidden','until-found');else x.panel.hidden=true});
+    if(follow)setAddress('#'+name)}
+  function setAddress(h){if(location.hash===h)return;try{history.replaceState(null,'',h)}catch(e){try{location.replace(h)}catch(e2){}}}
+  function hasTab(name){return tabs.some(function(x){return x.name===name})}
+  // Where a person lands with no address: their own work. Decisions, or Screens for one asked for the screens only.
+  // With no name yet, Start.
+  function defaultTab(){if(!local.who)return 'start';return partOf(D,reviewerName()).asks==='screens'&&hasTab('screens')?'screens':'decisions'}
+  // Every element id on a tab, for route(). Walks the children, so it needs no selector support.
+  function placeIds(n,name){for(var i=0;n.children&&i<n.children.length;i++){var c=n.children[i];if(c.id)known[c.id]=name;placeIds(c,name)}}
+  // An address that names a tab shows the top of it, even where an element has that id (a group called decisions):
+  // the browser's own jump to that element is undone, on load as well, since the browser may jump after this runs.
+  function followAddress(){var r=route(location.hash,known,defaultTab()),t=r.target?document.getElementById(r.target):null;showTab(r.tab,false);
+    if(t&&t.scrollIntoView)t.scrollIntoView({block:'start'});else if(location.hash===('#'+r.tab)&&tabList.scrollIntoView)tabList.scrollIntoView({block:'start'})}
+  function moveTab(e){if(e.altKey||e.ctrlKey||e.metaKey)return;var i=0,n=tabs.length,j;tabs.forEach(function(x,k){if(x.name===tab)i=k});
+    if(e.key==='ArrowRight')j=(i+1)%n;else if(e.key==='ArrowLeft')j=(i+n-1)%n;else if(e.key==='Home')j=0;else if(e.key==='End')j=n-1;else return;
+    e.preventDefault();showTab(tabs[j].name,true);tabs[j].tab.focus()}
+  // Each tab but Start says what is left to do there, in words.
+  function showCounts(d){var c=tabCounts(cards,D.screens?D.screens.items:null,d,partOf(D,reviewerName()).asks);
+    tabs.forEach(function(x){var t=x.name==='start'?x.label:x.label+', '+(c[x.name]?c[x.name]+' to do':'none to do');if(x.tab.textContent!==t)x.tab.textContent=t})}
+
   // ---- build the page once ----
   function build(){
-    var head=el('header','stack');ui.part=el('p','partline');ui.part.hidden=true;add(head,el('p','meta',D.meta),el('h1',null,D.heading||D.title),ui.part);
+    var head=el('header','stack');ui.part=el('p','partline');ui.part.hidden=true;add(head,el('p','meta',D.meta),el('h1',null,D.heading||D.title),ui.part);app.appendChild(head);
+    tabList=el('div','tabs');tabList.setAttribute('role','tablist');tabList.setAttribute('aria-label','Parts of this review');tabList.addEventListener('keydown',moveTab);
+    panels=el('div');add(app,tabList,panels);
+    var start=addTab('start','Start'),decide=addTab('decisions','Decisions');/*screens{*/var shotsTab=addTab('screens','Screens');/*}screens*/
+
     if(D.start){var sb=el('div','panel startbox');add(sb,el('p','prose',D.start.what));
       if(D.start.settled&&D.start.settled.length)add(sb,el('h4',null,'Already settled'),list('ul',D.start.settled,'prose'));
-      if(D.start.changed&&D.start.changed.length)add(sb,el('h4',null,'Changed since the last round'),list('ul',D.start.changed,'prose'));add(head,sb)}
-    add(head,el('p','lede',D.lede));/*designurl{*/
-    if(D.designUrl){var dl=el('a',null,'Read the full design');dl.href=D.designUrl;dl.target='_blank';dl.rel='noopener';add(head,add(el('p'),dl))}/*}designurl*/
+      if(D.start.changed&&D.start.changed.length)add(sb,el('h4',null,'Changed since the last round'),list('ul',D.start.changed,'prose'));start.appendChild(sb)}
+    var intro=el('div','stack');add(intro,el('p','lede',D.lede));/*designurl{*/
+    if(D.designUrl){var dl=el('a',null,'Read the full design');dl.href=D.designUrl;dl.target='_blank';dl.rel='noopener';add(intro,add(el('p'),dl))}/*}designurl*/
     var stats=el('div','grid3');
     if(D.keep&&D.keep.items)add(stats,add(el('div','stat'),el('b',null,String(D.keep.items.length)),el('span',null,D.keep.stat||'parts of the design we would not reopen')));
     D.groups.forEach(function(g){add(stats,add(el('div','stat'),el('b',null,String(g.cards.length)),el('span',null,g.stat||g.title)))});
-    add(head,stats);app.appendChild(head);
+    add(intro,stats);start.appendChild(intro);
 
-    var r=el('div','round');ui.round=el('p');ui.keep=el('p','changed','This browser is not keeping your answers. Submit or copy them before you close this page.');ui.keep.hidden=true;add(r,ui.round,ui.keep);app.appendChild(r);
+    var r=el('div','round');ui.round=el('p');ui.keep=el('p','changed','This browser is not keeping your answers. Submit or copy them before you close this page.');ui.keep.hidden=true;add(r,ui.round,ui.keep);decide.appendChild(r);
 
-    var plan=section('plan','Plan');add(plan,list('ol',D.plan,'prose'));if(D.planNote)add(plan,el('p','prose',D.planNote));app.appendChild(plan);
+    var plan=section('plan','Plan');add(plan,list('ol',D.plan,'prose'));if(D.planNote)add(plan,el('p','prose',D.planNote));start.appendChild(plan);
 
     if(D.keep){var k=section('keep',D.keep.title||'What we would keep as designed',D.keep.intro),ul=el('ul');
       D.keep.items.forEach(function(i){var li=el('li');add(li,el('span','tag keep','Keep'));li.appendChild(document.createTextNode(' '));li.appendChild(fmt(i));ul.appendChild(li)});
-      add(k,add(el('div','panel'),ul));app.appendChild(k)}
+      add(k,add(el('div','panel'),ul));start.appendChild(k)}
 
-    if(D.facts){var f=section('facts',D.facts.title||'What the code check changed',D.facts.intro);add(f,table(D.facts));app.appendChild(f)}
+    if(D.facts){var f=section('facts',D.facts.title||'What the code check changed',D.facts.intro);add(f,table(D.facts));start.appendChild(f)}
 
     D.groups.forEach(function(g){var s=section(g.id,g.title,g.intro);
       if(g.flow){var fl=el('div','flow');g.flow.forEach(function(l){var lane=el('div','lane');add(lane,el('h4',null,l.title));
         l.steps.forEach(function(st){add(lane,el('div','step'+(st.tone?' '+st.tone:''),st.text));if(st.then)add(lane,el('div','arrow','↓ '+st.then))});fl.appendChild(lane)});s.appendChild(fl)}
-      g.cards.forEach(function(c){s.appendChild(buildCard(c,g))});app.appendChild(s)});/*screens{*/
-    app.appendChild(buildScreens());/*}screens*/
+      g.cards.forEach(function(c){s.appendChild(buildCard(c,g))});decide.appendChild(s)});/*screens{*/
+    shotsTab.appendChild(buildScreens());/*}screens*/
 
-    var ro=section('rollout',D.rollout.title||'Proposed releases and pull requests',D.rollout.intro);add(ro,table(D.rollout));if(D.rollout.outro)add(ro,el('p','prose',D.rollout.outro));app.appendChild(ro);
+    var ro=section('rollout',D.rollout.title||'Proposed releases and pull requests',D.rollout.intro);add(ro,table(D.rollout));if(D.rollout.outro)add(ro,el('p','prose',D.rollout.outro));start.appendChild(ro);
 
-    var rb=section('runbook','Runbook',D.runbook.intro);add(rb,add(el('div','panel'),list('ol',D.runbook.steps)));app.appendChild(rb);
+    var rb=section('runbook','Runbook',D.runbook.intro);add(rb,add(el('div','panel'),list('ol',D.runbook.steps)));start.appendChild(rb);
 
     var how=section('how','How this was reviewed',D.how.intro);
     if(D.how.votes)add(how,table(D.how.votes));
     if(D.how.outro)add(how,el('p','prose',D.how.outro));
     var uv=el('details');add(uv,el('summary',null,'What we could not verify'),list('ul',D.how.unverified));add(how,uv);
     if(D.how.sources){var sv=el('details');add(sv,el('summary',null,'Where the full findings live'),el('p',null,D.how.sources));add(how,sv)}
-    app.appendChild(how);
+    start.appendChild(how);
 
     if(D.addenda&&D.addenda.length){var ad=section('addenda','Addenda','The full reports this review rests on. Each opens in place.');
       D.addenda.forEach(function(a,i){var d=el('details'),body=el('div','md');add(d,el('summary',null,'Addendum '+String.fromCharCode(65+i)+': '+a.title),body);
         var done=false;d.addEventListener('toggle',function(){if(done||!d.open)return;done=true;
           if(window.marked&&window.DOMPurify){body.innerHTML=DOMPurify.sanitize(marked.parse(a.markdown),{FORBID_TAGS:['style','form','input','button','iframe']})}
           else{var pre=document.createElement('pre');pre.textContent=a.markdown;body.appendChild(pre)}});
-        ad.appendChild(d)});app.appendChild(ad)}
+        ad.appendChild(d)});start.appendChild(ad)}
 
     var an=section('answers','Send your answers');ui.how=el('p','prose');add(an,ui.how);
     ui.out=document.createElement('textarea');ui.out.id='out';ui.out.readOnly=true;ui.out.setAttribute('aria-label','Summary of your answers');add(an,ui.out);
@@ -257,8 +304,9 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     add(ui.who,new Option('Choose your name',''));(D.reviewers||[]).forEach(function(n){ui.who.appendChild(new Option(n,n))});ui.who.appendChild(new Option('Someone else','*'));
     ui.other=document.createElement('input');ui.other.type='text';ui.other.placeholder='Your name';ui.other.hidden=true;ui.other.setAttribute('aria-label','Your name');
     add(wl,ui.who);ui.status=el('p');/*google{*/if(GOOGLE){ui.submit=el('a','btn','Submit answers');ui.submit.target='_blank';ui.submit.rel='noopener';ui.submit.href='#'}else{/*}google*/ui.submit=el('button',null,'Submit answers');ui.submit.type='button'/*google{*/}/*}google*/;ui.copy=el('button','ghost','Copy answers');ui.copy.type='button';/*github{*/ui.gh=el('a','gh','Submit on GitHub');ui.gh.href=ISSUE+'#new_comment_field';ui.gh.target='_blank';ui.gh.rel='noopener';/*}github*/
-    add(bar,wl,ui.other,ui.status,ui.submit,/*github{*/ui.gh,/*}github*/ui.copy);add(an,bar);app.appendChild(an);
+    add(bar,wl,ui.other,ui.status,ui.submit,/*github{*/ui.gh,/*}github*/ui.copy);add(an,bar);start.appendChild(an);
     if(local.who){if((D.reviewers||[]).indexOf(local.who)>=0)ui.who.value=local.who;else{ui.who.value='*';ui.other.hidden=false;ui.other.value=local.who}}
+    tabs.forEach(function(x){placeIds(x.panel,x.name)})
   }
   function buildCard(c,g){var a=el('article','card'),u=ui[c.id]={badges:{},radios:[]};a.id=c.id.toLowerCase();u.card=a;
     var h=el('header');u.chip=el('span','chip waiting','Waiting');add(h,el('span','num',c.id),el('h3',null,c.heading||c.title),el('span','tag '+(g.kind==='change'?'change':'decide'),g.kind==='change'?'Change':'Decide'),u.chip);a.appendChild(h);
@@ -332,7 +380,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function anyUnsent(){return Object.keys(local.drafts).some(function(n){var d=local.drafts[n]||{};return IDS.some(function(id){return draftUnsent(d[id])})})}
 
   function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={},answered=0,ppl=people(),d=draft();
-    var line=partOf(D,reviewerName()).line;ui.part.hidden=!line;ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));
+    var line=partOf(D,reviewerName()).line;ui.part.hidden=!line;ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));showCounts(d);
     cards.forEach(function(c){var u=ui[c.id],st=cardState(c,ppl,shared),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
       u.card.className='card'+(st.s==='waiting'?'':' '+st.s);u.chip.className='chip '+st.s;
       u.chip.textContent=st.s==='agreed'?'Agreed':st.s==='open'?'Not agreed':(st.waiting.length?'Waiting on '+st.waiting.join(', '):'Waiting');
@@ -461,7 +509,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function screensReady(){
     document.addEventListener('keydown',function(e){if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
       if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||(zoom&&zoom.open))return;
-      var t=e.target;if(t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))return;
+      var t=e.target;if(tab!=='screens'||(t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))))return;
       var i=currentScreen();if(i<0)return;var j=i+(e.key==='ArrowRight'?1:-1);if(j<0||j>=shots.length)return;e.preventDefault();goScreen(j)});
     var ticking=false;window.addEventListener('scroll',function(){if(ticking)return;ticking=true;requestAnimationFrame(function(){ticking=false;markScreen(currentScreen())})},{passive:true});
     window.addEventListener('hashchange',fromHash);fromHash();
@@ -499,7 +547,10 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       window.claude.use('user').then(function(u){return u?u.can('data.write'):null}).then(function(c){if(c===false){mode='local';refresh()}},function(){})},
       function(){mode='local';refresh()})}
 
-  build();loadControls();/*screens{*/screensReady();/*}screens*/
+  build();followAddress();window.addEventListener('hashchange',followAddress);
+  window.addEventListener('load',function(){if(location.hash==='#'+tab&&tabList.scrollIntoView)tabList.scrollIntoView({block:'start'})});loadControls();/*screens{*/screensReady();/*}screens*/
+  // Printing shows every tab, so every picture loads first.
+  window.addEventListener('beforeprint',function(){var im=document.getElementsByTagName('img');for(var i=0;i<im.length;i++)im[i].loading='eager'});
   // A change of name never reads the controls: they still show the previous reviewer's picks at that moment.
   document.addEventListener('change',function(e){savedNote='';if(e.target===ui.who){ui.other.hidden=ui.who.value!=='*';nameChanged()}else if(e.target===ui.other)nameChanged();else readControls();refresh()});
   document.addEventListener('input',function(e){savedNote='';if(e.target!==ui.other&&e.target!==ui.who)readControls();refresh()});
