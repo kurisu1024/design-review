@@ -11,12 +11,14 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 | `heading` | no | The page's headline when it should differ from `title`. |
 | `meta` | yes | One line: project, issue, whose design, date, who it is for. |
 | `lede` | yes | The outcome in two or three sentences. Also opens the issue comment. |
-| `submitUrl` | no | The Google submit address, `https://…`. Only for a review that saves through Google (`../google/setup.md`). With it, Submit answers opens that address in a new tab with the answers in the link, and Google saves them. Without it, the page is built exactly as before. |
+| `submitUrl` | no | The Google submit address, `https://…`. Only for a review that saves through Google (`../google/setup.md`). With it, Submit opens that address in a new tab with the answers in the link, and Google saves them. Without it, the page is built exactly as before. |
 | `designUrl` | no | The address of the current design page, `https://…`. The page shows it near the top as "Read the full design", opening in a new tab, and the issue comment names it in one line. |
 | `screens` | no | The design's frames, for people to look at and leave a note on. See "Screens" below. Without it, the page is built exactly as before. |
 | `issueUrl` | no | The design issue's address, `https://github.com/<owner>/<repo>/issues/<n>`. With it, the page gets a Submit on GitHub button: it copies the answers as a comment and opens the issue. |
 | `github` | no | Each reviewer's GitHub login, by first name: `{"Sam": "samdev"}`. Every name must be on `reviewers`. Only comments by these logins count as answers (`build.mjs github`). Change it with `build.mjs invite` and `revoke`. The skill fills `issueUrl` and `github` at intake. |
-| `reviewers` | yes | First names of the people who must agree. A card is agreed when all of them, and anyone else who submits, pick the same option. |
+| `reviewers` | yes | First names of the people who must agree. A card is agreed when all of them, and anyone else who submits, pick the same option. A reviewer asked for the screens only (`parts`) is left out. |
+| `parts` | no | What each reviewer is asked for. See "Parts" below. Without it, everyone is asked for all of it. |
+| `start` | no | `what` (required): one paragraph, what this is and whether it exists today. `settled`: a list of earlier feedback that is already in. `changed`: a list of what changed since the last round. Shown on the Start tab: a reviewer with a name opens on Decisions, or on Screens when asked for the screens only, and finds it under Start. |
 | `plan` | yes | Steps from here to building. At least two. |
 | `planNote` | no | One line under the plan, such as "No code has been written." |
 | `keep.items` | no | What the council would not reopen. `keep.intro`, `keep.title` optional. |
@@ -49,6 +51,20 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 
 Changing an option's `value` after answers exist orphans those answers. Raise `rev` in the same edit.
 
+## Parts
+
+```json
+"parts": { "Robin": { "asks": "screens", "line": "Look at the screens only. The decisions are for Sam and Alex." } }
+```
+
+| Field | Required | What it is |
+|---|---|---|
+| key | yes | A name on `reviewers`. |
+| `asks` | yes | `all`, the default for anyone without a part, or `screens`. `screens` needs a review with `screens`. |
+| `line` | no | Plain text, at most 200 characters: what is asked of that person. The page shows it once they choose their name. |
+
+A person asked for the screens only never counts toward a card, on the page or in `round`: they are never waited on, and their picks do not tip a card. Picks they made stay in their record, and `round` lists them under "Not counted, asked for screens only". Their notes count like anyone's: their screen notes, and card notes already in their record. On the page they see the cards read-only, each saying why, with no "Not seen by you" on the list of cards. A card note of theirs not yet sent, such as one written before they chose their name, stays open so they can change or clear it. Their screen notes stay open. At least one reviewer must be asked for `all`. `build.mjs revoke` removes the revoked person's part.
+
 ## Screens
 
 ```json
@@ -68,11 +84,13 @@ Changing an option's `value` after answers exist orphans those answers. Raise `r
 | `caption` | no | Plain text: what the frame shows. |
 | `image` | yes | A path relative to the folder `review.json` is in, such as `screens/F1.png`: letters, digits, `-`, `_`, `.` and `/` only. Refused when it starts with `/`, holds `..`, is a web address, is not `.png`, `.jpg`, `.jpeg` or `.webp`, or the file is not there. |
 
-`build` does not copy or inline the images. It prints them as an Artifact `files` map, published path to file on disk, and the page is published with each image as a file at that same path. It also prints the capabilities a page with screens needs: `{"db": {}, "user": {}, "comments": {"composer_only": true}}`.
+`build` does not copy or inline the images. It prints them as an Artifact `files` map, published path to file on disk, and the page is published with each image as a file at that same path. It also prints the capabilities every page is published with, screens or not: `{"db": {}, "user": {}}`.
 
-The page shows a Screens section between the cards and the rollout. Every screen is on the page at once, one card each, with an index that jumps to any of them, Previous and Next, and the left and right arrow keys. `#screen-<id>` in the address opens at that screen. Each card is a comment target, so a comment pin left on a screen stays with it. **Comment on this screen** opens the viewer's comment composer on the card, and shows only for a viewer who can comment there. Every screen card also has a note box, **Your note on this screen**, for everyone else.
+The page gets a Screens tab. It shows one screen at a time, large, with the list of screens beside it from 1000 px wide and folded above it below that. The list, Previous and Next, and the left and right arrow keys move between screens, also at full size, where Shift with an arrow scrolls the screen sideways. `#screen-<id>` in the address opens that screen. Every screen has a note box, **Your note on this screen**.
 
-A screen is never tallied. Its note travels with the reviewer's answers: under the screen's id, as `{ "pick": "", "note": "<text>", "rev": 1 }`, at most 4,000 characters, never a pick. It is in Submit answers, Copy answers (a line `F1. <title>` and its `Notes:`), Submit on GitHub and the Google submit. `build.mjs round` lists the notes under **Screen notes**, per screen.
+The Decisions tab has the same kind of list for the cards, on every page. Each entry names everyone who left a pick or a note there, each with a dot holding their initial in their own color, and says **Not seen by you** where the reviewer has left nothing there. **Only ones not seen by you** filters a list to those.
+
+A screen is never tallied. Its note travels with the reviewer's answers: under the screen's id, as `{ "pick": "", "note": "<text>", "rev": 1 }`, at most 4,000 characters, never a pick. It is in Submit, Copy answers (a line `F1. <title>` and its `Notes:`), Submit on GitHub and the Google submit. `build.mjs round` lists the notes under **Screen notes**, per screen.
 
 ## What the page stores
 
@@ -83,7 +101,7 @@ Collection `reviewers`, one document per reviewer, id the lowercased name:
   "answers": { "C1": { "pick": "Accept", "note": "", "rev": 1 } } }
 ```
 
-The page writes it when the reviewer presses Submit answers, as that reviewer. `rev` is the version of the card the pick was made for. It changes only when the reviewer chooses again, so a pick for an older version never counts toward agreement.
+The page writes it when the reviewer presses Submit, as that reviewer. `rev` is the version of the card the pick was made for. It changes only when the reviewer chooses again, so a pick for an older version never counts toward agreement.
 
 Copy answers gives the same answers as text: lines for people to read, then one line starting `DATA` that holds this document's `answers`. `build.mjs enter` reads only that line. Read it with `ArtifactData`, action `list`, collection `reviewers`, with `out_dir`. `build.mjs round` reads that folder.
 

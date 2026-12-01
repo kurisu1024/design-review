@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests the page's draft (skills/design-review/page/draft.js): edit times, what the page sends, how a draft takes in
-# the saved answers and another tab's copy. Then that the built page carries draft.js and merge.js, and that its
-# script parses with and without each optional part.
+# the saved answers and another tab's copy. Then the tally and each person's part (state.js). Then the template's CSS: 17 px
+# text, 44 px controls, 7:1 contrast. Then that the built page carries draft.js, merge.js and state.js, and that its script
+# parses with and without each optional part.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 b="$PWD/skills/design-review/page/build.mjs"; ex="$PWD/skills/design-review/page/review.example.json"; pg="$PWD/skills/design-review/page"
@@ -17,7 +18,7 @@ ok "page/draft.js exists" '[ -f "$pg/draft.js" ]'
 node - "$pg/merge.js" "$pg/draft.js" >"$tmp/draft.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
 const src = fs.readFileSync(process.argv[2], 'utf8') + '\n' + fs.readFileSync(process.argv[3], 'utf8');
-const L = new Function(src + '\nreturn { mergeAnswers: mergeAnswers, readTimes: readTimes, stamp: stamp, editEntry: editEntry, draftAnswers: draftAnswers, adopt: adopt, joinDrafts: joinDrafts, shouldAdopt: shouldAdopt, longNotes: longNotes, draftHideOldPick: draftHideOldPick, MERGE_TIME_MAX: MERGE_TIME_MAX, nameEvent: typeof nameEvent === "function" ? nameEvent : undefined, joinStoredDrafts: typeof joinStoredDrafts === "function" ? joinStoredDrafts : undefined };')();
+const L = new Function(src + '\nreturn { mergeAnswers: mergeAnswers, readTimes: readTimes, stamp: stamp, editEntry: editEntry, draftAnswers: draftAnswers, adopt: adopt, joinDrafts: joinDrafts, shouldAdopt: shouldAdopt, longNotes: longNotes, draftHideOldPick: draftHideOldPick, markSent: typeof markSent === "function" ? markSent : undefined, sendCounts: typeof sendCounts === "function" ? sendCounts : undefined, MERGE_TIME_MAX: MERGE_TIME_MAX, nameEvent: typeof nameEvent === "function" ? nameEvent : undefined, joinStoredDrafts: typeof joinStoredDrafts === "function" ? joinStoredDrafts : undefined, needsName: typeof needsName === "function" ? needsName : undefined, sentEntries: typeof sentEntries === "function" ? sentEntries : undefined, remarkSent: typeof remarkSent === "function" ? remarkSent : undefined, sendTally: typeof sendTally === "function" ? sendTally : undefined };')();
 let failed = 0;
 const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } };
 const T = 1790000000000, IDS = ['C1', 'D1', 'F1'];
@@ -237,6 +238,24 @@ check('Alex to Sam moves nothing', () => {
   assert.strictEqual(local.who, 'Sam');
   assert.deepStrictEqual(local.drafts, { alex: alex });
 });
+// The no-name answers go to the first name chosen. A later change from one name to another leaves them where they are,
+// also when another tab of this browser wrote them under no name meanwhile.
+check('Sam to Alex moves nothing, even with no-name answers another tab wrote', () => {
+  const sam = { C1: { pick: 'A', note: 'mine', rev: 1, t: T, u: true } }, none = { D1: { pick: 'B', note: 'other tab, no name', rev: 1, t: T + 1, u: true } };
+  const local = L.nameEvent({ who: 'Sam', drafts: { sam: cp(sam), '': cp(none) } }, 'change', 'Alex');
+  assert.strictEqual(local.who, 'Alex');
+  assert.deepStrictEqual(local.drafts, { sam: sam, '': none });
+});
+// Who are you (Task 13): asked on the first visit, not once a name is chosen or Just reading was pressed. Both are kept
+// in browser storage, so a reload does not ask again.
+check('needsName: a first visit asks; Just reading or a name does not, also after a reload', () => {
+  assert.strictEqual(L.needsName({ who: '', drafts: {} }), true);
+  assert.strictEqual(L.needsName({ drafts: {} }), true);
+  const reading = { who: '', drafts: {}, reading: true };
+  assert.strictEqual(L.needsName(reading), false);
+  assert.strictEqual(L.needsName(JSON.parse(JSON.stringify(reading))), false, 'the same local, reloaded');
+  assert.strictEqual(L.needsName({ who: 'Sam', drafts: {} }), false);
+});
 check('a no-name draft with nothing in it stays where it is', () => {
   const empty = { C1: { pick: '', note: '', rev: 1 } };
   const local = L.nameEvent({ who: '', drafts: { '': cp(empty) } }, 'change', 'Sam');
@@ -302,13 +321,509 @@ check('longNotes names the card whose note is over 4,000 characters', () => {
   assert.deepStrictEqual(L.longNotes(ans), ['C3']);
 });
 
+// What Submit counts. s is the time last sent. An unsent entry is a change until it is sent, then it is waiting to
+// appear. One equal to the saved copy came back the same, so it is neither (R15).
+check('markSent stamps each unsent entry with its own time and leaves the rest', () => {
+  const d = { C1: { pick: 'A', note: '', rev: 1, t: T + 5, u: true }, D1: { pick: 'B', note: '', rev: 1, t: T + 1 }, F1: { pick: '', note: 'x', rev: 1 } };
+  const before = JSON.stringify(d);
+  const out = L.markSent(d);
+  assert.strictEqual(JSON.stringify(d), before, 'the draft passed in is not changed');
+  assert.deepStrictEqual(out, { C1: { pick: 'A', note: '', rev: 1, t: T + 5, u: true, s: T + 5 }, D1: d.D1, F1: { pick: '', note: 'x', rev: 1, s: 0 } });
+});
+check('a new unsent entry is a change; once sent it is waiting; a later edit is a change again', () => {
+  let d = { C1: L.editEntry(undefined, { pick: 'A', note: '', rev: 1 }, T), D1: { pick: 'B', note: '', rev: 1, t: T - 9 } };
+  assert.deepStrictEqual(L.sendCounts(d, IDS, null), { changes: 1, waiting: 0 });
+  d = L.markSent(d);
+  assert.deepStrictEqual(L.sendCounts(d, IDS, null), { changes: 0, waiting: 1 });
+  d.C1 = L.editEntry(d.C1, { pick: 'B', note: '', rev: 1 }, T + 10);
+  assert.deepStrictEqual(L.sendCounts(d, IDS, null), { changes: 1, waiting: 0 });
+});
+check('an entry made by a 0.3.0 page is a change, then waiting once sent', () => {
+  const d = { C1: { pick: 'A', note: '', rev: 1 } };
+  assert.deepStrictEqual(L.sendCounts(d, IDS, null), { changes: 1, waiting: 0 });
+  assert.deepStrictEqual(L.sendCounts(L.markSent(d), IDS, null), { changes: 0, waiting: 1 });
+});
+check('a cleared pick is a change, and counts when sent', () => {
+  const d = { C1: { pick: '', note: '', rev: 1, t: T + 3, u: true } };
+  assert.deepStrictEqual(L.sendCounts(d, IDS, null), { changes: 1, waiting: 0 });
+  assert.deepStrictEqual(L.sendCounts(L.markSent(d), IDS, null), { changes: 0, waiting: 1 });
+});
+check('an entry seen saved, or for a card not on the review, is not counted', () => {
+  const d = { C1: { pick: 'A', note: '', rev: 1, t: T }, X9: { pick: 'A', note: '', rev: 1, t: T + 1, u: true } };
+  assert.deepStrictEqual(L.sendCounts(d, IDS, null), { changes: 0, waiting: 0 });
+});
+check('R15: a sent entry equal to the saved copy came back the same, so it is not waiting, and keeps its later time', () => {
+  const d = L.markSent({ C1: { pick: 'A', note: 'n', rev: 1, t: T + 9, u: true }, D1: { pick: 'B', note: '', rev: 1, t: T + 9, u: true } });
+  const saved = { SYS1: { pick: '', note: 'times1 aaaaaaa C1:' + (T + 2).toString(36), rev: 1 }, C1: { pick: 'A', note: 'n', rev: 1 }, D1: { pick: 'A', note: '', rev: 1 } };
+  assert.deepStrictEqual(L.sendCounts(d, IDS, saved), { changes: 0, waiting: 1 }, 'D1 is different, C1 is the same');
+  assert.strictEqual(d.C1.u, true);
+  assert.strictEqual(d.C1.t, T + 9);
+});
+check('R15: an unsent edit that lands on the saved answer is not a change either', () => {
+  const saved = { C1: { pick: 'A', note: '', rev: 1 } };
+  assert.deepStrictEqual(L.sendCounts({ C1: { pick: 'A', note: '', rev: 1, t: T + 9, u: true } }, IDS, saved), { changes: 0, waiting: 0 });
+});
+check('a pick made again at a new version of the card is a change, not the same as the saved pick', () => {
+  const saved = { C1: { pick: 'A', note: '', rev: 1 } };
+  const picked = { C1: L.editEntry({ pick: '', note: '', rev: 2, t: T, stale: true }, { pick: 'A', note: '', rev: 2 }, T + 5) };
+  assert.deepStrictEqual(L.sendCounts(picked, IDS, saved), { changes: 1, waiting: 0 });
+  assert.deepStrictEqual(L.sendCounts(L.markSent(picked), IDS, saved), { changes: 0, waiting: 1 });
+  assert.deepStrictEqual(L.sendCounts(picked, IDS, { C1: { pick: 'A', note: '', rev: 2 } }), { changes: 0, waiting: 0 }, 'at the same version it is the same');
+  assert.deepStrictEqual(L.sendCounts({ C1: { pick: '', note: 'n', rev: 2, t: T, u: true } }, IDS, { C1: { pick: '', note: 'n', rev: 1 } }), { changes: 0, waiting: 0 }, 'with no pick the version alone is no difference (R2)');
+});
+check('with no saved answers to compare to, nothing is the same', () => {
+  const d = L.markSent({ C1: { pick: '', note: '', rev: 1, t: T + 3, u: true } });
+  assert.deepStrictEqual(L.sendCounts(d, IDS, undefined), { changes: 0, waiting: 1 });
+  assert.deepStrictEqual(L.sendCounts(d, IDS, {}), { changes: 0, waiting: 0 }, 'a saved copy with nothing for C1 equals a clear');
+});
+
+// What was sent (M8): the draft's entries that a send carried, as they stood. An entry is carried when the send has an
+// answer for it or a time (a clear). Each case is one row: name, draft, answers sent, the ids sent.
+const sent = (pick, note, t) => ({ pick, note, rev: 1, t, u: true });
+[
+  ['an answer and a clear are carried; an entry left out of the send is not', { C1: sent('A', '', T + 1), D1: sent('', '', T + 2), F1: sent('B', '', T + 3) },
+    { SYS1: { pick: '', note: 'times1 aaaaaaa C1:' + (T + 1).toString(36) + ' D1:' + (T + 2).toString(36), rev: 1 }, C1: { pick: 'A', note: '', rev: 1 } }, ['C1', 'D1']],
+  ['an id the draft does not hold is not carried', { C1: sent('A', '', T + 1) }, { C1: { pick: 'A', note: '', rev: 1 }, D1: { pick: 'B', note: '', rev: 1 } }, ['C1']],
+  ['nothing sent, nothing carried', { C1: sent('A', '', T + 1) }, {}, []]
+].forEach(([name, d, answers, ids]) => check('sentEntries: ' + name, () => {
+  const out = L.sentEntries(d, IDS, answers);
+  assert.deepStrictEqual(out, Object.fromEntries(ids.map((id) => [id, d[id]])));
+  ids.forEach((id) => assert.notStrictEqual(out[id], d[id], 'a copy, not the entry itself'));
+}));
+// After a send, and again after a saved copy is taken in: an entry still as it was sent is marked sent, with the way it
+// went (via). One edited since, or already marked that way, is left. The draft passed in is never changed.
+const logged = (e, via) => ({ e: JSON.parse(JSON.stringify(e)), via });
+[
+  ['an entry as it was sent is marked, with the way', { C1: sent('A', '', T + 1) }, { C1: logged(sent('A', '', T + 1), 'google') }, { C1: Object.assign(sent('A', '', T + 1), { s: T + 1, via: 'google' }) }, true],
+  ['an entry edited since is left', { C1: sent('A', 'more', T + 5) }, { C1: logged(sent('A', '', T + 1), 'google') }, null, false],
+  ['an entry marked that way already is left', { C1: Object.assign(sent('A', '', T + 1), { s: T + 1, via: 'store' }) }, { C1: logged(sent('A', '', T + 1), 'store') }, null, false],
+  ['marked one way and sent another: the way is updated', { C1: Object.assign(sent('A', '', T + 1), { s: T + 1, via: 'store' }) }, { C1: logged(sent('A', '', T + 1), 'github') }, { C1: Object.assign(sent('A', '', T + 1), { s: T + 1, via: 'github' }) }, true],
+  ['an entry seen saved is left', { C1: { pick: 'A', note: '', rev: 1, t: T + 1 } }, { C1: logged(sent('A', '', T + 1), 'store') }, null, false],
+  ['the log names an entry the draft does not hold', { C1: sent('A', '', T + 1) }, { D1: logged(sent('B', '', T + 1), 'store') }, null, false],
+  ['no draft or no log', undefined, { C1: logged(sent('A', '', T + 1), 'store') }, undefined, false]
+].forEach(([name, d, log, want, changed]) => check('remarkSent: ' + name, () => {
+  const before = JSON.stringify(d), r = L.remarkSent(d, log);
+  assert.strictEqual(JSON.stringify(d), before, 'the draft passed in is not changed');
+  assert.deepStrictEqual([r.draft, r.changed], [want === null ? d : want, changed]);
+}));
+// Submit's numbers (M8 and M3): changes, waiting, different and the way the waiting ones went. saved is null where the
+// view cannot read the saved copy. On the store path, an entry sent to the store that the saved copy does not hold is
+// different, not waiting. 0 different only after this page sent in this visit and nothing is left.
+const waits = (pick, via) => Object.assign(sent(pick, '', T + 1), { s: T + 1, via });
+[
+  ['nothing', {}, null, 'store', false, { changes: 0, waiting: 0, different: null, via: '' }],
+  ['a change', { C1: sent('A', '', T + 1) }, null, 'google', false, { changes: 1, waiting: 0, different: null, via: '' }],
+  ['sent by Google, unseen', { C1: waits('A', 'google') }, null, 'google', true, { changes: 0, waiting: 1, different: null, via: 'google' }],
+  ['sent by GitHub on a Google page', { C1: waits('A', 'github') }, null, 'google', true, { changes: 0, waiting: 1, different: null, via: 'github' }],
+  ['sent both ways', { C1: waits('A', 'github'), D1: waits('B', 'google') }, null, 'google', true, { changes: 0, waiting: 2, different: null, via: 'both' }],
+  ['sent to the store and missing from the saved copy', { C1: waits('A', 'store') }, {}, 'store', true, { changes: 0, waiting: 0, different: 1, via: '' }],
+  ['sent to the store and saved the same, this visit', { C1: waits('A', 'store') }, { C1: { pick: 'A', note: '', rev: 1 } }, 'store', true, { changes: 0, waiting: 0, different: 0, via: '' }],
+  ['saved the same, nothing sent this visit', { C1: waits('A', 'store') }, { C1: { pick: 'A', note: '', rev: 1 } }, 'store', false, { changes: 0, waiting: 0, different: null, via: '' }],
+  ['sent to the store, but Submit goes to Google: still waiting', { C1: waits('A', 'store') }, {}, 'google', true, { changes: 0, waiting: 1, different: null, via: '' }]
+].forEach(([name, d, saved, path, here, want]) => check('sendTally: ' + name, () => assert.deepStrictEqual(L.sendTally(d, IDS, saved, path, here), want)));
+
 process.exit(failed ? 1 : 0);
 JS
 ok "draft.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/draft.out"; [ -s "$tmp/draft.out" ] && ! grep -q '^FAIL' "$tmp/draft.out" && cat "$tmp/draft.out"
 
+# ---- state.js, in node: each person's part and where a card stands, one rule for the page and round ----
+ok "page/state.js exists" '[ -f "$pg/state.js" ]'
+node - "$pg/state.js" >"$tmp/state.out" 2>&1 <<'JS'
+const fs = require('fs'), assert = require('assert');
+const S = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, submitState: submitState, tabCounts: tabCounts, whoLeft: whoLeft, route: typeof route === "function" ? route : undefined, barAway: typeof barAway === "function" ? barAway : undefined };')();
+let failed = 0;
+const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } };
+const d = { reviewers: ['Alex', 'Sam', 'Robin'], parts: { Robin: { asks: 'screens', line: 'Look at the screens only.' }, Sam: { asks: 'all' } } };
+const card = { id: 'C1', options: [{ label: 'Accept' }, { label: 'Keep as designed' }, { label: 'Discuss', open: true }] };
+const people = [{ slug: 'alex', name: 'Alex', counts: true }, { slug: 'sam', name: 'Sam', counts: true }, { slug: 'robin', name: 'Robin', counts: false }];
+const doc = (pick, rev) => ({ answers: { SYS1: { pick: '', note: 'times1 aaaaaaa', rev: 1 }, C1: { pick: pick, note: '', rev: rev || 1 } } });
+
+check('partOf: a part as written', () => assert.deepStrictEqual(S.partOf(d, 'Robin'), { asks: 'screens', line: 'Look at the screens only.' }));
+check('partOf: a part with no line', () => assert.deepStrictEqual(S.partOf(d, 'Sam'), { asks: 'all', line: '' }));
+check('partOf: no part is all', () => assert.deepStrictEqual(S.partOf(d, 'Alex'), { asks: 'all', line: '' }));
+check('partOf: a review without parts is all', () => assert.deepStrictEqual(S.partOf({ reviewers: ['Alex'] }, 'Alex'), { asks: 'all', line: '' }));
+check('partOf: a name that only an object has is all', () => assert.deepStrictEqual(S.partOf(d, 'constructor'), { asks: 'all', line: '' }));
+check('a screens-only pick never tips a card', () => {
+  const st = S.cardState(card, people, { alex: doc('Accept'), sam: doc('Accept'), robin: doc('Keep as designed') });
+  assert.deepStrictEqual(st, { s: 'agreed', waiting: [], stale: [], picks: { Accept: ['Alex', 'Sam'] } });
+});
+check('a screens-only person who has not answered keeps nothing waiting', () => {
+  assert.strictEqual(S.cardState(card, people, { alex: doc('Accept'), sam: doc('Accept') }).s, 'agreed');
+});
+check('a screens-only pick never stands in for a person who counts', () => {
+  const st = S.cardState(card, people, { alex: doc('Accept'), robin: doc('Accept') });
+  assert.deepStrictEqual([st.s, st.waiting], ['waiting', ['Sam']]);
+});
+check('a screens-only person with an old version is not listed as stale', () => {
+  const st = S.cardState({ ...card, rev: 2 }, people, { alex: doc('Accept', 2), sam: doc('Accept', 2), robin: doc('Accept', 1) });
+  assert.deepStrictEqual([st.s, st.stale], ['agreed', []]);
+});
+check('two people who count and differ: not agreed; an old version: waiting and stale', () => {
+  assert.strictEqual(S.cardState(card, people, { alex: doc('Accept'), sam: doc('Keep as designed') }).s, 'open');
+  const st = S.cardState({ ...card, rev: 2 }, people, { alex: doc('Accept', 2), sam: doc('Accept', 1) });
+  assert.deepStrictEqual([st.s, st.waiting, st.stale], ['waiting', ['Sam'], ['Sam']]);
+});
+check('everyone who counts on an open option is not agreed', () => {
+  assert.strictEqual(S.cardState(card, people, { alex: doc('Discuss'), sam: doc('Discuss') }).s, 'open');
+});
+
+// Submit: what it reads and does, from what is to send and where it goes. Each row is one case.
+const sub = (o) => S.submitState(Object.assign({ path: 'store', named: true, changes: 0, waiting: 0, different: null, busy: false, link: null, storageOk: true, canSee: true, altHint: '' }, o));
+const HINT = 'Use Submit on GitHub, or Copy answers.';
+const rows = [
+  ['nothing', {}, 'Nothing to send yet', false, ''],
+  ['3 changes', { changes: 3 }, 'Submit 3 changes', true, ''],
+  ['1 change', { changes: 1 }, 'Submit 1 change', true, ''],
+  ['google, waiting 2', { path: 'google', waiting: 2 }, 'Send again', true, 'Sent. Waiting to appear'],
+  ['google, waiting, canSee false', { path: 'google', waiting: 1, canSee: false }, 'Send again', true, "Sent. This view can't show saved answers, so check that Google's tab said Saved."],
+  ['github, waiting 1', { path: 'github', waiting: 1 }, 'Send again on GitHub', true, 'Sent. Waiting to appear'],
+  ['came back the same', { different: 0 }, 'Nothing to send yet', false, 'Saved'],
+  ['store, came back different', { different: 1 }, 'Send again', true, 'The saved copy is different from yours. Press Send again.'],
+  ['storage blocked, nothing', { storageOk: false }, 'Nothing to send yet', false, 'This browser is not keeping your answers.'],
+  ['storage blocked, 2 changes', { storageOk: false, changes: 2 }, 'Submit 2 changes', true, 'This browser is not keeping your answers.'],
+  ['busy', { busy: true, changes: 3 }, 'Saving', true, ''],
+  ['google, toolong, altHint', { path: 'google', changes: 3, link: 'toolong', altHint: HINT }, 'Submit 3 changes', true, 'Too long to send this way. ' + HINT],
+  ['google, link ok', { path: 'google', changes: 3, link: 'ok' }, 'Submit 3 changes', true, ''],
+  // The link is made in about a millisecond after each keystroke. No line for it, so the bar does not jump while a
+  // person types; a press that early is told by the press itself.
+  ['google, preparing', { path: 'google', changes: 3, link: 'preparing' }, 'Submit 3 changes', true, ''],
+  ['google, longnote, altHint', { path: 'google', changes: 2, link: 'longnote', altHint: HINT }, 'Submit 2 changes', true, 'A note is too long to send this way. Shorten it. ' + HINT],
+  ['google, toolong, no altHint', { path: 'google', changes: 3, link: 'toolong' }, 'Submit 3 changes', true, 'Too long to send this way.'],
+  ['github, 2 changes', { path: 'github', changes: 2 }, 'Submit 2 changes on GitHub', true, ''],
+  ['github, waiting, canSee false', { path: 'github', waiting: 1, canSee: false }, 'Send again on GitHub', true, "Sent. This view can't show saved answers, so check that your comment is on the issue."],
+  ['new changes while one waits', { path: 'google', changes: 1, waiting: 2 }, 'Submit 1 change', true, 'Earlier changes were sent. Waiting to appear'],
+  ['store, different and a change: the line agrees with the label', { different: 1, changes: 2 }, 'Submit 2 changes', true, 'The saved copy is different from yours.'],
+  ['storage blocked, waiting: both lines', { path: 'google', waiting: 1, storageOk: false }, 'Send again', true, 'Sent. Waiting to appear. This browser is not keeping your answers.'],
+  ['storage blocked, different: both lines', { different: 1, storageOk: false }, 'Send again', true, 'The saved copy is different from yours. Press Send again. This browser is not keeping your answers.'],
+  ['storage blocked, came back the same', { different: 0, storageOk: false }, 'Nothing to send yet', false, 'Saved. This browser is not keeping your answers.'],
+  ['storage blocked, no name', { changes: 1, named: false, storageOk: false }, 'Submit 1 change', true, 'Choose your name first. This browser is not keeping your answers.'],
+  ['no name, with changes', { changes: 2, named: false }, 'Submit 2 changes', true, 'Choose your name first.'],
+  ['no name, nothing', { named: false }, 'Nothing to send yet', false, ''],
+  // M1: with no way to send, Copy answers keeps the name the page uses for it, is never off, and the count is in the line.
+  ['copy, 2 changes', { path: 'copy', changes: 2 }, 'Copy answers', true, '2 changes to copy.'],
+  ['copy, nothing', { path: 'copy' }, 'Copy answers', true, ''],
+  // With no way to send, an answer marked sent somewhere else is still unsaved here: it is one to copy.
+  ['copy, waiting counts as a change', { path: 'copy', waiting: 1 }, 'Copy answers', true, '1 change to copy.'],
+  ['copy, changes and waiting', { path: 'copy', changes: 1, waiting: 2 }, 'Copy answers', true, '3 changes to copy.'],
+  ['copy, no name, with changes', { path: 'copy', changes: 1, named: false }, 'Copy answers', true, 'Choose your name first.'],
+  ['copy, no name, nothing', { path: 'copy', named: false }, 'Copy answers', true, ''],
+  ['copy, storage blocked', { path: 'copy', storageOk: false }, 'Copy answers', true, 'This browser is not keeping your answers.'],
+  // M3: where it can't see the saved copy, the line names the way the waiting answers went.
+  ['google page, sent by GitHub, canSee false', { path: 'google', waiting: 1, canSee: false, via: 'github' }, 'Send again', true, "Sent. This view can't show saved answers, so check that your comment is on the issue."],
+  ['google page, sent both ways, canSee false', { path: 'google', waiting: 2, canSee: false, via: 'both' }, 'Send again', true, "Sent. This view can't show saved answers, so check that Google's tab said Saved and that your comment is on the issue."],
+  ['google page, sent by Google, canSee false', { path: 'google', waiting: 1, canSee: false, via: 'google' }, 'Send again', true, "Sent. This view can't show saved answers, so check that Google's tab said Saved."],
+  ['a link state on a store page is ignored', { changes: 1, link: 'toolong', altHint: HINT }, 'Submit 1 change', true, '']
+];
+rows.forEach(([name, o, label, on, line]) => check('submitState: ' + name, () => assert.deepStrictEqual(sub(o), { label, on, line })));
+check('submitState: absent canSee, storageOk and named count as yes', () => {
+  assert.deepStrictEqual(S.submitState({ path: 'google', changes: 0, waiting: 1 }), { label: 'Send again', on: true, line: 'Sent. Waiting to appear' });
+});
+
+// The tab counts: decisions with no pick yet, screens with no note yet. A screens-only reviewer has no decisions.
+const cards = [{ id: 'C1' }, { id: 'D1' }, { id: 'F2' }], screens = [{ id: 'F1' }, { id: 'F3' }];
+const dr = { C1: { pick: 'A', note: '', rev: 1, t: 1 }, D1: { pick: '', note: 'a note but no pick', rev: 1, t: 1 }, F1: { pick: '', note: 'see this', rev: 1, t: 1 } };
+check('tabCounts: a card with no pick, and a screen with no note, are still to do', () => assert.deepStrictEqual(S.tabCounts(cards, screens, dr, 'all'), { decisions: 2, screens: 1 }));
+check('tabCounts: screens only has no decisions to do', () => assert.deepStrictEqual(S.tabCounts(cards, screens, dr, 'screens'), { decisions: 0, screens: 1 }));
+check('tabCounts: no draft, no screens, no asks', () => {
+  assert.deepStrictEqual(S.tabCounts(cards, screens, null, 'all'), { decisions: 3, screens: 2 });
+  assert.deepStrictEqual(S.tabCounts(cards, null, {}, undefined), { decisions: 3, screens: 0 });
+  assert.deepStrictEqual(S.tabCounts(cards, screens, { constructor: { pick: 'A' } }, 'all'), { decisions: 3, screens: 2 });
+});
+
+// Who left something on an id. Names in reviewer order; a record with only a time for the id is nobody.
+const crew = [{ slug: 'alex', name: 'Alex', counts: true }, { slug: 'sam', name: 'Sam', counts: true }, { slug: 'robin', name: 'Robin', counts: false }];
+const rec = (answers) => ({ answers: Object.assign({ SYS1: { pick: '', note: 'times1 aaaaaaa C1:aaaaaaaa D1:aaaaaaaa', rev: 1 } }, answers) });
+check('whoLeft: a pick or a note counts, names in reviewer order, screens-only included', () => {
+  const docs = { robin: rec({ C1: { pick: '', note: 'hm', rev: 1 } }), sam: rec({ C1: { pick: 'A', note: '', rev: 1 } }), alex: rec({ D1: { pick: 'A', note: '', rev: 1 } }) };
+  assert.deepStrictEqual(S.whoLeft('C1', crew, docs), ['Sam', 'Robin']);
+  assert.deepStrictEqual(S.whoLeft('D1', crew, docs), ['Alex']);
+});
+check('whoLeft: a record with only a time for the id, an empty answer, no record, or no answer is nobody', () => {
+  const docs = { alex: rec({}), sam: rec({ C1: { pick: '', note: '', rev: 1 } }) };
+  assert.deepStrictEqual(S.whoLeft('C1', crew, docs), []);
+  assert.deepStrictEqual(S.whoLeft('C1', crew, null), []);
+  assert.deepStrictEqual(S.whoLeft('C1', crew, { alex: { name: 'Alex' } }), []);
+});
+check('whoLeft: SYS1 is never an answer', () => {
+  assert.deepStrictEqual(S.whoLeft('SYS1', crew, { alex: rec({}) }), []);
+});
+check('whoLeft: an id that only an object has is nobody', () => {
+  assert.deepStrictEqual(S.whoLeft('constructor', crew, { alex: rec({}) }), []);
+  assert.deepStrictEqual(S.whoLeft('C1', [{ slug: 'constructor', name: 'X' }], {}), []);
+});
+
+// Which tab an address opens. The example review has a group whose id is decisions: the tab wins (Review Focus 5).
+const known = { plan: 'start', answers: 'start', changes: 'decisions', decisions: 'decisions', c1: 'decisions', d1: 'decisions', screens: 'screens', 'screen-F1': 'screens' };
+const noScreens = { plan: 'start', decisions: 'decisions', c1: 'decisions' };
+check('route: a screen opens Screens and goes to it', () => assert.deepStrictEqual(S.route('#screen-F1', known, 'start'), { tab: 'screens', target: 'screen-F1' }));
+check('route: #decisions is the tab, not the group with that id', () => assert.deepStrictEqual(S.route('#decisions', known, 'start'), { tab: 'decisions', target: '' }));
+check('route: a card opens Decisions and goes to it', () => assert.deepStrictEqual(S.route('#c1', known, 'start'), { tab: 'decisions', target: 'c1' }));
+check('route: an element on Start opens Start', () => assert.deepStrictEqual(S.route('#plan', known, 'decisions'), { tab: 'start', target: 'plan' }));
+check('route: #start and #screens are their tabs', () => {
+  assert.deepStrictEqual(S.route('#start', known, 'decisions'), { tab: 'start', target: '' });
+  assert.deepStrictEqual(S.route('#screens', known, 'start'), { tab: 'screens', target: '' });
+});
+check('route: no address, or one nothing has, gives the default', () => {
+  assert.deepStrictEqual(S.route('', known, 'decisions'), { tab: 'decisions', target: '' });
+  assert.deepStrictEqual(S.route('#', known, 'screens'), { tab: 'screens', target: '' });
+  assert.deepStrictEqual(S.route('#nowhere', known, 'start'), { tab: 'start', target: '' });
+  assert.deepStrictEqual(S.route('#constructor', known, 'start'), { tab: 'start', target: '' });
+});
+check('route: #screens on a page without screens gives the default', () => assert.deepStrictEqual(S.route('#screens', noScreens, 'start'), { tab: 'start', target: '' }));
+
+// The bar steps aside while a text field has the focus on a touch screen, where the keyboard is open (Decision 11).
+check('barAway: a text field on a touch screen', () => {
+  assert.strictEqual(S.barAway(true, 'TEXTAREA', ''), true);
+  assert.strictEqual(S.barAway(true, 'INPUT', 'text'), true);
+  assert.strictEqual(S.barAway(true, 'INPUT', ''), true);
+});
+check('barAway: not with a mouse, and not for a field that takes no typing', () => {
+  assert.strictEqual(S.barAway(false, 'TEXTAREA', ''), false);
+  assert.strictEqual(S.barAway(true, 'INPUT', 'radio'), false);
+  assert.strictEqual(S.barAway(true, 'INPUT', 'checkbox'), false);
+  assert.strictEqual(S.barAway(true, 'BUTTON', 'button'), false);
+  assert.strictEqual(S.barAway(true, '', ''), false);
+});
+process.exit(failed ? 1 : 0);
+JS
+ok "state.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/state.out"
+
+# ---- reading comfort: the template's CSS ----
+# 17 px text, 44 px controls and 7:1 contrast in both themes (Decision 13: text and control outlines, not panel borders).
+# Contrast is the WCAG 2 ratio from relative luminance, computed here from the two token blocks.
+node - "$pg/template.html" >"$tmp/css.out" 2>&1 <<'JS'
+const fs = require('fs'), assert = require('assert');
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const css = html.match(/<style>([\s\S]*?)<\/style>/)[1].replace(/\/\*[\s\S]*?\*\//g, '');
+let failed = 0;
+const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message.replace(/\s*\n\s*/g, ' | ')); } };
+
+// Every rule as { sel, body }, with the rules inside an @media block listed too.
+function rules(text) {
+  const out = []; let i = 0;
+  while (i < text.length) {
+    const open = text.indexOf('{', i); if (open < 0) break;
+    const sel = text.slice(i, open).trim(); let depth = 1, j = open + 1;
+    while (j < text.length && depth) { if (text[j] === '{') depth++; else if (text[j] === '}') depth--; j++; }
+    const body = text.slice(open + 1, j - 1);
+    if (sel.startsWith('@media')) out.push(...rules(body)); else out.push({ sel, body });
+    i = j;
+  }
+  return out;
+}
+const R = rules(css);
+const decls = (body) => body.split(';').map((d) => d.trim()).filter(Boolean).map((d) => { const k = d.indexOf(':'); return [d.slice(0, k).trim(), d.slice(k + 1).trim()]; });
+const sels = (r) => r.sel.split(',').map((x) => x.trim());
+const ruleWith = (selector) => R.filter((r) => sels(r).includes(selector));
+const prop = (r, name) => { const d = decls(r.body).filter((x) => x[0] === name); return d.length ? d[d.length - 1][1] : undefined; };
+
+check('there are rules to test', () => assert.ok(R.length > 40, 'parsed ' + R.length));
+
+// Text size: px at least 17, em at least 1, the phone rule included. Nothing else (%, keywords, rem) is allowed unchecked.
+check('every font-size is at least 17 px, or at least 1 em', () => {
+  let n = 0; const bad = [];
+  R.forEach((r) => decls(r.body).filter((d) => d[0] === 'font-size').forEach((d) => {
+    n++; const m = d[1].match(/^([0-9.]+)(px|em|rem)$/);
+    if (!m || (m[2] === 'px' ? +m[1] < 17 : +m[1] < 1)) bad.push(r.sel + ' {font-size:' + d[1] + '}');
+  }));
+  // The font shorthand can carry a size too.
+  R.forEach((r) => decls(r.body).filter((d) => d[0] === 'font').forEach((d) => {
+    const px = d[1].match(/(?:^|\s)([0-9.]+)px(?=$|\s|\/)/);
+    if (px && +px[1] < 17) bad.push(r.sel + ' {font:' + d[1] + '}');
+  }));
+  assert.ok(n > 20, 'only ' + n + ' sizes found');
+  assert.strictEqual(bad.join('; '), '');
+});
+check('the phone rule is read too, and sets no smaller text', () => {
+  assert.ok(/@media \(max-width:760px\)\{[^]*?h1\{font-size:30px\}/.test(css), 'no phone rule with a heading size');
+  assert.strictEqual(R.filter((r) => sels(r).includes('h1')).length, 2, 'the h1 rule and its phone rule are both parsed');
+  assert.strictEqual(R.filter((r) => sels(r).includes('body') && prop(r, 'font-size') === '17px').length, 1, 'the body is 17 px, with no smaller phone override');
+});
+check('code is 1em', () => assert.strictEqual(prop(ruleWith('code')[0], 'font-size'), '1em'));
+
+// Control height: one rule for the controls, and a block of its own for each link that looks like a button.
+check('the page has no select, so no rule names one', () => assert.deepStrictEqual(R.filter((r) => sels(r).some((x) => /(^|[\s,>+~])select\b/.test(x))).map((r) => r.sel), []));
+check('one rule gives min-height:44px to the controls, the list links and the list filter', () => {
+  const want = ['button', 'input[type=text]', 'summary', '[role=tab]', '.opt', '.index a', '.only'];
+  const hits = R.filter((r) => want.every((s) => sels(r).includes(s)));
+  assert.strictEqual(hits.length, 1, 'rules naming every control: ' + hits.length);
+  assert.strictEqual(prop(hits[0], 'min-height'), '44px');
+  want.forEach((s) => assert.strictEqual(R.filter((r) => prop(r, 'min-height') === '44px' && sels(r).includes(s)).length, 1, s + ' is in more or fewer than one 44 px rule'));
+});
+// A link that looks like a button (Google's Submit, and GitHub's, which carry the class btn too) has one block of its own.
+check('a.btn has min-height:44px in its own block', () => {
+  const own = ruleWith('a.btn').filter((r) => sels(r).length === 1);
+  assert.ok(own.length === 1 && prop(own[0], 'min-height') === '44px', JSON.stringify(own));
+});
+
+// Contrast from the two token blocks. The light block overrides the dark one, as in the browser.
+const tokens = (r) => { const t = {}; decls(r.body).forEach(([k, v]) => { if (k.startsWith('--')) t[k.slice(2)] = v; }); return t; };
+check('there is one dark token block and one light one', () => {
+  assert.strictEqual(ruleWith(':root').length, 1, 'rules for :root: ' + ruleWith(':root').length);
+  assert.strictEqual(ruleWith(':root[data-theme="light"]').length, 1, 'light blocks: ' + ruleWith(':root[data-theme="light"]').length);
+});
+const dark = tokens(ruleWith(':root')[0]), light = Object.assign({}, dark, tokens(ruleWith(':root[data-theme="light"]')[0]));
+const lin = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+const lum = (hex) => { assert.ok(/^#[0-9a-fA-F]{6}$/.test(hex), 'not a 6-digit color: ' + hex); const c = [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16) / 255)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const MIN = 7;
+const pairs = [];
+['text', 'text-2', 'link', 'ok', 'warn', 'err'].forEach((f) => ['bg', 'surface', 'surface-2', 'info-subtle'].forEach((b) => pairs.push([f, b])));
+['ok', 'warn', 'err'].forEach((s) => pairs.push([s, s + '-subtle']));
+pairs.push(['on-action', 'action'], ['border-strong', 'bg'], ['border-strong', 'surface']);
+check('the contrast arithmetic: black on white is 21, a color on itself is 1', () => {
+  assert.ok(Math.abs(ratio('#000000', '#FFFFFF') - 21) < 1e-9);
+  assert.ok(Math.abs(ratio('#777777', '#777777') - 1) < 1e-9);
+});
+[['dark', dark], ['light', light]].forEach(([name, t]) => check(name + ' tokens: every listed pair is at least 7:1', () => {
+  const low = pairs.map(([f, b]) => { assert.ok(t[f] && t[b], 'no token ' + f + ' or ' + b); return [f, b, ratio(t[f], t[b])]; })
+    .filter((x) => x[2] < MIN).map((x) => x[0] + ' on ' + x[1] + ' = ' + x[2].toFixed(2));
+  assert.strictEqual(low.join('; '), '');
+}));
+
+// A control's outline is not a panel border (Decision 13): the outline each field, option and ghost button really
+// draws must reach 7:1 against its own background and against every surface it can sit on, in both themes.
+const SURFACES = ['bg', 'surface', 'surface-2'];
+const tokenOf = (v) => { const m = (v || '').match(/var\(--([a-z0-9-]+)\)/); return m ? m[1] : undefined; };
+// The color a control ends up with: the last border or border-color from the rules that name it, in file order.
+const outlineOf = (selector) => { let c; ruleWith(selector).forEach((r) => decls(r.body).forEach(([k, v]) => { if (k === 'border' || k === 'border-color') c = tokenOf(v) || c; })); return c; };
+const ownBg = (selector) => { let c; ruleWith(selector).forEach((r) => { const v = prop(r, 'background'); if (v !== undefined) c = tokenOf(v) || (v === 'transparent' ? undefined : c); }); return c; };
+['textarea', 'input[type=text]', '.opt', 'button.ghost', '.shot-img'].forEach((sel) => check('the outline of ' + sel + ' is at least 7:1 on its background and its surroundings', () => {
+  const o = outlineOf(sel); assert.ok(o, 'no outline color found for ' + sel);
+  const against = SURFACES.concat(ownBg(sel) ? [ownBg(sel)] : []);
+  [['dark', dark], ['light', light]].forEach(([name, t]) => against.forEach((b) => {
+    const r = ratio(t[o], t[b]); assert.ok(r >= MIN, name + ': ' + sel + ' outline ' + o + ' on ' + b + ' = ' + r.toFixed(2));
+  }));
+}));
+// Each person's dot in the lists of cards and screens: one of six colors, in reviewer order. Each is at least 7:1
+// against every background a list entry can have (the list, an entry under the pointer, the entry being read) and
+// against the initial written on it, in both themes.
+check('six person colors, each dot at least 7:1 on the list and against its initial, in both themes', () => {
+  const dots = [1, 2, 3, 4, 5, 6].map((i) => { const r = ruleWith('.dot.person-' + i); assert.strictEqual(r.length, 1, 'rules for .dot.person-' + i + ': ' + r.length); return tokenOf(prop(r[0], 'background')); });
+  const ink = tokenOf(prop(ruleWith('.dot')[0], 'color')); assert.ok(ink, 'no token for the initial on a dot');
+  const under = ['surface', 'surface-2', 'info-subtle', ink];
+  [['dark', dark], ['light', light]].forEach(([name, t]) => {
+    assert.strictEqual(new Set(dots.map((d) => t[d])).size, 6, name + ': six different colors');
+    dots.forEach((d) => under.forEach((b) => {
+      assert.ok(t[d] && t[b], 'no token ' + d + ' or ' + b);
+      const r = ratio(t[d], t[b]); assert.ok(r >= MIN, name + ': ' + d + ' on ' + b + ' = ' + r.toFixed(2));
+    }));
+  });
+  const list = ownBg('.index'); assert.ok(list === 'surface', 'the list sits on ' + list);
+});
+// R18: the Screens tab uses the window's width. From 1000 px only its list and screen grow, to the window less a 16 px
+// gutter each side and at most 1600 px, centred on the column. main keeps 1040 px for every tab.
+check('only the Screens tab grows past the 1040 px column, from 1000 px, to the window less 32 px and at most 1600 px', () => {
+  const at = css.indexOf('@media screen and (min-width:1000px){'); assert.ok(at >= 0, 'no rule from 1000 px');
+  const wide = R.filter((r) => /min\(100vw - 32px,1600px\)/.test(r.body));
+  assert.deepStrictEqual(wide.map((r) => r.sel), ['#panel-screens .withindex'], 'the wide rule is scoped to the Screens panel');
+  assert.strictEqual(prop(wide[0], 'width'), 'min(100vw - 32px,1600px)');
+  assert.strictEqual(prop(wide[0], 'margin-left'), 'calc((100% - min(100vw - 32px,1600px)) / 2)', 'centred on the column');
+  assert.ok(css.slice(at).indexOf('#panel-screens .withindex') < css.slice(at).indexOf('}'), 'the wide rule is inside the 1000 px rule');
+  assert.deepStrictEqual(ruleWith('main').map((r) => prop(r, 'max-width')), ['1040px'], 'main stays 1040 px');
+});
+check('the outline finder sees a panel border as a weak one', () => assert.ok(ratio(dark.border, dark.surface) < MIN && ratio(light.border, light.surface) < MIN));
+
+// An off control is told by a dashed border and keeps its 7:1 text: never by fading it.
+check('no rule fades a disabled control, and the off look is dashed', () => {
+  const off = R.filter((r) => sels(r).some((s) => /:disabled|\[disabled\]|\[aria-disabled/.test(s)));
+  assert.ok(off.length >= 1, 'no rule for an off control');
+  off.forEach((r) => { assert.strictEqual(prop(r, 'opacity'), undefined, r.sel + ' sets opacity'); });
+  const look = off.filter((r) => /dashed/.test(prop(r, 'border') || '') || prop(r, 'border-style') === 'dashed');
+  assert.ok(look.length >= 1, 'no dashed border on an off control');
+  look.forEach((r) => {
+    const m = (prop(r, 'color') || '').match(/^var\(--(text|text-2)\)$/);
+    assert.ok(m, r.sel + ' keeps its text color from the 7:1 tokens');
+    const bg = prop(r, 'background');
+    assert.ok(bg === 'transparent' || /^var\(--(bg|surface|surface-2)\)$/.test(bg), r.sel + ' background: ' + bg);
+  });
+});
+// Tabs (Decision 12): a hidden element stays hidden whatever display a rule gives it, except one hidden until found,
+// which Find in page can open. Printing shows every tab and hides the tabs, the bar and dialogs.
+check('a hidden element is never shown by a display rule, except one hidden until found', () => {
+  const r = ruleWith('[hidden]:not([hidden="until-found"])');
+  assert.ok(r.length === 1 && prop(r[0], 'display') === 'none!important', JSON.stringify(r));
+});
+check('printing shows every tab panel and hides the tabs, the bar and dialogs', () => {
+  const at = css.indexOf('@media print{'); assert.ok(at >= 0, 'no print rule');
+  let depth = 0, j = css.indexOf('{', at);
+  do { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; } while (depth);
+  const P = rules(css.slice(css.indexOf('{', at) + 1, j - 1)), with_ = (x) => P.filter((r) => r.sel.split(',').map((y) => y.trim()).includes(x));
+  const panel = P.filter((r) => /\.tabpanel\[hidden\]$/.test(r.sel));
+  assert.ok(panel.length === 1 && prop(panel[0], 'display') === 'flex!important' && prop(panel[0], 'content-visibility') === 'visible!important', JSON.stringify(panel));
+  ['.tabs', '.bar', 'dialog'].forEach((x) => assert.ok(with_(x).some((r) => prop(r, 'display') === 'none!important'), x + ' is not hidden in print'));
+});
+// The bar stays at the bottom of the window on every tab, leaves room for a phone's own bar, and the page keeps its
+// height clear below the last item and the focused control.
+check('the bar is fixed at the bottom of the window, the width of the window, with room for a phone\'s own bar', () => {
+  const bar = ruleWith('.bar').filter((r) => sels(r).length === 1 && prop(r, 'position'));
+  assert.strictEqual(bar.length, 1, 'rules giving .bar a position: ' + bar.length);
+  assert.strictEqual(prop(bar[0], 'position'), 'fixed');
+  assert.deepStrictEqual(['left', 'right', 'bottom'].map((k) => prop(bar[0], k)), ['0', '0', '0']);
+  const pad = decls(bar[0].body).filter(([k]) => /^padding/.test(k)).map(([, v]) => v).join(' ');
+  assert.ok(pad.includes('env(safe-area-inset-bottom'), 'padding: ' + pad);
+});
+check('the page keeps the bar\'s height clear at its foot and when it scrolls to a control', () => {
+  const body = ruleWith('body')[0], root = ruleWith('html')[0];
+  assert.ok(/calc\(var\(--bar-h[^)]*\) \+ 16px\)/.test(prop(body, 'padding-block') || prop(body, 'padding-bottom') || ''), 'body: ' + body.body);
+  assert.ok(root && /calc\(var\(--bar-h[^)]*\) \+ 16px\)/.test(prop(root, 'scroll-padding-bottom') || ''), 'html: ' + (root && root.body));
+});
+// R21: on a phone the bar holds two rows of controls. A second way to send (Submit on GitHub) leaves the bar there and
+// shows in Start's Send your answers instead.
+check('on a phone, a second GitHub button leaves the bar and shows on Start', () => {
+  const at = css.indexOf('@media (max-width:760px){'); assert.ok(at >= 0, 'no phone rule');
+  let depth = 0, j = css.indexOf('{', at);
+  do { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; } while (depth);
+  const P = rules(css.slice(css.indexOf('{', at) + 1, j - 1)), with_ = (x) => P.filter((r) => r.sel.split(',').map((y) => y.trim()).includes(x));
+  assert.ok(with_('.bar a.gh.second').some((r) => prop(r, 'display') === 'none'), 'the bar keeps it on a phone');
+  assert.ok(with_('.gh-start').some((r) => prop(r, 'display') === 'block'), 'Start does not show it on a phone');
+  assert.ok(ruleWith('.gh-start').some((r) => prop(r, 'display') === 'none'), 'Start shows it on a computer too');
+});
+// R23: under 560 px of window height the bar is one row. Its padding is smaller there, and its buttons keep 44 px.
+check('a window under 560 px tall has its own rule for the bar, which keeps the 44 px controls', () => {
+  const at = css.indexOf('@media (max-height:560px){'); assert.ok(at >= 0, 'no rule for a short window');
+  let depth = 0, j = css.indexOf('{', at);
+  do { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; } while (depth);
+  const P = rules(css.slice(css.indexOf('{', at) + 1, j - 1));
+  assert.ok(P.some((r) => r.sel === '.bar' && /6px/.test(prop(r, 'padding-top') || '')), 'the bar is not made shorter');
+  assert.ok(P.every((r) => prop(r, 'min-height') === undefined && prop(r, 'height') === undefined), 'a short window must not shrink a control below 44 px');
+  assert.ok(css.lastIndexOf('@media (max-height:560px){') > css.indexOf('@media (max-width:760px){'), 'it comes after the phone rule, so it wins on a short phone');
+});
+// I2: on a phone the name stays on one line, cut with an ellipsis, beside Not you?, so the bar keeps two control rows.
+check('on a phone, who is answering stays on one line and a long name is cut with an ellipsis', () => {
+  const at = css.indexOf('@media (max-width:760px){'); assert.ok(at >= 0, 'no phone rule');
+  let depth = 0, j = css.indexOf('{', at);
+  do { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; } while (depth);
+  const P = rules(css.slice(css.indexOf('{', at) + 1, j - 1)), with_ = (x) => P.filter((r) => r.sel.split(',').map((y) => y.trim()).includes(x));
+  assert.ok(with_('.bar .bar-who').some((r) => prop(r, 'flex-wrap') === 'nowrap'), '.bar-who may wrap');
+  // Only in the bar: on a short window the same parts sit at the top of the tab, where they wrap as whole items.
+  assert.deepStrictEqual(P.filter((r) => sels(r).some((x) => /^\.bar-(who|nav|text|send)$/.test(x))).map((r) => r.sel), [], 'a phone rule reaches the top block too');
+  const as = with_('.bar .as');
+  assert.deepStrictEqual(['white-space', 'overflow', 'text-overflow', 'min-width'].map((k) => as.map((r) => prop(r, k)).filter(Boolean)[0]), ['nowrap', 'hidden', 'ellipsis', '0']);
+});
+check('the bar\'s arrows have a class of their own, not the flow diagram\'s arrow', () => {
+  const html2 = html.replace(/<style>[\s\S]*?<\/style>/, '');
+  assert.ok(!/setTwo\([^;]*'arrow'\)/.test(html2), 'the bar still uses the class arrow');
+  assert.ok(R.some((r) => sels(r).includes('.bar .bar-arrow')), 'no rule for the bar\'s arrows');
+});
+check('the bar steps aside with display none', () => {
+  assert.ok(ruleWith('.bar.away').some((r) => prop(r, 'display') === 'none'), 'no .bar.away rule');
+});
+['a.btn'].forEach((a) => check('an off ' + a + ' has the dashed off look of a button, with no opacity', () => {
+  const off = ruleWith(a + '[aria-disabled="true"]');
+  assert.strictEqual(off.length, 1, 'rules: ' + off.length);
+  assert.ok(/dashed/.test(prop(off[0], 'border') || ''), off[0].body);
+  assert.deepStrictEqual([prop(off[0], 'background'), prop(off[0], 'color'), prop(off[0], 'opacity')], ['transparent', 'var(--text-2)', undefined]);
+}));
+check('no rule uses opacity on the page, whatever the state', () => assert.strictEqual(R.filter((r) => prop(r, 'opacity') !== undefined).map((r) => r.sel).join('; '), ''));
+process.exit(failed ? 1 : 0);
+JS
+ok "template CSS: 17 px text, 44 px controls, 7:1 contrast" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/css.out"
+
 # ---- the built page ----
 node "$b" build "$ex" -o "$tmp/plain.html" >/dev/null 2>&1
 ok "the page carries merge.js and draft.js, with no placeholder left" 'grep -q "function mergeAnswers" "$tmp/plain.html" && grep -q "function joinDrafts" "$tmp/plain.html" && ! grep -q "__MERGE_JS__\|__DRAFT_JS__" "$tmp/plain.html"'
+ok "the page carries state.js as it is, and no tally of its own" 'node -e "const fs=require(\"fs\");const h=fs.readFileSync(process.argv[1],\"utf8\"),s=fs.readFileSync(process.argv[2],\"utf8\");process.exit(h.includes(s)&&h.split(\"function cardState\").length===2&&!h.includes(\"__STATE_JS__\")?0:1)" "$tmp/plain.html" "$pg/state.js"'
 ok "a plain page holds none of the save paths' words, inlined files included" '! grep -q "submitUrl\|submitGoogle\|CompressionStream\|a\.btn\|google{\|githubComment\|Submit on GitHub\|new_comment_field\|shot-\|openComposer\|Comment on this screen" "$tmp/plain.html"'
 ok "the page script parses with none of the parts" 'parses "$tmp/plain.html"'
 mkdir -p "$tmp/r/screens"; printf 'png' >"$tmp/r/screens/F1.png"

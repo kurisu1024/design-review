@@ -11,20 +11,56 @@ ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
 
 node "$b" build "$ex" -o "$tmp/plain.html" >/dev/null 2>&1
 ok "the plain page builds" '[ -s "$tmp/plain.html" ]'
+# A review where Robin is asked for the screens only, with a start box.
+mkdir -p "$tmp/pt/screens"; printf 'png' >"$tmp/pt/screens/F1.png"
+jq '.reviewers += ["Robin"] | .parts={"Robin":{"asks":"screens","line":"Look at the screens only."}}
+  | .screens={items:[{id:"F1",title:"A screen",image:"screens/F1.png"}]}
+  | .start={what:"What this is.",settled:["Earlier feedback."],changed:["What changed."]}' "$ex" >"$tmp/pt/review.json"
+node "$b" build "$tmp/pt/review.json" -o "$tmp/parts.html" >/dev/null 2>&1
+ok "the page with parts builds" '[ -s "$tmp/parts.html" ]'
 
-node - "$tmp/plain.html" >"$tmp/page.out" 2>&1 <<'JS'
+# A review with three screens, for moving between them and for the lists of who answered what.
+mkdir -p "$tmp/sh/screens"; for f in F1 F2 F3; do printf 'png' >"$tmp/sh/screens/$f.png"; done
+jq '.screens={items:[{id:"F1",title:"First",image:"screens/F1.png"},{id:"F2",title:"Second",image:"screens/F2.png"},{id:"F3",title:"Third",image:"screens/F3.png"}]}' "$ex" >"$tmp/sh/review.json"
+node "$b" build "$tmp/sh/review.json" -o "$tmp/shots.html" >/dev/null 2>&1
+ok "the page with three screens builds" '[ -s "$tmp/shots.html" ]'
+# The same review saved through Google, and through GitHub, for what a name not on the review is told.
+jq '.submitUrl="https://example.test/macros/s/x/exec"' "$ex" >"$tmp/google.json"; node "$b" build "$tmp/google.json" -o "$tmp/google.html" >/dev/null 2>&1
+jq '.issueUrl="https://github.com/o/r/issues/1"' "$ex" >"$tmp/github.json"; node "$b" build "$tmp/github.json" -o "$tmp/github.html" >/dev/null 2>&1
+jq '.submitUrl="https://example.test/macros/s/x/exec" | .issueUrl="https://github.com/o/r/issues/1"' "$ex" >"$tmp/both.json"; node "$b" build "$tmp/both.json" -o "$tmp/both.html" >/dev/null 2>&1
+ok "the Google and GitHub pages build" '[ -s "$tmp/google.html" ] && [ -s "$tmp/github.html" ] && [ -s "$tmp/both.html" ]'
+
+node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" "$tmp/both.html" >"$tmp/page.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
-const html = fs.readFileSync(process.argv[2], 'utf8');
-const DATA = /<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(html)[1];
-const parts = html.split('<script>'), CODE = parts[parts.length - 1].split('</script>')[0];
+function pageOf(file) {
+  const html = fs.readFileSync(file, 'utf8'), parts = html.split('<script>');
+  return { DATA: /<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(html)[1], CODE: parts[parts.length - 1].split('</script>')[0] };
+}
+const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]), BOTH = pageOf(process.argv[7]);
 
 // ---- the fake page: elements as plain objects, events sent by hand ----
 function El(tag) {
   this.tagName = String(tag).toUpperCase(); this.children = []; this.className = ''; this.attrs = {}; this.listeners = {};
   this.value = ''; this.checked = false; this.hidden = false; this._text = ''; this.style = {};
-  this.classList = { toggle() {}, contains() { return false; }, add() {}, remove() {} };
+  // Classes as the browser keeps them: classList changes className.
+  const self = this, list = () => self.className.split(/\s+/).filter(Boolean);
+  this.classList = {
+    toggle(c, on) { const l = list().filter((x) => x !== c), want = on === undefined ? !list().includes(c) : !!on; if (want) l.push(c); self.className = l.join(' '); return want; },
+    contains(c) { return list().includes(c); }, add(c) { this.toggle(c, true); }, remove(c) { this.toggle(c, false); }
+  };
 }
-El.prototype.appendChild = function (c) { if (c && c.isFrag) { c.children.forEach((x) => this.children.push(x)); return c; } this.children.push(c); return c; };
+// An element appended where it already is, or somewhere else, moves there, as in a browser.
+El.prototype.appendChild = function (c) {
+  if (c && c.isFrag) { c.children.slice().forEach((x) => this.appendChild(x)); c.children = []; return c; }
+  const from = c && c.parentNode; if (from && from.children) { const i = from.children.indexOf(c); if (i >= 0) from.children.splice(i, 1); }
+  if (c) c.parentNode = this; this.children.push(c); return c;
+};
+Object.defineProperty(El.prototype, 'nextSibling', { get() { const p = this.parentNode; if (!p || !p.children) return null; return p.children[p.children.indexOf(this) + 1] || null; } });
+El.prototype.insertBefore = function (c, ref) {
+  if (!ref) return this.appendChild(c);
+  const from = c.parentNode; if (from && from.children) { const i = from.children.indexOf(c); if (i >= 0) from.children.splice(i, 1); }
+  this.children.splice(this.children.indexOf(ref), 0, c); c.parentNode = this; return c;
+};
 Object.defineProperty(El.prototype, 'textContent', {
   get() { return this._text + this.children.map((c) => c.textContent || '').join(''); },
   set(v) { this.children = []; this._text = String(v); }
@@ -32,15 +68,29 @@ Object.defineProperty(El.prototype, 'textContent', {
 El.prototype.setAttribute = function (k, v) { this.attrs[k] = v; };
 El.prototype.removeAttribute = function (k) { delete this.attrs[k]; };
 El.prototype.addEventListener = function (t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); };
-El.prototype.focus = function () {}; El.prototype.select = function () {};
+// The focus: one element at a time, read back as document.activeElement.
+let active = null;
+El.prototype.focus = function () { active = this; }; El.prototype.select = function () {}; El.prototype.scrollIntoView = function () {};
 El.prototype.find = function (pred, out) { out = out || []; if (pred(this)) out.push(this); this.children.forEach((c) => c.find && c.find(pred, out)); return out; };
 
+// A modal dialog: open while shown, and close() sends its close event once.
+function Dialog() { El.call(this, 'dialog'); this.open = false; }
+Dialog.prototype = Object.create(El.prototype);
+Dialog.prototype.showModal = function () { this.open = true; };
+Dialog.prototype.close = function () { if (!this.open) return; this.open = false; (this.listeners.close || []).forEach((f) => f({ target: this })); };
+
 // One browser's page. docs is the store, shared by every browser; storage is this browser's own browser storage.
-function load(docs, storage) {
+// noStore: the view has no store (claude.use('db') gives nothing), as where shared answers are not available.
+// opts.coarse: a touch screen. opts.short: a window under 560 px tall, as browser zoom gives. opts.afterSet(id, hear): runs after each store write, as another browser's write could.
+// opts.clipboard: copying works. opts.blockStorage: browser storage keeps nothing. opts.failSet: every store write fails.
+function load(docs, storage, page, hash, noStore, opts) {
+  opts = opts || {};
+  const { DATA, CODE } = page || PLAIN;
   const app = new El('div'), docL = {}, store = storage;
-  const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+  const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { if (!opts.blockStorage) store[k] = String(v); } };
   const document = {
-    getElementById: (id) => (id === 'app' ? app : { textContent: DATA }), createElement: (t) => new El(t),
+    getElementById: (id) => (id === 'app' ? app : { textContent: DATA }), createElement: (t) => (t === 'dialog' ? new Dialog() : new El(t)),
+    get activeElement() { return active; },
     createTextNode: (t) => ({ textContent: String(t) }), createDocumentFragment: () => { const f = new El('frag'); f.isFrag = true; return f; },
     addEventListener: (t, f) => { (docL[t] = docL[t] || []).push(f); }, body: new El('body')
   };
@@ -50,27 +100,98 @@ function load(docs, storage) {
     onSnapshot: (cb) => { subs.push(cb); Promise.resolve().then(() => cb(snap())); },
     doc: (id) => ({
       get: () => Promise.resolve({ exists: !!docs[id], metadata: { fromCache: false }, data: () => docs[id] }),
-      set: (d) => { docs[id] = JSON.parse(JSON.stringify(d)); Promise.resolve().then(hear); return Promise.resolve(); }
+      set: (d) => { if (opts.failSet) return Promise.reject({ code: 'internal' }); docs[id] = JSON.parse(JSON.stringify(d)); Promise.resolve().then(hear); if (opts.afterSet) opts.afterSet(id, hear); return Promise.resolve(); }
     })
   };
-  const claude = { use: (w) => Promise.resolve(w === 'db' ? { collection: () => coll } : w === 'user' ? { can: () => Promise.resolve(true) } : null) };
-  function Option(text, value) { const o = new El('option'); o._text = text; o.value = value; return o; }
-  new Function('window', 'document', 'localStorage', 'navigator', 'Option', 'crypto', 'location', CODE)(
-    { claude, addEventListener() {}, localStorage }, document, localStorage, {}, Option, require('crypto').webcrypto, { hash: '' });
+  const claude = { use: (w) => Promise.resolve(w === 'db' ? (noStore ? null : { collection: () => coll }) : w === 'user' ? { can: () => Promise.resolve(true) } : null) };
+  // The address: history.replaceState writes the hash, as in a browser.
+  const location = { hash: hash || '' }, history = { replaceState: (s, t, h) => { location.hash = h; } };
+  const navigator = opts.clipboard ? { clipboard: { writeText: () => Promise.resolve() } } : {};
+  new Function('window', 'document', 'localStorage', 'navigator', 'crypto', 'location', 'history', CODE)(
+    { claude, addEventListener() {}, localStorage, matchMedia: (q) => ({ matches: (!!opts.coarse && /coarse/.test(q)) || (!!opts.short && /max-height/.test(q)) }) }, document, localStorage, navigator, require('crypto').webcrypto, location, history);
   const ev = (type, target) => (docL[type] || []).forEach((f) => f({ target }));
-  const sel = app.find((e) => e.tagName === 'SELECT')[0];
-  const other = app.find((e) => e.tagName === 'INPUT' && e.attrs['aria-label'] === 'Your name')[0];
+  // Who are you: the dialog at the top of the page, its buttons by name, its box for Someone else, and in the bar the
+  // name answering and the button that reopens the dialog.
+  const ask = app.find((e) => e.tagName === 'DIALOG')[0], bar = app.find((e) => e.className === 'bar')[0];
+  const other = ask.find((e) => e.tagName === 'INPUT' && e.type === 'text')[0];
+  const askButton = (n) => ask.find((e) => e.tagName === 'BUTTON' && e.textContent === n)[0];
+  // On a short window the name, the line and Previous and Next sit at the top of the tab: they are found on the page.
+  const reopen = app.find((e) => e.tagName === 'BUTTON' && /\bnotyou\b/.test(e.className))[0];
+  const press = (el) => el.listeners.click.forEach((f) => f({ target: el, preventDefault() {} }));
+  const keyOn = (el, k) => (el.listeners.keydown || []).forEach((f) => f({ key: k, target: el, preventDefault() {} }));
+  const opened = () => { if (!ask.open) press(reopen); };
   const radios = (id) => app.find((e) => e.tagName === 'INPUT' && e.type === 'radio' && e.name === id);
   const note = (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id.toLowerCase())[0].find((e) => e.tagName === 'TEXTAREA')[0];
-  const btn = app.find((e) => e.tagName === 'BUTTON' && /^Submit answers$/.test(e.textContent))[0];
+  // Submit: a button, or on a Google page a link. Off is disabled for a button, aria-disabled and no address for a link.
+  const btn = bar.find((e) => /\bsubmit\b/.test(e.className))[0], gh = bar.find((e) => e.tagName === 'A' && /\bgh\b/.test(e.className))[0];
+  const isOn = (el) => (el.tagName === 'A' ? el.attrs['aria-disabled'] !== 'true' : el.disabled !== true);
+  const line = app.find((e) => /\bbar-line\b/.test(e.className))[0];
+  const navBtn = (which) => app.find((e) => e.tagName === 'BUTTON' && e.className.split(' ').includes('bar' + which))[0];
+  const tabEls = () => app.find((e) => e.attrs.role === 'tab'), tablist = app.find((e) => e.attrs.role === 'tablist')[0];
+  const on = () => tabEls().filter((t) => t.attrs['aria-selected'] === 'true');
   return {
-    hear,
-    setName(n) { sel.value = n; ev('change', sel); },
-    typeName(n) { for (let i = 1; i <= n.length; i++) { other.value = n.slice(0, i); ev('input', other); } ev('change', other); },
+    app, hear, location, bar, gh, navBtn,
+    // What Submit says: its label, whether it is on, and the line beside it ('' when hidden). With gh, Submit on GitHub.
+    // A label with a short form for phones (setTwo) is read in its long form.
+    sendState: (which) => { const b = which === 'gh' ? gh : btn; return { label: b.long !== undefined ? b.long : b.textContent, on: isOn(b), line: line.hidden ? '' : line.textContent }; },
+    submitEl: () => btn,
+    nav: () => [!navBtn('prev').disabled, !navBtn('next').disabled],
+    focusIn: (el) => ev('focusin', el), focusOut: (el) => ev('focusout', el), barAway: () => bar.classList.contains('away'),
+    tabs: () => tabEls().map((t) => t.textContent),
+    // The selected tab's name, and the tabs a Tab press can reach.
+    selected() { const s = on(); assert.strictEqual(s.length, 1, 'one tab is selected'); return s[0].id.replace(/^tab-/, ''); },
+    focusable: () => tabEls().filter((t) => t.tabIndex === 0).map((t) => t.id.replace(/^tab-/, '')),
+    shownPanels: () => app.find((e) => e.attrs.role === 'tabpanel' && !e.hidden).map((x) => x.id),
+    key(k) { tablist.listeners.keydown.forEach((f) => f({ key: k, target: on()[0], preventDefault() {} })); },
+    clickTab(n) { tabEls().filter((t) => t.id === 'tab-' + n)[0].listeners.click.forEach((f) => f({ preventDefault() {} })); },
+    noteOn(id, t) { const n = app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0].find((e) => e.tagName === 'TEXTAREA')[0]; n.value = t; ev('input', n); },
+    // A name chosen in the dialog, opened by Not you? when it is closed. '' is Just reading.
+    setName(n) { opened(); press(n ? askButton(n) : askButton('Just reading')); },
+    // A name typed in the Someone else box, then Enter. Without enter the name is only typed.
+    typeName(n, enter) { opened(); for (let i = 1; i <= n.length; i++) { other.value = n.slice(0, i); ev('input', other); } if (enter !== false) keyOn(other, 'Enter'); },
+    ask, askButton, press, reopen, esc: () => keyOn(ask, 'Escape'), leaveBox: () => ev('change', other),
+    askNames: () => ask.find((e) => e.tagName === 'BUTTON').map((e) => e.textContent),
+    // Who is answering, as a screen reader reads it: a short form shown only on a phone (aria-hidden) is left out.
+    answeringAs: () => { const read = (e) => (!(e instanceof El) ? e.textContent || '' : e.attrs['aria-hidden'] === 'true' ? '' : e._text + e.children.map(read).join('')); return read(app.find((e) => e.className === 'as')[0]); },
+    asEl: () => app.find((e) => e.className === 'as')[0],
+    // What a name not on the review is told: in the dialog while it is typed, and in the bar after. '' when hidden.
+    toldEl: () => app.find((e) => e.className === 'outsider' && !ask.find((x) => x === e).length)[0],
+    told: (where) => { const t = (where === 'bar' ? app.find((e) => e.className === 'outsider' && !ask.find((x) => x === e).length) : ask.find((e) => e.className === 'outsider'))[0]; return t.hidden ? '' : t.textContent; },
+    card: (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0],
     pick(id, v) { radios(id).forEach((r) => { r.checked = r.value === v; }); ev('change', radios(id)[0]); },
     type(id, t) { note(id).value = t; ev('input', note(id)); },
     shown(id) { const r = radios(id).filter((x) => x.checked)[0]; return { pick: r ? r.value : '', note: note(id).value }; },
-    submit() { btn.listeners.click.forEach((f) => f({ preventDefault() {} })); }
+    submit() { btn.listeners.click.forEach((f) => f({ target: btn, preventDefault() {} })); },
+    submitGh() { gh.listeners.click.forEach((f) => f({ target: gh, preventDefault() {} })); },
+    copy() { const c = bar.find((e) => e.tagName === 'BUTTON' && /\bcopy\b/.test(e.className))[0]; c.listeners.click.forEach((f) => f({ target: c, preventDefault() {} })); },
+    copyEl: () => bar.find((e) => e.tagName === 'BUTTON' && /\bcopy\b/.test(e.className))[0],
+    // The GitHub button on Start, shown there in place of the bar's on a phone.
+    ghStart: () => { const p = app.find((e) => /\bgh-start\b/.test(e.className))[0]; return p && { shown: !p.hidden, on: isOn(p.children[0]) }; },
+    // A key pressed with the focus on target (none: the page itself). Says whether the page took it.
+    docKey(k, target, mods) {
+      const e = Object.assign({ key: k, target: target || document.body, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }, mods || {});
+      (docL.keydown || []).forEach((f) => f(e)); return e.defaultPrevented;
+    },
+    // Full size: the dialog, its buttons by name, and a click on one of them or on a screen's image.
+    zoom: () => document.body.find((e) => e.tagName === 'DIALOG')[0],
+    zoomButton: (name) => document.body.find((e) => e.tagName === 'BUTTON' && e.textContent === name)[0],
+    click: (el) => el.listeners.click.forEach((f) => f({ target: el, preventDefault() {} })),
+    image: (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0].find((e) => e.className === 'shot-img')[0],
+    active: () => active,
+    textarea: (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0].find((e) => e.tagName === 'TEXTAREA')[0],
+    shownScreens: () => app.find((e) => e.tagName === 'ARTICLE' && /^screen-/.test(e.id) && !e.hidden).map((e) => e.id),
+    // One entry of a list (the nav labelled Cards or Screens): who left something there, as written, its dot classes,
+    // whether it says Not seen by you, and whether the filter shows it.
+    entry(list, href) {
+      const nav = app.find((e) => e.tagName === 'NAV' && e.attrs['aria-label'] === list)[0];
+      const li = nav.find((e) => e.tagName === 'LI' && e.children[0].href === href)[0];
+      const who = li.find((e) => e.className === 'wholine')[0], unseen = li.find((e) => e.className === 'unseen')[0];
+      return { who: who.hidden ? '' : who.textContent, dots: li.find((e) => /^dot /.test(e.className)).map((e) => e.className), unseen: !unseen.hidden, shown: !li.hidden };
+    },
+    only(list, on) {
+      const nav = app.find((e) => e.tagName === 'NAV' && e.attrs['aria-label'] === list)[0], box = nav.find((e) => e.tagName === 'INPUT' && e.type === 'checkbox')[0];
+      box.checked = on; box.listeners.change.forEach((f) => f({ target: box, stopPropagation() {} }));
+    }
   };
 }
 const tick = () => new Promise((r) => setTimeout(r, 5));
@@ -81,6 +202,8 @@ const people = () => ({
   alex: { name: 'Alex', submittedAt: '2026-11-30T10:00:00.000Z', answers: { SYS1: { pick: '', note: 'times1 ccccccc C1:' + t36(100), rev: 1 }, C1: a('Keep as designed', 'alex note') } }
 });
 const strip = (answers) => { const o = {}; for (const k of Object.keys(answers)) if (k !== 'SYS1') o[k] = answers[k]; return o; };
+// A browser where this name was chosen before.
+const asWho = (page, who) => ({ ['design-review:' + JSON.parse(page.DATA).id]: JSON.stringify({ who, drafts: {} }) });
 
 let failed = 0;
 async function check(name, fn) { try { await fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } }
@@ -103,13 +226,106 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   await check('Someone else: a card answered before the name is typed is the only answer Robin gets', async () => {
     const docs = people(), p = load(docs, {}); await tick();
     p.setName('Sam'); await tick();
-    p.setName('*'); await tick();
-    assert.deepStrictEqual([p.shown('C1'), p.shown('D1')], [BLANK, BLANK], 'with no name typed yet the cards are blank');
+    p.setName(''); await tick();
+    assert.deepStrictEqual([p.shown('C1'), p.shown('D1')], [BLANK, BLANK], 'with no name the cards are blank');
     p.pick('C1', 'Discuss'); await tick();
+    p.typeName('Robin', false); await tick();
+    assert.deepStrictEqual(p.shown('C1'), { pick: 'Discuss', note: '' }, 'typing a name moves nothing');
     p.typeName('Robin'); await tick();
     p.submit(); await tick(); await tick();
     assert.ok(docs.robin, 'Robin\'s answers are saved');
     assert.deepStrictEqual(strip(docs.robin.answers), { C1: a('Discuss', '') });
+  });
+
+  // Who are you (Task 13). The first visit asks, with a button per reviewer, Someone else and Just reading. A name is
+  // committed by nameEvent('change'), so the answers made with no name follow it. The browser keeps the answer.
+  await check('the first visit asks; the focus starts on the first name, and a name commits, opens that person\'s work and is kept', async () => {
+    const docs = {}, store = {}, p = load(docs, store, PARTS); await tick();
+    assert.deepStrictEqual([p.ask.open, p.askNames()], [true, ['Alex', 'Sam', 'Robin', 'Use this name', 'Just reading']]);
+    assert.strictEqual(p.active(), p.askButton('Alex'), 'the focus is on the first name');
+    p.setName('Robin'); await tick();
+    assert.deepStrictEqual([p.ask.open, p.answeringAs(), p.reopen.textContent, p.selected()], [false, 'Answering as Robin', 'Not you?', 'screens']);
+    const again = load(docs, store, PARTS); await tick();
+    assert.deepStrictEqual([again.ask.open, again.answeringAs(), again.selected()], [false, 'Answering as Robin', 'screens'], 'a reload does not ask again');
+  });
+  await check('answers made before a name follow the name chosen, and a change to another name moves nothing', async () => {
+    const docs = {}, p = load(docs, {}); await tick();
+    p.esc(); await tick();
+    assert.deepStrictEqual([p.ask.open, p.answeringAs()], [false, 'No name chosen yet.']);
+    p.pick('C1', 'Accept'); p.type('C1', 'before a name'); await tick();
+    p.setName('Sam'); await tick();
+    assert.deepStrictEqual(p.shown('C1'), { pick: 'Accept', note: 'before a name' });
+    p.setName('Alex'); await tick();
+    assert.deepStrictEqual(p.shown('C1'), BLANK, 'Alex gets nothing of Sam\'s');
+    p.setName('Sam'); await tick();
+    assert.deepStrictEqual(p.shown('C1'), { pick: 'Accept', note: 'before a name' }, 'Sam keeps them');
+  });
+  await check('Just reading is kept; Esc is just reading for this visit only', async () => {
+    const kept = {}, p = load({}, kept); await tick();
+    p.press(p.askButton('Just reading')); await tick();
+    assert.deepStrictEqual([p.ask.open, p.answeringAs(), p.selected()], [false, 'No name chosen yet.', 'start']);
+    assert.strictEqual(load({}, kept).ask.open, false, 'a reload does not ask again');
+    const once = {}, q = load({}, once); await tick();
+    q.esc(); await tick();
+    assert.strictEqual(q.ask.open, false);
+    assert.strictEqual(load({}, once).ask.open, true, 'the next visit asks again');
+  });
+  await check('Not you? reopens the dialog, Esc leaves the name as it was, and Enter in the box commits a typed name', async () => {
+    const p = load({}, asWho(PLAIN, 'Sam')); await tick();
+    assert.deepStrictEqual([p.ask.open, p.answeringAs()], [false, 'Answering as Sam']);
+    p.press(p.reopen);
+    assert.deepStrictEqual([p.ask.open, p.active()], [true, p.askButton('Alex')]);
+    p.esc();
+    assert.deepStrictEqual([p.ask.open, p.answeringAs()], [false, 'Answering as Sam']);
+    p.typeName('Jordan', false);
+    assert.deepStrictEqual([p.ask.open, p.answeringAs()], [true, 'Answering as Sam'], 'typing commits nothing');
+    p.leaveBox(); await tick();
+    assert.deepStrictEqual([p.ask.open, p.answeringAs()], [true, 'Answering as Sam'], 'leaving the box commits nothing');
+    p.typeName('Jordan'); await tick();
+    assert.deepStrictEqual([p.ask.open, p.answeringAs()], [false, 'Answering as Jordan']);
+    p.typeName('sam'); await tick();
+    assert.strictEqual(p.answeringAs(), 'Answering as Sam', 'a typed name on the review is that reviewer');
+  });
+  // Problem 1 and R19: the words follow where Submit saves. The store counts anyone who submits, and so do pasted
+  // answers on a plain page with no store; Google, and GitHub where the store is not live, count only listed reviewers.
+  await check('a name not on the review is told at once, worded by where Submit saves', async () => {
+    const store = "You aren't on the reviewer list. Your answers still count once you submit.", owner = "Your answers count only after the review's owner adds you.";
+    const ways = [['plain, live store', PLAIN, false, store], ['plain, no store', PLAIN, true, store], ['Google', GOOGLE, false, owner],
+      ['GitHub, live store', GITHUB, false, store], ['GitHub, no store', GITHUB, true, owner]];
+    for (const [name, page, noStore, want] of ways) {
+      const p = load({}, {}, page, '', noStore); await tick();
+      assert.strictEqual(p.told('dialog'), '', name + ': nothing before a name is typed');
+      p.typeName('Jordan', false);
+      assert.strictEqual(p.told('dialog'), want, name + ': while typing');
+      p.typeName('Sam', false);
+      assert.strictEqual(p.told('dialog'), '', name + ': a reviewer is told nothing');
+      p.typeName('Jordan'); await tick();
+      assert.deepStrictEqual([p.answeringAs(), p.told('bar')], ['Answering as Jordan', want], name + ': in the bar after');
+      p.setName('Alex'); await tick();
+      assert.strictEqual(p.told('bar'), '', name);
+    }
+  });
+  // Your part: a person asked for the screens only sees the cards read-only, with the reason on each card.
+  await check('Robin, asked for the screens only, sees the cards read-only with the reason on each; her screen note stays open', async () => {
+    const line = "You're asked for the screens only. These decisions are for the others.";
+    const looks = (p, id) => { const c = p.card(id), r = c.find((e) => e.className === 'readonly')[0];
+      return [c.find((e) => e.tagName === 'FIELDSET')[0].disabled === true, c.find((e) => e.tagName === 'TEXTAREA')[0].readOnly === true, r.hidden ? '' : r.textContent]; };
+    const p = load({}, asWho(PARTS, 'Robin'), PARTS); await tick();
+    assert.deepStrictEqual([looks(p, 'c1'), looks(p, 'd1')], [[true, true, line], [true, true, line]]);
+    assert.notStrictEqual(p.textarea('screen-F1').readOnly, true, 'the screen note is open');
+    assert.deepStrictEqual([p.entry('Cards', '#c1').unseen, p.entry('Cards', '#d1').unseen, p.entry('Screens', '#screen-F1').unseen], [false, false, true],
+      'she is asked nothing on the cards, so no card says Not seen by you');
+    p.setName('Sam'); await tick();
+    assert.deepStrictEqual([looks(p, 'c1'), looks(p, 'd1')], [[false, false, ''], [false, false, '']]);
+    assert.strictEqual(p.entry('Cards', '#c1').unseen, true, 'Sam is asked for the cards');
+  });
+  await check('a card note Robin wrote before choosing her name stays open, so she can clear it', async () => {
+    const note = { pick: '', note: 'before a name', rev: 1, t: T, u: true };
+    const p = load({}, { ['design-review:' + JSON.parse(PARTS.DATA).id]: JSON.stringify({ who: '', drafts: { '': { C1: note } } }) }, PARTS); await tick();
+    p.setName('Robin'); await tick();
+    assert.deepStrictEqual([p.textarea('c1').readOnly, p.textarea('c1').value, p.textarea('d1').readOnly], [false, 'before a name', true]);
+    p.type('C1', ''); await tick();
+    assert.deepStrictEqual([p.textarea('c1').readOnly, p.textarea('c1').value], [true, ''], 'cleared, it is read-only like the rest');
   });
 
   // The loss PR 1 exists to stop: two browsers of one person, each touching its own card, both kept.
@@ -131,6 +347,403 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.deepStrictEqual(strip(docs.sam.answers), { D1: a('', 'from B, again') });
     pa = load(docs, storeA); await tick();
     assert.deepStrictEqual([pa.shown('C1'), pa.shown('D1')], [BLANK, { pick: '', note: 'from B, again' }], 'after a reload');
+  });
+
+  // Parts: Robin is asked for the screens only. On the page, as in round, her picks never block or tip a card.
+  await check('Robin, asked for the screens only, never tips a card on the page; her line and the start box show', async () => {
+    const rec = (name, c1, d1) => ({ name, submittedAt: '2026-11-30T10:00:00.000Z', answers: { C1: a(c1, ''), D1: a(d1, '') } });
+    const docs = { alex: rec('Alex', 'Accept', 'A: quantities first'), sam: rec('Sam', 'Accept', 'A: quantities first'), robin: rec('Robin', 'Keep as designed', 'B: dollars from day one') };
+    const p = load(docs, {}, PARTS); await tick();
+    const chip = (id) => p.app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0].find((e) => /^chip /.test(e.className))[0].textContent;
+    const round = () => p.app.find((e) => e.className === 'round')[0].children[0].textContent;
+    assert.deepStrictEqual([chip('c1'), chip('d1')], ['Agreed', 'Agreed'], 'Robin\'s other picks do not open the cards');
+    assert.strictEqual(round(), 'All 2 cards are agreed. Tell Claude the review is ready to finalize.');
+    delete docs.robin; p.hear(); await tick();
+    assert.deepStrictEqual([chip('c1'), chip('d1')], ['Agreed', 'Agreed'], 'Robin not submitting keeps nothing waiting');
+    const line = p.app.find((e) => e.className === 'partline')[0];
+    assert.ok(line.hidden, 'no line before a name is chosen');
+    p.setName('Robin'); await tick();
+    assert.deepStrictEqual([line.hidden, line.textContent], [false, 'Look at the screens only.']);
+    p.setName('Sam'); await tick();
+    assert.ok(line.hidden, 'Sam has no line');
+    const box = p.app.find((e) => /\bstartbox\b/.test(e.className))[0].textContent;
+    assert.ok(box.includes('What this is.') && box.includes('Earlier feedback.') && box.includes('What changed.'), box);
+    assert.strictEqual(load({}, {}).app.find((e) => /\bstartbox\b/.test(e.className)).length, 0, 'a page without start has no start box');
+  });
+
+  // Tabs: Start, Decisions and, on a review with screens, Screens. Each tab but Start counts what is left to do.
+  await check('a page without screens has no Screens tab, and with no name it opens on Start', async () => {
+    const p = load({}, {}); await tick();
+    assert.deepStrictEqual(p.tabs(), ['Start', 'Decisions, 2 to do']);
+    assert.deepStrictEqual([p.selected(), p.focusable(), p.shownPanels()], ['start', ['start'], ['panel-start']]);
+    assert.deepStrictEqual(p.app.children.slice(0, 3).map((e) => e.tagName + ' ' + (e.attrs.role || '')), ['DIALOG ', 'HEADER ', 'DIV tablist'], 'who are you, the heading, then the tabs');
+  });
+  await check('Robin, asked for the screens only, opens on Screens; her line is above the tabs and the start box is on Start', async () => {
+    const p = load({}, asWho(PARTS, 'Robin'), PARTS); await tick();
+    assert.deepStrictEqual([p.selected(), p.shownPanels()], ['screens', ['panel-screens']]);
+    assert.deepStrictEqual(p.tabs(), ['Start', 'Decisions, none to do', 'Screens, 1 to do']);
+    p.noteOn('screen-F1', 'The checklist needs a skip.'); await tick();
+    assert.strictEqual(p.tabs()[2], 'Screens, none to do');
+    assert.ok(p.app.children.filter((e) => e.tagName === 'HEADER')[0].find((e) => e.className === 'partline' && !e.hidden).length === 1, 'the part line is in the heading');
+    const start = p.app.find((e) => e.id === 'panel-start')[0];
+    assert.strictEqual(start.find((e) => /\bstartbox\b/.test(e.className)).length, 1, 'the start box is on Start');
+  });
+  await check('Sam opens on Decisions, and a pick lowers its count', async () => {
+    const p = load({}, asWho(PARTS, 'Sam'), PARTS); await tick();
+    assert.deepStrictEqual([p.selected(), p.tabs()[1]], ['decisions', 'Decisions, 2 to do']);
+    p.pick('C1', 'Accept'); await tick();
+    assert.strictEqual(p.tabs()[1], 'Decisions, 1 to do');
+  });
+  await check('Left, Right, Home and End move between tabs, only the selected one takes Tab, and the address follows', async () => {
+    const p = load({}, asWho(PARTS, 'Sam'), PARTS); await tick();
+    const steps = [['ArrowRight', 'screens'], ['ArrowRight', 'start'], ['ArrowLeft', 'screens'], ['Home', 'start'], ['End', 'screens'], ['ArrowLeft', 'decisions']];
+    steps.forEach(([k, want]) => {
+      p.key(k);
+      assert.deepStrictEqual([p.selected(), p.focusable(), p.shownPanels(), p.location.hash], [want, [want], ['panel-' + want], '#' + want], k);
+    });
+    p.clickTab('start');
+    assert.deepStrictEqual([p.selected(), p.location.hash], ['start', '#start']);
+  });
+  await check('the address opens its tab: #decisions is the tab even with a group of that id, a card or a screen opens its own', async () => {
+    assert.strictEqual(load({}, {}, PLAIN, '#decisions').selected(), 'decisions');
+    assert.strictEqual(load({}, {}, PLAIN, '#c1').selected(), 'decisions');
+    assert.strictEqual(load({}, {}, PLAIN, '#screens').selected(), 'start', 'no Screens tab on a page without screens');
+    assert.strictEqual(load({}, asWho(PARTS, 'Sam'), PARTS, '#screen-F1').selected(), 'screens');
+    assert.strictEqual(load({}, asWho(PARTS, 'Robin'), PARTS, '#plan').selected(), 'start');
+  });
+
+  // One screen at a time. Left and Right move between screens while Screens is open, never in a text field, a tab
+  // the tab list took the key for, or another tab. The address follows.
+  await check('one screen is shown, and Left and Right move between screens only on the Screens tab', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#screens'); await tick();
+    assert.deepStrictEqual(p.shownScreens(), ['screen-F1']);
+    assert.strictEqual(p.docKey('ArrowLeft'), false, 'nothing before the first');
+    assert.strictEqual(p.docKey('ArrowRight'), true);
+    assert.deepStrictEqual([p.shownScreens(), p.location.hash], [['screen-F2'], '#screen-F2']);
+    p.docKey('ArrowRight'); p.docKey('ArrowRight');
+    assert.deepStrictEqual(p.shownScreens(), ['screen-F3'], 'the last one stays');
+    p.docKey('ArrowLeft');
+    assert.deepStrictEqual(p.shownScreens(), ['screen-F2']);
+    assert.strictEqual(p.docKey('ArrowLeft', p.textarea('screen-F2')), false, 'not in a text field');
+    assert.strictEqual(p.docKey('ArrowLeft', undefined, { shiftKey: true }), false, 'not with Shift');
+    p.docKey('ArrowLeft', undefined, { defaultPrevented: true });
+    assert.deepStrictEqual(p.shownScreens(), ['screen-F2'], 'not when the tab list took it');
+    p.clickTab('decisions');
+    assert.strictEqual(p.docKey('ArrowLeft'), false, 'not on another tab');
+    assert.deepStrictEqual(p.shownScreens(), ['screen-F2']);
+  });
+  // Full size moves between screens too: its Previous and Next, and Left and Right. Shift with them scrolls sideways.
+  // A button that turns off hands the focus to the other one, and closing puts it on the screen's image.
+  await check('full size: Previous, Next and the arrow keys move between screens, and closing returns to the image', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#screens'); await tick();
+    p.click(p.image('screen-F1'));
+    const z = p.zoom(), body = z.find((e) => e.className === 'zoom-body')[0], title = z.find((e) => e.tagName === 'H3')[0];
+    assert.deepStrictEqual([z.open, title.textContent, p.zoomButton('Previous').disabled], [true, 'First', true]);
+    p.click(p.zoomButton('Next'));
+    assert.deepStrictEqual([title.textContent, p.shownScreens(), p.location.hash], ['Second', ['screen-F2'], '#screen-F2']);
+    body.clientWidth = 300; body.scrollLeft = 0;
+    assert.strictEqual(p.docKey('ArrowRight', body, { shiftKey: true }), true);
+    assert.deepStrictEqual([body.scrollLeft, title.textContent], [100, 'Second'], 'Shift scrolls sideways and stays on the screen');
+    p.docKey('ArrowLeft', body);
+    assert.deepStrictEqual([title.textContent, p.shownScreens()], ['First', ['screen-F1']]);
+    p.docKey('ArrowRight', body);
+    p.zoomButton('Next').focus(); p.click(p.zoomButton('Next'));
+    assert.deepStrictEqual([title.textContent, p.zoomButton('Next').disabled, p.active()], ['Third', true, p.zoomButton('Previous')], 'Next turned off: the focus is on Previous');
+    p.click(p.zoomButton('Close'));
+    assert.deepStrictEqual([z.open, p.shownScreens(), p.active()], [false, ['screen-F3'], p.image('screen-F3')]);
+  });
+  await check('an address naming a screen opens that one', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#screen-F3'); await tick();
+    assert.deepStrictEqual([p.selected(), p.shownScreens()], ['screens', ['screen-F3']]);
+  });
+
+  // Who answered what: each entry of both lists names everyone who left a pick or a note there, each with a dot in
+  // their color, in reviewer order. Not seen by you where the reviewer has nothing there, sent or not.
+  await check('each list names who left something, and says Not seen by you where the reviewer left nothing', async () => {
+    const docs = { alex: { name: 'Alex', answers: { C1: a('Accept', ''), F2: a('', 'alex on F2') } }, sam: { name: 'Sam', answers: { C1: a('Accept', '') } } };
+    const p = load(docs, asWho(SHOTS, 'Sam'), SHOTS); await tick();
+    assert.deepStrictEqual(p.entry('Cards', '#c1'), { who: 'A Alex, S Sam', dots: ['dot person-1', 'dot person-2'], unseen: false, shown: true });
+    assert.deepStrictEqual(p.entry('Cards', '#d1'), { who: '', dots: [], unseen: true, shown: true });
+    assert.deepStrictEqual(p.entry('Screens', '#screen-F2'), { who: 'A Alex', dots: ['dot person-1'], unseen: true, shown: true });
+    assert.deepStrictEqual(p.entry('Screens', '#screen-F1'), { who: '', dots: [], unseen: true, shown: true });
+    p.noteOn('screen-F2', 'sam on F2'); await tick();
+    assert.strictEqual(p.entry('Screens', '#screen-F2').unseen, false, 'a note not sent yet is something from you');
+    p.submit(); await tick(); await tick();
+    assert.strictEqual(p.entry('Screens', '#screen-F2').who, 'A Alex, S Sam', 'once saved, the name is listed');
+  });
+  await check('Only ones not seen by you hides, in its own list, the entries the reviewer has something on', async () => {
+    const docs = { sam: { name: 'Sam', answers: { C1: a('Accept', ''), F2: a('', 'sam on F2') } } };
+    const p = load(docs, asWho(SHOTS, 'Sam'), SHOTS); await tick();
+    p.only('Screens', true);
+    assert.deepStrictEqual(['#screen-F1', '#screen-F2', '#screen-F3'].map((h) => p.entry('Screens', h).shown), [true, false, true]);
+    assert.deepStrictEqual(['#c1', '#d1'].map((h) => p.entry('Cards', h).shown), [true, true], 'the other list is not filtered');
+    p.only('Cards', true);
+    assert.deepStrictEqual(['#c1', '#d1'].map((h) => p.entry('Cards', h).shown), [false, true]);
+    p.only('Screens', false);
+    assert.deepStrictEqual(['#screen-F1', '#screen-F2', '#screen-F3'].map((h) => p.entry('Screens', h).shown), [true, true, true]);
+  });
+
+  // M3: on a page with Google and GitHub, an answer sent on GitHub is not said to have gone to Google.
+  await check('Google and GitHub, no store: after Submit on GitHub, the line names the issue, not Google', async () => {
+    const kept = asWho(BOTH, 'Sam'), p = load({}, kept, BOTH, '', true, { clipboard: true }); await tick();
+    p.pick('C1', 'Accept'); await tick();
+    p.submitGh(); await tick();
+    const again = load({}, kept, BOTH, '', true); await tick();
+    assert.deepStrictEqual(again.sendState(), { label: 'Send again', on: true, line: "Sent. This view can't show saved answers, so check that your comment is on the issue." });
+  });
+  // M4: a card Robin can't answer never asks her to choose again; a pick she made before choosing her name stays open
+  // while it is unsent, as her note does, so she can change or clear it.
+  await check('Robin: no "choose again" on a card she can\'t answer, and her own unsent pick stays open', async () => {
+    const id = JSON.parse(PARTS.DATA).id, key = 'design-review:' + id;
+    const old = load({}, { [key]: JSON.stringify({ who: 'Robin', drafts: { robin: { C1: { pick: 'Accept', note: '', rev: 7, t: T } } } }) }, PARTS); await tick();
+    assert.strictEqual(old.card('c1').find((e) => e.className === 'changed')[0].hidden, true, 'no "choose again" for Robin');
+    const p = load({}, { [key]: JSON.stringify({ who: '', drafts: { '': { C1: { pick: 'Accept', note: '', rev: 1, t: T, u: true } } } }) }, PARTS); await tick();
+    p.setName('Robin'); await tick();
+    const fs = (c) => p.card(c).find((e) => e.tagName === 'FIELDSET')[0].disabled === true;
+    assert.deepStrictEqual([p.shown('C1').pick, fs('c1'), fs('d1')], ['Accept', false, true]);
+    p.pick('C1', ''); await tick();
+    assert.strictEqual(fs('c1'), true, 'cleared, it is read-only like the rest');
+  });
+  // M5: Left and Right move screens from the list's filter box too: only a field that takes typing keeps them.
+  await check('the arrow keys move screens with the focus on the filter box', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#screens'); await tick();
+    const box = p.app.find((e) => e.tagName === 'NAV' && e.attrs['aria-label'] === 'Screens')[0].find((e) => e.tagName === 'INPUT' && e.type === 'checkbox')[0];
+    assert.deepStrictEqual([p.docKey('ArrowRight', box), p.shownScreens()], [true, ['screen-F2']]);
+  });
+  // M6: full size starts on the picture, so Up, Down and Page Down scroll it at once.
+  await check('full size opens with the focus on the picture', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#screens'); await tick();
+    p.click(p.image('screen-F1'));
+    assert.strictEqual(p.active(), p.zoom().find((e) => e.className === 'zoom-body')[0]);
+  });
+  // M13: what a name not on the review is told in the bar is said to a screen reader as it appears.
+  await check('the bar\'s words for a name not on the review are a live region, written only when they change', async () => {
+    const p = load({}, {}, PLAIN); await tick();
+    p.typeName('Jordan'); await tick();
+    const t = p.toldEl(), text = t.children[0];
+    assert.deepStrictEqual([t.attrs['aria-live'], p.told('bar')], ['polite', "You aren't on the reviewer list. Your answers still count once you submit."]);
+    p.type('C1', 'a keystroke'); await tick();
+    assert.strictEqual(t.children[0], text, 'a keystroke does not write it again');
+  });
+  // M15: a second tab with no name never erases the name another tab chose: the browser keeps the last name chosen.
+  await check('a tab with no name that saves a keystroke keeps the name another tab chose', async () => {
+    const docs = {}, store = {}, b = load(docs, store); await tick();
+    b.esc(); await tick();
+    const a = load(docs, store); await tick();
+    a.setName('Sam'); await tick();
+    b.type('C1', 'typed in the tab with no name'); await tick();
+    assert.strictEqual(b.answeringAs(), 'No name chosen yet.', 'the tab with no name still has none');
+    const next = load(docs, store); await tick();
+    assert.deepStrictEqual([next.ask.open, next.answeringAs()], [false, 'Answering as Sam']);
+  });
+
+  // The bar (Task 14): fixed at the bottom of the window on every tab, so it is outside the tabs.
+  await check('the bar is outside the tabs, so it is in view on every tab', async () => {
+    const p = load({}, asWho(PLAIN, 'Sam')); await tick();
+    assert.ok(p.app.children.includes(p.bar), 'the bar is one of the page\'s own children');
+    assert.strictEqual(p.app.find((e) => e.attrs.role === 'tabpanel').filter((x) => x.find((e) => e === p.bar).length).length, 0, 'no tab holds it');
+  });
+  // Submit says what it will do (submitState in state.js), on the page's store.
+  await check('Submit: nothing to send, then changes, then a store save that came back the same', async () => {
+    const docs = {}, p = load(docs, asWho(PLAIN, 'Sam')); await tick();
+    assert.deepStrictEqual(p.sendState(), { label: 'Nothing to send yet', on: false, line: '' });
+    p.pick('C1', 'Accept'); await tick();
+    assert.deepStrictEqual(p.sendState(), { label: 'Submit 1 change', on: true, line: '' });
+    p.type('D1', 'a note'); await tick();
+    assert.strictEqual(p.sendState().label, 'Submit 2 changes');
+    p.submit(); await tick(); await tick();
+    assert.deepStrictEqual(strip(docs.sam.answers), { C1: a('Accept', ''), D1: a('', 'a note') });
+    assert.deepStrictEqual(p.sendState(), { label: 'Nothing to send yet', on: false, line: 'Saved' });
+    p.type('D1', 'a newer note'); await tick();
+    assert.deepStrictEqual(p.sendState(), { label: 'Submit 1 change', on: true, line: '' });
+  });
+  await check('Submit: a store save that came back different reads Send again, and sending again saves it', async () => {
+    const docs = {}, raced = { name: 'Sam', submittedAt: '2026-11-30T10:00:00.000Z', answers: { SYS1: { pick: '', note: 'times1 zzzzzzz D1:' + t36(5), rev: 1 }, D1: a('', 'from another browser') } };
+    let race = true;
+    // Another browser's write lands just after this one's and does not hold C1.
+    const afterSet = (id, hear) => { if (!race) return; race = false; setTimeout(() => { docs[id] = JSON.parse(JSON.stringify(raced)); hear(); }, 1); };
+    const kept = asWho(PLAIN, 'Sam'), p = load(docs, kept, PLAIN, '', false, { afterSet, clipboard: true }); await tick();
+    p.pick('C1', 'Accept'); p.submit(); await tick(); await tick();
+    assert.deepStrictEqual(strip(docs.sam.answers), { D1: a('', 'from another browser') }, 'the store lost C1');
+    const differs = { label: 'Send again', on: true, line: 'The saved copy is different from yours. Press Send again.' };
+    assert.deepStrictEqual(p.sendState(), differs);
+    p.copy(); await tick();
+    assert.deepStrictEqual(p.sendState(), differs, 'a warning is never hidden by what the last press said');
+    const again = load(docs, kept, PLAIN); await tick();
+    assert.deepStrictEqual(again.sendState(), differs, 'after a reload: sent to the store and not there is different, never waiting');
+    p.submit(); await tick(); await tick();
+    assert.deepStrictEqual(strip(docs.sam.answers), { C1: a('Accept', ''), D1: a('', 'from another browser') });
+    assert.deepStrictEqual(p.sendState(), { label: 'Nothing to send yet', on: false, line: 'Saved' });
+  });
+  // Google: the link is made ahead. The page cannot see whether Google saved it, so after the link is followed Submit
+  // stays on as Send again.
+  await check('Google: an off link has no address; after following the link, Send again, and the line says what is known', async () => {
+    for (const [noStore, want] of [[false, 'Sent. Waiting to appear'], [true, "Sent. This view can't show saved answers, so check that Google's tab said Saved."]]) {
+      const p = load({}, asWho(GOOGLE, 'Sam'), GOOGLE, '', noStore); await tick();
+      assert.deepStrictEqual(p.sendState(), { label: 'Nothing to send yet', on: false, line: '' });
+      assert.deepStrictEqual([p.submitEl().attrs.href, p.submitEl().attrs['aria-disabled']], [undefined, 'true'], 'off: no address');
+      p.pick('C1', 'Accept'); await tick();
+      assert.deepStrictEqual(p.sendState(), { label: 'Submit 1 change', on: true, line: '' });
+      const link = p.submitEl().attrs.href;
+      assert.ok(/^https:\/\/example\.test\/macros\/s\/x\/exec\?z=0&d=/.test(link), 'the link is ready: ' + link);
+      p.submit(); await tick();
+      assert.deepStrictEqual(p.sendState(), { label: 'Send again', on: true, line: want }, noStore ? 'no store' : 'live store');
+      assert.strictEqual(p.submitEl().attrs.href, link, 'the same link stays ready');
+    }
+  });
+  // I3: the link is made again after each keystroke. The bar says nothing about it, so its height does not change.
+  await check('Google: typing makes no line in the bar while the link is made again', async () => {
+    const p = load({}, asWho(GOOGLE, 'Sam'), GOOGLE, '', true); await tick();
+    p.pick('C1', 'Accept'); await tick();
+    p.type('C1', 'a'); p.type('C1', 'ab');
+    assert.deepStrictEqual(p.sendState(), { label: 'Submit 1 change', on: true, line: '' }, 'straight after a keystroke');
+    await tick();
+    assert.deepStrictEqual(p.sendState(), { label: 'Submit 1 change', on: true, line: '' }, 'once the link is ready');
+  });
+  await check('GitHub: once the comment is copied, Send again on GitHub; with a live store it is a second way to send', async () => {
+    const p = load({}, asWho(GITHUB, 'Sam'), GITHUB, '', true, { clipboard: true }); await tick();
+    assert.deepStrictEqual([p.submitEl().hidden, p.sendState('gh')], [true, { label: 'Nothing to send yet', on: false, line: '' }]);
+    assert.strictEqual(p.gh.attrs.href, undefined, 'off: no address');
+    p.pick('C1', 'Accept'); await tick();
+    assert.deepStrictEqual(p.sendState('gh'), { label: 'Submit 1 change on GitHub', on: true, line: '' });
+    assert.strictEqual(p.gh.short, 'Submit 1 change', 'a phone shows it without "on GitHub", so the bar keeps two rows');
+    assert.strictEqual(p.gh.attrs.href, 'https://github.com/o/r/issues/1#new_comment_field');
+    p.submitGh(); await tick();
+    assert.deepStrictEqual(p.sendState('gh'), { label: 'Send again on GitHub', on: true, line: 'Copied. Paste it as a comment on the issue that just opened, and press Comment.' });
+    const live = load({}, asWho(GITHUB, 'Sam'), GITHUB); await tick();
+    assert.deepStrictEqual([live.submitEl().hidden, live.sendState('gh').label, live.sendState('gh').on], [false, 'Submit on GitHub', false], 'off with Submit');
+    live.pick('C1', 'Accept'); await tick();
+    assert.deepStrictEqual([live.sendState().label, live.sendState('gh').label, live.sendState('gh').on], ['Submit 1 change', 'Submit on GitHub', true]);
+  });
+  // A failure, or a next step to take, shows with any warning. Only a plain success note gives way to one.
+  await check('a failed save shows with the warning that this browser keeps nothing', async () => {
+    const p = load({}, asWho(PLAIN, 'Sam'), PLAIN, '', false, { blockStorage: true, failSet: true }); await tick();
+    p.pick('C1', 'Accept'); await tick();
+    assert.deepStrictEqual(p.sendState(), { label: 'Submit 1 change', on: true, line: 'This browser is not keeping your answers.' });
+    p.submit(); await tick(); await tick();
+    assert.strictEqual(p.sendState().line, 'Could not save. Try Submit again in a moment. This browser is not keeping your answers.', 'after the failed save');
+  });
+  await check('GitHub\'s paste instruction shows with the warning that the Google link is too long', async () => {
+    const p = load({}, asWho(BOTH, 'Sam'), BOTH, '', true, { clipboard: true }); await tick();
+    const long = (n) => require('crypto').randomBytes(n).toString('base64').slice(0, n);
+    p.type('C1', long(3500)); p.type('D1', long(3500)); await tick(); await tick();
+    const tooLong = 'Too long to send this way. Use Submit on GitHub, or Copy answers.';
+    assert.strictEqual(p.sendState().line, tooLong, 'before copying');
+    p.submitGh(); await tick();
+    assert.strictEqual(p.sendState().line, 'Copied. Paste it as a comment on the issue that just opened, and press Comment. ' + tooLong, 'after copying');
+  });
+  await check('a note from the last press shows when no warning applies', async () => {
+    const p = load({}, asWho(PLAIN, 'Sam'), PLAIN, '', false, { clipboard: true }); await tick();
+    p.pick('C1', 'Accept'); await tick();
+    p.copy(); await tick();
+    assert.strictEqual(p.sendState().line, 'Copied.');
+  });
+  await check('sent on GitHub from a store page: after a reload it still waits to appear', async () => {
+    const kept = asWho(GITHUB, 'Sam'), p = load({}, kept, GITHUB, '', false, { clipboard: true }); await tick();
+    p.pick('C1', 'Accept'); await tick();
+    p.submitGh(); await tick();
+    const again = load({}, kept, GITHUB); await tick();
+    assert.deepStrictEqual(again.sendState(), { label: 'Send again', on: true, line: 'Sent. Waiting to appear' });
+  });
+  await check('with no way to send, an answer marked sent is still one to copy', async () => {
+    const id = JSON.parse(PLAIN.DATA).id, e = { pick: 'Accept', note: '', rev: 1, t: T + 9, u: true, s: T + 9 };
+    const p = load({}, { ['design-review:' + id]: JSON.stringify({ who: 'Sam', drafts: { sam: { C1: e } } }) }, PLAIN, '', true); await tick();
+    assert.deepStrictEqual([p.copyEl().long, p.copyEl().disabled === true, p.sendState().line], ['Copy answers', false, '1 change to copy.']);
+  });
+  // M1: the page says "press Copy answers", so the button is called that, and it is never off: copying is always safe.
+  await check('with no way to send, Copy answers keeps its name and stays on, even with every answer seen saved', async () => {
+    const id = JSON.parse(PLAIN.DATA).id, seen = { pick: 'Accept', note: '', rev: 1, t: T + 9 };
+    const p = load({}, { ['design-review:' + id]: JSON.stringify({ who: 'Sam', drafts: { sam: { C1: seen } } }) }, PLAIN, '', true); await tick();
+    assert.deepStrictEqual([p.copyEl().long, p.copyEl().short, p.copyEl().disabled === true, p.sendState().line], ['Copy answers', 'Copy answers', false, '']);
+  });
+  // R21: the second way to send, Submit on GitHub, also shows on Start, where a phone shows it in place of the bar's.
+  await check('a second GitHub button is also on Start, on and off with Submit; none there when GitHub is the way to send', async () => {
+    const p = load({}, asWho(GITHUB, 'Sam'), GITHUB); await tick();
+    assert.deepStrictEqual(p.ghStart(), { shown: true, on: false });
+    assert.ok(/\bsecond\b/.test(p.gh.className), 'the bar\'s is marked second');
+    p.pick('C1', 'Accept'); await tick();
+    assert.deepStrictEqual(p.ghStart(), { shown: true, on: true });
+    const q = load({}, asWho(GITHUB, 'Sam'), GITHUB, '', true); await tick();
+    assert.deepStrictEqual([q.ghStart().shown, /\bsecond\b/.test(q.gh.className)], [false, false]);
+    assert.strictEqual(load({}, asWho(PLAIN, 'Sam')).ghStart(), undefined, 'a plain page has none');
+  });
+  // Previous and Next for the tab that is open.
+  await check('Previous and Next: on Start Previous is off and Next opens the reviewer\'s own tab', async () => {
+    const p = load({}, asWho(PARTS, 'Sam'), PARTS, '#start'); await tick();
+    assert.deepStrictEqual([p.selected(), p.nav()], ['start', [false, true]]);
+    p.press(p.navBtn('next'));
+    assert.deepStrictEqual([p.selected(), p.location.hash], ['decisions', '#decisions']);
+    const r = load({}, asWho(PARTS, 'Robin'), PARTS, '#start'); await tick();
+    r.press(r.navBtn('next'));
+    assert.strictEqual(r.selected(), 'screens', 'Robin is asked for the screens');
+  });
+  await check('Previous and Next step through the cards on Decisions and the screens on Screens; one turned off hands the focus over', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#decisions'); await tick();
+    assert.deepStrictEqual(p.nav(), [false, true]);
+    p.press(p.navBtn('next'));
+    assert.deepStrictEqual([p.location.hash, p.nav()], ['#c1', [false, true]]);
+    p.navBtn('next').focus(); p.press(p.navBtn('next'));
+    assert.deepStrictEqual([p.location.hash, p.nav(), p.active()], ['#d1', [true, false], p.navBtn('prev')]);
+    p.press(p.navBtn('prev'));
+    assert.deepStrictEqual([p.location.hash, p.nav()], ['#c1', [false, true]]);
+    p.clickTab('screens');
+    assert.deepStrictEqual([p.shownScreens(), p.nav()], [['screen-F1'], [false, true]]);
+    p.press(p.navBtn('next')); p.press(p.navBtn('next'));
+    assert.deepStrictEqual([p.shownScreens(), p.nav(), p.location.hash], [['screen-F3'], [true, false], '#screen-F3']);
+    p.docKey('ArrowLeft');
+    assert.deepStrictEqual([p.shownScreens(), p.nav()], [['screen-F2'], [true, true]], 'the arrow keys keep the bar in step');
+  });
+  // I2: on a phone the bar keeps two rows of controls in every state. The name is on one line, cut with an ellipsis
+  // when long, and given in full to screen readers and on hover. With no name, the button and the words have short forms.
+  await check('the name in the bar: given in full on hover; with no name, short forms for a phone', async () => {
+    const p = load({}, {}, PLAIN); await tick();
+    p.esc(); await tick();
+    const short = (e) => e.find((x) => x.attrs['aria-hidden'] === 'true' && /\bshort\b/.test(x.className)).map((x) => x.textContent);
+    assert.deepStrictEqual([p.reopen.long, short(p.reopen), p.answeringAs(), short(p.asEl()), p.asEl().title || ''], ['Choose your name', ['Choose'], 'No name chosen yet.', ['No name'], '']);
+    p.typeName('Christopher Columbus-Smith'); await tick();
+    assert.deepStrictEqual([p.reopen.textContent, p.answeringAs(), p.asEl().title], ['Not you?', 'Answering as Christopher Columbus-Smith', 'Answering as Christopher Columbus-Smith']);
+  });
+  // R23: a window under 560 px tall (browser zoom gives one) keeps one row of buttons in the bar. Who is answering, the
+  // line and Previous and Next move to a block at the top of the open tab, under the tabs. Nothing is hidden.
+  await check('a short window: the bar keeps Submit and Copy, and the rest moves to the top of the tab', async () => {
+    const parts = (el) => el.find((e) => /\b(notyou|barprev|barnext|bar-line|submit|copy|as)\b/.test(e.className)).map((e) => e.className.split(' ').filter((c) => /^(notyou|barprev|barnext|bar-line|submit|copy|as)$/.test(c))[0]);
+    const topOf = (p) => p.app.find((e) => /\bbar-top\b/.test(e.className))[0];
+    const tall = load({}, asWho(PLAIN, 'Sam'), PLAIN, '#decisions'); await tick();
+    assert.deepStrictEqual([parts(tall.bar).sort(), topOf(tall).hidden, parts(topOf(tall))], [['as', 'bar-line', 'barnext', 'barprev', 'copy', 'notyou', 'submit'], true, []], 'a tall window: all in the bar');
+    const p = load({}, asWho(PLAIN, 'Sam'), PLAIN, '#decisions', false, { short: true }); await tick();
+    const top = topOf(p);
+    assert.deepStrictEqual([parts(p.bar).sort(), top.hidden, parts(top).sort()], [['copy', 'submit'], false, ['as', 'bar-line', 'barnext', 'barprev', 'notyou']]);
+    const kids = p.app.children, at = kids.indexOf(top);
+    assert.ok(at > 0 && kids[at - 1].attrs.role === 'tablist' && /^DIV/.test(kids[at + 1].tagName) && kids[at + 1].find((e) => e.attrs.role === 'tabpanel').length, 'under the tabs, above the open tab');
+    assert.strictEqual(p.answeringAs(), 'Answering as Sam');
+    p.pick('C1', 'Accept'); p.submit(); await tick(); await tick();
+    assert.deepStrictEqual(p.sendState(), { label: 'Nothing to send yet', on: false, line: 'Saved' }, 'the line is still said, at the top');
+    p.press(p.navBtn('next'));
+    assert.strictEqual(p.location.hash, '#c1', 'Previous and Next still work from the top');
+  });
+  // A failure note must not sit out of view at the top of the tab: on a short window it stays in the bar with Submit until it clears.
+  await check('a short window: a failure note stays in the bar beside Submit, and goes back to the top when it clears', async () => {
+    const parts = (el) => el.find((e) => /\b(notyou|barprev|barnext|bar-line|submit|copy|as)\b/.test(e.className)).map((e) => e.className.split(' ').filter((c) => /^(notyou|barprev|barnext|bar-line|submit|copy|as)$/.test(c))[0]);
+    const topOf = (p) => p.app.find((e) => /\bbar-top\b/.test(e.className))[0];
+    const p = load({}, asWho(PLAIN, 'Sam'), PLAIN, '#decisions', false, { short: true, failSet: true }); await tick();
+    const later = () => new Promise((r) => setTimeout(r, 80));
+    p.pick('C1', 'Accept'); p.submit(); await tick(); await tick(); await later();
+    assert.deepStrictEqual([parts(p.bar), parts(topOf(p))], [['bar-line', 'submit', 'copy'], ['as', 'notyou', 'barprev', 'barnext']], 'the note is in the bar, directly before Submit');
+    assert.ok(/^Could not save/.test(p.sendState().line), 'the failure is said');
+    p.pick('C1', 'Discuss'); await tick(); await later();
+    assert.deepStrictEqual([parts(p.bar), parts(topOf(p))], [['submit', 'copy'], ['as', 'notyou', 'bar-line', 'barprev', 'barnext']], 'after it clears');
+  });
+  await check('the bar steps aside while a text field has the focus on a touch screen, and comes back after', async () => {
+    const p = load({}, asWho(PLAIN, 'Sam'), PLAIN, '#decisions', false, { coarse: true }); await tick();
+    p.focusIn(p.textarea('c1'));
+    assert.strictEqual(p.barAway(), true, 'a note box');
+    p.focusOut(p.textarea('c1'));
+    assert.strictEqual(p.barAway(), false, 'after');
+    p.focusIn(p.card('c1').find((e) => e.tagName === 'INPUT' && e.type === 'radio')[0]);
+    assert.strictEqual(p.barAway(), false, 'an option takes no typing');
+    const m = load({}, asWho(PLAIN, 'Sam'), PLAIN, '#decisions'); await tick();
+    m.focusIn(m.textarea('c1'));
+    assert.strictEqual(m.barAway(), false, 'not with a mouse');
   });
 
   process.exit(failed ? 1 : 0);

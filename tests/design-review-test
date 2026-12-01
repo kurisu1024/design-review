@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests skills/design-review/page/build.mjs: the review.json contract, the built page, the issue comment and the
-# round tally (when a card counts as agreed). The page applies the same tally rule in the browser.
+# round tally (when a card counts as agreed, and who counts). The page applies the same tally rule (state.js).
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 b=skills/design-review/page/build.mjs; ex=skills/design-review/page/review.example.json
@@ -103,5 +103,72 @@ cat "$tmp/paste.txt" "$tmp/p1.txt" >"$tmp/two.txt"
 ok "two data lines in one paste are refused" 'refused "$tmp/two.txt" "2 DATA lines"'
 sed 's/"rev":1}}}$/"rev":1/' "$tmp/paste.txt" >"$tmp/cut.txt"
 ok "a cut-off data line is refused" 'refused "$tmp/cut.txt" "DATA line"'
+
+# parts: Robin is asked for the screens only. Her picks are kept and listed, and never block or tip a card.
+mkdir -p "$tmp/pt/screens"; printf 'png' >"$tmp/pt/screens/F1.png"; pr="$tmp/pt/review.json"
+jq '.reviewers += ["Robin"] | .parts={"Robin":{"asks":"screens","line":"Look at the screens only."}}
+  | .screens={items:[{id:"F1",title:"A screen",image:"screens/F1.png"}]}
+  | .start={what:"What this is.",settled:["Earlier feedback."],changed:["What changed."]}
+  | .issueUrl="https://github.com/acme/app/issues/42" | .github={"Alex":"alexdev","Robin":"robindev"}' "$ex" >"$pr"
+robin(){ # dir, C1 pick, D1 pick, [D1 note]
+  printf '{"name":"Robin","answers":{"SYS1":{"pick":"","note":"times1 rrrrrrr","rev":1},"C1":{"pick":"%s","rev":1},"D1":{"pick":"%s","note":"%s","rev":1}}}' "$2" "$3" "${4:-}" >"$1/reviewers/robin.json"; }
+answers "$tmp/a" "Accept" "A: quantities first" "Accept" "A: quantities first"
+robin "$tmp/a" "Keep as designed" "B: dollars from day one" "Too early for dollars."
+node "$b" round "$pr" "$tmp/a" >"$tmp/round" 2>&1
+ok "a screens-only reviewer's other picks do not block agreement" '[ "$(tail -1 "$tmp/round")" = "RESULT: CONSENSUS agreed=2 open=0 waiting=0 cards=2" ]'
+ok "and her picks are listed as not counted" 'grep -qxF "Not counted, asked for screens only: Robin picked C1 \"Keep as designed\"; D1 \"B: dollars from day one\"." "$tmp/round"'
+ok "the table has columns for the people who count only" 'grep -qxF "| Card | Title | Alex | Sam | Status |" "$tmp/round"'
+ok "her notes count like anyone's" 'grep -qxF -- "- **D1, Robin:** Too early for dollars." "$tmp/round"'
+ok "a review with parts and start builds" 'node "$b" build "$pr" -o "$tmp/pt/p.html" >/dev/null 2>&1'
+answers "$tmp/a" "Accept" "A: quantities first" "Accept" "A: quantities first"
+node "$b" round "$pr" "$tmp/a" >"$tmp/round" 2>&1
+ok "Robin not submitting keeps nothing waiting" '[ "$(tail -1 "$tmp/round")" = "RESULT: CONSENSUS agreed=2 open=0 waiting=0 cards=2" ]'
+ok "and she is marked screens only under Not submitted yet" 'grep -qxF "Not submitted yet: Robin (screens only)." "$tmp/round"'
+answers "$tmp/a" "Accept" "A: quantities first" "" ""
+robin "$tmp/a" "Accept" "A: quantities first"
+ok "her pick does not stand in for a counting reviewer who has not answered" '[ "$(node "$b" round "$pr" "$tmp/a" | tail -1)" = "RESULT: OPEN agreed=0 open=0 waiting=2 cards=2" ]'
+
+# Robin's own answers reach her record with the pick by every path: a GitHub comment, a Google row, pasted text.
+# round still does not count the pick.
+R='{"C1":{"pick":"Discuss","note":"","rev":1}}'
+jq -n --arg body "DATA (for import, leave this line as it is): {\"review\":\"issue-0000-example\",\"name\":\"Robin\",\"answers\":$R}" \
+  '[{data:{repository:{issue:{comments:{nodes:[{url:"https://github.com/acme/app/issues/42#issuecomment-9",author:{login:"robindev"},editor:null,createdAt:"2026-11-27T10:00:00Z",updatedAt:"2026-11-27T10:00:00Z",body:$body}]}}}}}]' >"$tmp/rc.json"
+rm -rf "$tmp/ro"; node "$b" github "$pr" "$tmp/rc.json" -o "$tmp/ro" >"$tmp/out" 2>&1
+ok "Robin's GitHub comment is written with the pick" 'grep -q "^WRITE Robin " "$tmp/out" && [ "$(jq -r .answers.C1.pick "$tmp/ro/robin.json")" = "Discuss" ]'
+answers "$tmp/a" "Accept" "A: quantities first" "Accept" "A: quantities first"; cp "$tmp/ro/robin.json" "$tmp/a/reviewers/robin.json"
+ok "and round does not count it" '[ "$(node "$b" round "$pr" "$tmp/a" | tail -1)" = "RESULT: CONSENSUS agreed=2 open=0 waiting=0 cards=2" ]'
+python3 -I - skills/design-review/google "$pr" "$tmp/a/reviewers/robin.json" >"$tmp/out" 2>&1 <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import sync
+review = json.load(open(sys.argv[2]))
+records, problems, _ = sync.check(review, [{"name": "Robin", "savedAt": "2026-11-27T10:00:00.000Z", "answers": {"C1": {"pick": "Discuss", "note": "", "rev": 1}}}])
+json.dump(records["robin"], open(sys.argv[3], "w"))
+print(json.dumps(problems))
+PY
+ok "Robin's Google row is written with the pick" '[ "$(cat "$tmp/out")" = "{}" ] && [ "$(jq -r .answers.C1.pick "$tmp/a/reviewers/robin.json")" = "Discuss" ]'
+ok "and round does not count it either" '[ "$(node "$b" round "$pr" "$tmp/a" | tail -1)" = "RESULT: CONSENSUS agreed=2 open=0 waiting=0 cards=2" ]'
+printf 'Robin\n\nDATA (for import, leave this line as it is): {"review":"issue-0000-example","name":"Robin","answers":%s}\n' "$R" >"$tmp/robin.txt"
+node "$b" enter "$pr" "$tmp/robin.txt" --name Robin -o "$tmp/robin.json" >"$tmp/out" 2>&1
+ok "Robin's pasted text is entered with the pick, and enter says it is not counted" '[ "$(jq -r .answers.C1.pick "$tmp/robin.json")" = "Discuss" ] && grep -qxF "Note: Robin is asked for the screens only. Their picks are kept and not counted." "$tmp/out"'
+
+# check: what a part and the start box may hold
+pbad(){ jq "$1" "$pr" >"$tmp/pt/bad.json"; ! node "$b" build "$tmp/pt/bad.json" -o "$tmp/pt/bad.html" >"$tmp/err" 2>&1 && grep -qF -- "$2" "$tmp/err"; }
+long="$(printf 'x%.0s' $(seq 201))"
+ok "a part for someone not on reviewers is refused" 'pbad ".parts.Pat={asks:\"all\"}" "parts: Pat is not on reviewers"'
+ok "a part that asks for something else is refused" 'pbad ".parts.Robin.asks=\"cards\"" "parts.Robin.asks: \"all\" or \"screens\""'
+ok "a part with no asks is refused" 'pbad ".parts.Robin={line:\"x\"}" "parts.Robin.asks: \"all\" or \"screens\""'
+ok "screens only on a review without screens is refused" 'pbad "del(.screens)" "parts.Robin.asks is \"screens\", but the review has no screens"'
+ok "nobody counting is refused" 'pbad ".parts.Alex={asks:\"screens\"} | .parts.Sam={asks:\"screens\"}" "parts: nobody counts"'
+ok "a line over 200 characters is refused" 'pbad ".parts.Robin.line=\"$long\"" "parts.Robin.line: plain text, at most 200 characters"'
+ok "parts that are not an object are refused" 'pbad ".parts=[]" "parts: maps a reviewer"'
+ok "start without what is refused" 'pbad "del(.start.what)" "start.what: "'
+ok "start lists that are not lists of text are refused" 'pbad ".start.settled=\"one\"" "start.settled: a list of plain text"'
+
+# revoke: the part goes with the reviewer, and the review still builds (Review Focus 5)
+cp "$pr" "$tmp/pt/rv.json"
+node "$b" revoke "$tmp/pt/rv.json" --login robindev >"$tmp/out" 2>&1
+ok "revoking Robin removes her part" 'grep -q "^Revoked Robin" "$tmp/out" && [ "$(jq -c "[.reviewers, has(\"parts\")]" "$tmp/pt/rv.json")" = "[[\"Alex\",\"Sam\"],false]" ]'
+ok "and the review still builds" 'node "$b" build "$tmp/pt/rv.json" -o "$tmp/pt/rv.html" >/dev/null 2>&1'
 
 [ "$bad" = 0 ] && echo "design-review ok" || exit 1

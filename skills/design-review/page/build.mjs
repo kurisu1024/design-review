@@ -8,8 +8,8 @@
 //   node build.mjs invite   <review.json> --name <First name> --login <GitHub login>
 //   node build.mjs revoke   <review.json> --login <GitHub login>
 // `build` and `markdown` refuse a review.json that breaks the contract (see check()). `round` tallies the reviewers'
-// answers read from the page's database and says where each card stands. The page (template.html) applies the same
-// rule in cardState(); change one, change the other. `enter` turns a reviewer's pasted Copy answers text into the
+// answers read from the page's database and says where each card stands, by cardState() in state.js, the rule the page
+// applies too (build inlines it). `enter` turns a reviewer's pasted Copy answers text into the
 // document the page would have saved, for a reviewer whose view could not save. `github` does the same for answers
 // posted as comments on the design issue, counting only listed reviewers' own comments.
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync } from 'node:fs';
@@ -21,7 +21,11 @@ const die = (msg) => { console.error(msg); process.exit(1); };
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 const optValue = (o) => o.value || o.label;
 // The merge rule (merge.js), shared with the page and the Google script. SYS ids are kept for the page's own entries.
-const { readTimes, mergeRecord } = new Function(readFileSync(join(here, 'merge.js'), 'utf8') + '\nreturn { readTimes: readTimes, mergeRecord: mergeRecord };')();
+const { readTimes, mergeRecord, mergeTimeOf } = new Function(readFileSync(join(here, 'merge.js'), 'utf8') + '\nreturn { readTimes: readTimes, mergeRecord: mergeRecord, mergeTimeOf: mergeTimeOf };')();
+// Each person's part and where a card stands (state.js), shared with the page.
+export const { partOf, cardState } = new Function(readFileSync(join(here, 'state.js'), 'utf8') + '\nreturn { partOf: partOf, cardState: cardState };')();
+const screensOnly = (d, name) => partOf(d, name).asks === 'screens';
+const PART_LINE_MAX = 200;
 const SYS_ID = /^SYS[0-9]+$/;
 const ANSWERS_MAX = 199; // the Google script keeps 200 answers, and SYS1 is one of them
 const ISSUE_URL = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/[0-9]+$/;
@@ -93,6 +97,14 @@ function check(d, base) {
       }
     }
   }
+  if (d.parts != null) checkParts(d, need);
+  if (d.start != null) {
+    if (!d.start || typeof d.start !== 'object' || Array.isArray(d.start)) bad.push('start: an object with "what", and optional "settled" and "changed" lists');
+    else {
+      need(typeof d.start.what === 'string' && d.start.what.trim(), 'start.what: one paragraph, what this is and whether it exists today');
+      for (const k of ['settled', 'changed']) need(d.start[k] == null || (Array.isArray(d.start[k]) && d.start[k].every((x) => typeof x === 'string')), `start.${k}: a list of plain text, or leave the field out`);
+    }
+  }
   const ids = new Set();
   for (const g of d.groups || []) {
     need(g.id && g.title, 'a group needs id and title');
@@ -120,6 +132,22 @@ function check(d, base) {
   walk(d, 'review');
   if (bad.length) die(`review.json breaks the page contract:\n- ${bad.join('\n- ')}`);
   return [...ids];
+}
+
+// What each reviewer is asked for: {"<reviewer>": {"asks": "all" | "screens", "line"?}}. A person asked for the
+// screens only never counts toward a card, so a review needs screens for that part, and someone who counts.
+function checkParts(d, need) {
+  const p = d.parts;
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return need(false, 'parts: maps a reviewer\'s first name to {"asks": "all" or "screens", "line": "..."}');
+  for (const [name, x] of Object.entries(p)) {
+    need((d.reviewers || []).includes(name), `parts: ${name} is not on reviewers`);
+    const asks = x && typeof x === 'object' ? x.asks : undefined;
+    need(asks === 'all' || asks === 'screens', `parts.${name}.asks: "all" or "screens"`);
+    if (asks === 'screens') need(d.screens != null, `parts.${name}.asks is "screens", but the review has no screens`);
+    const line = x && typeof x === 'object' ? x.line : undefined;
+    need(line == null || (typeof line === 'string' && line.length <= PART_LINE_MAX), `parts.${name}.line: plain text, at most ${PART_LINE_MAX} characters`);
+  }
+  need(!(d.reviewers || []).length || !(d.reviewers || []).every((r) => screensOnly(d, r)), 'parts: nobody counts; at least one reviewer must be asked for "all"');
 }
 
 // A screen takes a note, never a pick. Its note is stored in the reviewer's answers under the screen's id, so screen ids
@@ -194,25 +222,28 @@ function build(a) {
   const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);
   const json = JSON.stringify(d).replace(/</g, '\\u003c').split(LS).join('\\u2028').split(PS).join('\\u2029');
   // Marked parts (see part()): google, the Google save path, kept with a submitUrl. github, the GitHub save path, kept
-  // with an issueUrl. designurl, the link to the full design. screens, the Screens section.
+  // with an issueUrl. owner, words for a save path that counts only the listed reviewers, kept with either. designurl, the link to the full design. screens, the Screens section.
   let tpl2 = readFileSync(join(here, 'template.html'), 'utf8');
-  for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens]]) tpl2 = part(tpl2, name, !!keep);
+  for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['owner', d.submitUrl || d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens]]) tpl2 = part(tpl2, name, !!keep);
   tpl2 = tpl2.replace('/*__GITHUB_TEXT__*/', () => readFileSync(join(here, 'github-text.js'), 'utf8'));
-  // Every page gets the merge rule and the draft (edit times, taking in the saved answers, joining tabs).
+  // Every page gets the merge rule, the draft (edit times, taking in the saved answers, joining tabs) and the tally.
   tpl2 = tpl2.replace('/*__MERGE_JS__*/', () => readFileSync(join(here, 'merge.js'), 'utf8'));
   tpl2 = tpl2.replace('/*__DRAFT_JS__*/', () => readFileSync(join(here, 'draft.js'), 'utf8'));
+  tpl2 = tpl2.replace('/*__STATE_JS__*/', () => readFileSync(join(here, 'state.js'), 'utf8'));
   const html = tpl2.replace('__TITLE__', () => esc(d.title)).replace('__DATA__', () => json);
   writeFileSync(a.o, html);
   console.log(`Built ${a.o}: ${ids.length} cards, ${d.reviewers.length} reviewers (${d.reviewers.join(', ')}), ${d.addenda.length} addenda, ${(html.length / 1024).toFixed(0)} KB.`);
   if (!d.addenda.length) console.log('Note: no addendum. The research report belongs here: --addendum "Research report=<path>".');
   if (d.submitUrl) console.log('Submit saves to Google: the page opens submitUrl with the answers in the link.');
   if (d.issueUrl) console.log(`Submit on GitHub: reviewers paste their answers as a comment on ${d.issueUrl}. Read them with build.mjs github.`);
-  if (!d.screens) { console.log('Publish with capabilities {"db": {}, "user": {}}.'); return; }
-  // The images are not copied or inlined: each is published as a file of the page, at the path the page asks for.
-  const imgs = screenImages(d);
-  console.log(`Screens: ${imgs.length}. Publish the page with these ${imgs.length} image files, each at its path (the Artifact files map):`);
-  console.log(JSON.stringify(Object.fromEntries(imgs.map((p) => [p, join(base, p)]))));
-  console.log('Publish with capabilities {"db": {}, "user": {}, "comments": {"composer_only": true}}.');
+  if (d.screens) {
+    // The images are not copied or inlined: each is published as a file of the page, at the path the page asks for.
+    const imgs = screenImages(d);
+    console.log(`Screens: ${imgs.length}. Publish the page with these ${imgs.length} image files, each at its path (the Artifact files map):`);
+    console.log(JSON.stringify(Object.fromEntries(imgs.map((p) => [p, join(base, p)]))));
+  }
+  // The same on every publish: leaving capabilities out of a republish keeps the ones the page had, comments included.
+  console.log('Publish with capabilities {"db": {}, "user": {}}.');
 }
 
 // ---- markdown (the issue comment) ----
@@ -282,48 +313,38 @@ function readAnswers(path) {
   }
   return docs;
 }
-export function cardState(card, people, docs) {
-  const waiting = [], stale = [], picks = {}, rev = card.rev || 1;
-  for (const p of people) {
-    const a = docs[p.slug]?.answers?.[card.id];
-    if (!a || !a.pick) { waiting.push(p.name); continue; }
-    if ((a.rev || 1) !== rev || !card.options.some((o) => optValue(o) === a.pick)) { stale.push(p.name); waiting.push(p.name); continue; }
-    (picks[a.pick] ||= []).push(p.name);
-  }
-  const vals = Object.keys(picks);
-  let s;
-  if (vals.length > 1) s = 'open';
-  else if (waiting.length) s = 'waiting';
-  else if (vals.length === 1) s = card.options.find((o) => optValue(o) === vals[0])?.open ? 'open' : 'agreed';
-  else s = 'waiting';
-  return { s, waiting, stale, picks };
-}
 function round(a) {
   const d = load(a._[1]); check(d);
   const docs = readAnswers(a._[2]);
-  const people = d.reviewers.map((n) => ({ slug: slug(n), name: n }));
-  for (const [id, v] of Object.entries(docs)) if (!people.some((p) => p.slug === id)) people.push({ slug: id, name: v.name || id, extra: true });
+  // A person asked for the screens only does not count: no column, never waited on, their picks listed apart.
+  const people = d.reviewers.map((n) => ({ slug: slug(n), name: n, counts: !screensOnly(d, n) }));
+  for (const [id, v] of Object.entries(docs)) if (!people.some((p) => p.slug === id)) people.push({ slug: id, name: v.name || id, extra: true, counts: true });
+  const counting = people.filter((p) => p.counts);
   const cards = d.groups.flatMap((g) => g.cards);
   const n = { agreed: 0, open: 0, waiting: 0 }, rows = [], notes = [], open = [], waitingOn = new Set();
   for (const c of cards) {
     const st = cardState(c, people, docs); n[st.s]++;
     st.waiting.forEach((w) => waitingOn.add(w));
-    rows.push([c.id, c.title, ...people.map((p) => { const x = docs[p.slug]?.answers?.[c.id]; return x?.pick ? (st.stale.includes(p.name) ? `${x.pick} (answered an older version)` : x.pick) : ''; }),
+    rows.push([c.id, c.title, ...counting.map((p) => { const x = docs[p.slug]?.answers?.[c.id]; return x?.pick ? (st.stale.includes(p.name) ? `${x.pick} (answered an older version)` : x.pick) : ''; }),
       st.s === 'agreed' ? 'Agreed' : st.s === 'open' ? '**Not agreed**' : `Waiting on ${st.waiting.join(', ')}`]);
     for (const p of people) { const x = docs[p.slug]?.answers?.[c.id]; if (x?.note) notes.push(`- **${c.id}, ${p.name}:** ${x.note}`); }
     if (st.s === 'open') open.push(`- **${c.id}. ${c.title}:** ${Object.entries(st.picks).map(([v, who]) => `${who.join(' and ')} picked "${v}"`).join('; ')}.`);
   }
   const extra = people.filter((p) => p.extra).map((p) => p.name);
-  const missing = d.reviewers.filter((r) => !docs[slug(r)]);
+  const missing = d.reviewers.filter((r) => !docs[slug(r)]).map((r) => (screensOnly(d, r) ? `${r} (screens only)` : r));
   const done = n.agreed === cards.length;
   const out = [];
   out.push(done ? `**All ${cards.length} cards are agreed.**` : `**${n.agreed} of ${cards.length} agreed, ${n.open} not agreed, ${n.waiting} waiting${waitingOn.size ? ` on ${[...waitingOn].join(', ')}` : ''}.**`, '');
   out.push(`Submitted: ${people.filter((p) => docs[p.slug]).map((p) => `${p.name} (${docs[p.slug].submittedAt || 'no time recorded'}${docs[p.slug].enteredBy ? `, entered by ${docs[p.slug].enteredBy}` : ''})`).join(', ') || 'nobody yet'}.`);
   if (missing.length) out.push(`Not submitted yet: ${missing.join(', ')}.`);
-  const skipped = people.filter((p) => docs[p.slug]).map((p) => [p.name, cards.filter((c) => !docs[p.slug].answers?.[c.id]?.pick).map((c) => c.id)]).filter(([, ids]) => ids.length);
+  const skipped = counting.filter((p) => docs[p.slug]).map((p) => [p.name, cards.filter((c) => !docs[p.slug].answers?.[c.id]?.pick).map((c) => c.id)]).filter(([, ids]) => ids.length);
   for (const [name, ids] of skipped) out.push(`${name} submitted but left ${ids.join(', ')} unanswered.`);
   if (extra.length) out.push(`Also answered, not on the reviewer list: ${extra.join(', ')}. Their picks count: a card is agreed only when everyone who answered picks the same option.`);
-  out.push('', mdTable({ columns: ['Card', 'Title', ...people.map((p) => p.name), 'Status'], rows }), '');
+  for (const p of people.filter((x) => !x.counts && docs[x.slug])) {
+    const picked = cards.filter((c) => docs[p.slug].answers?.[c.id]?.pick).map((c) => `${c.id} "${docs[p.slug].answers[c.id].pick}"`);
+    if (picked.length) out.push(`Not counted, asked for screens only: ${p.name} picked ${picked.join('; ')}.`);
+  }
+  out.push('', mdTable({ columns: ['Card', 'Title', ...counting.map((p) => p.name), 'Status'], rows }), '');
   if (open.length) out.push('### Not agreed', '', ...open, '');
   if (notes.length) out.push('### Notes', '', ...notes, '');
   // Screens are not tallied. Their notes are listed per screen, in screen order.
@@ -485,6 +506,10 @@ function github(a) {
       }
       fold = mergeRecord(fold, recordOf(name, c, got.answers));
       record = mine ? mergeRecord(mine, fold) : fold;
+      // R14: a page record without SYS1 that is newer than the comments stays as it is.
+      if (mine && readTimes(mine.answers) === null && mergeTimeOf(mine.submittedAt) > mergeTimeOf(fold.submittedAt)) {
+        lines.push(`KEEP PAGE ${name}: the answers saved on the page are newer than ${c.url}`); n.keptPage++; continue;
+      }
       if (mine && sameAnswers(record.answers, mine.answers)) {
         lines.push(`KEEP PAGE ${name}: the page already has the answers in ${c.url}`); n.keptPage++; continue;
       }
@@ -524,6 +549,7 @@ function revoke(a) {
   const login = d.github[name];
   d.reviewers = d.reviewers.filter((r) => r !== name);
   delete d.github[name];
+  if (d.parts && typeof d.parts === 'object' && Object.hasOwn(d.parts, name)) { delete d.parts[name]; if (!Object.keys(d.parts).length) delete d.parts; }
   saveReview(a._[1], d);
   console.log(`Revoked ${name} (@${login}).`);
 }
@@ -548,6 +574,8 @@ function enter(a) {
   const { answers: given, bad } = checkAnswers(d, data, a.name);
   if (bad.length) stop(bad);
   if (!d.reviewers.some((r) => slug(r) === slug(a.name))) console.log(`Note: ${a.name} is not on the reviewer list (${d.reviewers.join(', ')}). Their answers will still count.`);
+  const listed = d.reviewers.find((r) => slug(r) === slug(a.name));
+  if (listed && screensOnly(d, listed) && Object.keys(given).some((id) => id !== 'SYS1' && given[id]?.pick)) console.log(`Note: ${listed} is asked for the screens only. Their picks are kept and not counted.`);
   const mine = pageRecords(a.page)[slug(a.name)] || null;
   const record = mergeRecord(mine, { name: a.name, submittedAt: new Date().toISOString(), enteredBy: 'Claude, from pasted text', answers: given });
   const answers = record.answers;
