@@ -47,8 +47,16 @@ Object.defineProperty(El.prototype, 'textContent', {
 El.prototype.setAttribute = function (k, v) { this.attrs[k] = v; };
 El.prototype.removeAttribute = function (k) { delete this.attrs[k]; };
 El.prototype.addEventListener = function (t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); };
-El.prototype.focus = function () {}; El.prototype.select = function () {}; El.prototype.scrollIntoView = function () {};
+// The focus: one element at a time, read back as document.activeElement.
+let active = null;
+El.prototype.focus = function () { active = this; }; El.prototype.select = function () {}; El.prototype.scrollIntoView = function () {};
 El.prototype.find = function (pred, out) { out = out || []; if (pred(this)) out.push(this); this.children.forEach((c) => c.find && c.find(pred, out)); return out; };
+
+// A modal dialog: open while shown, and close() sends its close event once.
+function Dialog() { El.call(this, 'dialog'); this.open = false; }
+Dialog.prototype = Object.create(El.prototype);
+Dialog.prototype.showModal = function () { this.open = true; };
+Dialog.prototype.close = function () { if (!this.open) return; this.open = false; (this.listeners.close || []).forEach((f) => f({ target: this })); };
 
 // One browser's page. docs is the store, shared by every browser; storage is this browser's own browser storage.
 function load(docs, storage, page, hash) {
@@ -56,7 +64,8 @@ function load(docs, storage, page, hash) {
   const app = new El('div'), docL = {}, store = storage;
   const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
   const document = {
-    getElementById: (id) => (id === 'app' ? app : { textContent: DATA }), createElement: (t) => new El(t),
+    getElementById: (id) => (id === 'app' ? app : { textContent: DATA }), createElement: (t) => (t === 'dialog' ? new Dialog() : new El(t)),
+    get activeElement() { return active; },
     createTextNode: (t) => ({ textContent: String(t) }), createDocumentFragment: () => { const f = new El('frag'); f.isFrag = true; return f; },
     addEventListener: (t, f) => { (docL[t] = docL[t] || []).push(f); }, body: new El('body')
   };
@@ -104,6 +113,12 @@ function load(docs, storage, page, hash) {
       const e = Object.assign({ key: k, target: target || document.body, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }, mods || {});
       (docL.keydown || []).forEach((f) => f(e)); return e.defaultPrevented;
     },
+    // Full size: the dialog, its buttons by name, and a click on one of them or on a screen's image.
+    zoom: () => document.body.find((e) => e.tagName === 'DIALOG')[0],
+    zoomButton: (name) => document.body.find((e) => e.tagName === 'BUTTON' && e.textContent === name)[0],
+    click: (el) => el.listeners.click.forEach((f) => f({ target: el, preventDefault() {} })),
+    image: (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0].find((e) => e.className === 'shot-img')[0],
+    active: () => active,
     textarea: (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0].find((e) => e.tagName === 'TEXTAREA')[0],
     shownScreens: () => app.find((e) => e.tagName === 'ARTICLE' && /^screen-/.test(e.id) && !e.hidden).map((e) => e.id),
     // One entry of a list (the nav labelled Cards or Screens): who left something there, as written, its dot classes,
@@ -263,6 +278,26 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     p.clickTab('decisions');
     assert.strictEqual(p.docKey('ArrowLeft'), false, 'not on another tab');
     assert.deepStrictEqual(p.shownScreens(), ['screen-F2']);
+  });
+  // Full size moves between screens too: its Previous and Next, and Left and Right. Shift with them scrolls sideways.
+  // A button that turns off hands the focus to the other one, and closing puts it on the screen's image.
+  await check('full size: Previous, Next and the arrow keys move between screens, and closing returns to the image', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#screens'); await tick();
+    p.click(p.image('screen-F1'));
+    const z = p.zoom(), body = z.find((e) => e.className === 'zoom-body')[0], title = z.find((e) => e.tagName === 'H3')[0];
+    assert.deepStrictEqual([z.open, title.textContent, p.zoomButton('Previous').disabled], [true, 'First', true]);
+    p.click(p.zoomButton('Next'));
+    assert.deepStrictEqual([title.textContent, p.shownScreens(), p.location.hash], ['Second', ['screen-F2'], '#screen-F2']);
+    body.clientWidth = 300; body.scrollLeft = 0;
+    assert.strictEqual(p.docKey('ArrowRight', body, { shiftKey: true }), true);
+    assert.deepStrictEqual([body.scrollLeft, title.textContent], [100, 'Second'], 'Shift scrolls sideways and stays on the screen');
+    p.docKey('ArrowLeft', body);
+    assert.deepStrictEqual([title.textContent, p.shownScreens()], ['First', ['screen-F1']]);
+    p.docKey('ArrowRight', body);
+    p.zoomButton('Next').focus(); p.click(p.zoomButton('Next'));
+    assert.deepStrictEqual([title.textContent, p.zoomButton('Next').disabled, p.active()], ['Third', true, p.zoomButton('Previous')], 'Next turned off: the focus is on Previous');
+    p.click(p.zoomButton('Close'));
+    assert.deepStrictEqual([z.open, p.shownScreens(), p.active()], [false, ['screen-F3'], p.image('screen-F3')]);
   });
   await check('an address naming a screen opens that one', async () => {
     const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#screen-F3'); await tick();

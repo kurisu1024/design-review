@@ -619,6 +619,17 @@ check('six person colors, each dot at least 7:1 on the list and against its init
   });
   const list = ownBg('.index'); assert.ok(list === 'surface', 'the list sits on ' + list);
 });
+// R18: the Screens tab uses the window's width. From 1000 px only its list and screen grow, to the window less a 16 px
+// gutter each side and at most 1600 px, centred on the column. main keeps 1040 px for every tab.
+check('only the Screens tab grows past the 1040 px column, from 1000 px, to the window less 32 px and at most 1600 px', () => {
+  const at = css.indexOf('@media screen and (min-width:1000px){'); assert.ok(at >= 0, 'no rule from 1000 px');
+  const wide = R.filter((r) => /min\(100vw - 32px,1600px\)/.test(r.body));
+  assert.deepStrictEqual(wide.map((r) => r.sel), ['#panel-screens .withindex'], 'the wide rule is scoped to the Screens panel');
+  assert.strictEqual(prop(wide[0], 'width'), 'min(100vw - 32px,1600px)');
+  assert.strictEqual(prop(wide[0], 'margin-left'), 'calc((100% - min(100vw - 32px,1600px)) / 2)', 'centred on the column');
+  assert.ok(css.slice(at).indexOf('#panel-screens .withindex') < css.slice(at).indexOf('}'), 'the wide rule is inside the 1000 px rule');
+  assert.deepStrictEqual(ruleWith('main').map((r) => prop(r, 'max-width')), ['1040px'], 'main stays 1040 px');
+});
 check('the outline finder sees a panel border as a weak one', () => assert.ok(ratio(dark.border, dark.surface) < MIN && ratio(light.border, light.surface) < MIN));
 
 // An off control is told by a dashed border and keeps its 7:1 text: never by fading it.

@@ -155,6 +155,9 @@ a.btn[hidden]{display:none}
 a.gh[hidden]{display:none}
 /*}github*/#out{width:100%;min-height:160px;font-family:var(--mono);font-size:17px}
 /*screens{*/.shot-list{min-width:0}
+/* The Screens tab uses the window's width: from 1000 px its list and screen grow past the 1040 px column to the window
+   less a 16 px gutter each side, at most 1600 px, centred. Start and Decisions keep the column. */
+@media screen and (min-width:1000px){#panel-screens .withindex{width:min(100vw - 32px,1600px);max-width:none;margin-left:calc((100% - min(100vw - 32px,1600px)) / 2)}}
 /* One screen at a time. The others are hidden until found where the browser has that, which keeps their box: it has
    no padding or border on screen, so it takes no room. */
 @media screen{.shot[hidden]{padding:0;border:0}}
@@ -558,7 +561,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function zoomShow(i){var x=shots[i].x;zoomTitle.textContent='';zoomTitle.appendChild(fmt(x.title));zoomImg.alt=plain(x.title);zoomImg.src=x.image;
     zoomPrev.disabled=i===0;zoomNext.disabled=i===shots.length-1;zoomBody.scrollLeft=0;zoomBody.scrollTop=0}
   function zoomStep(step){var j=shotAt+step;if(j<0||j>=shots.length)return;showScreen(j,'zoom');zoomShow(j);
-    if(document.activeElement&&document.activeElement.disabled)zoomClose.focus()}
+    // As on the page: a Previous or Next that turns off hands the focus to the other one.
+    var a=document.activeElement;if(a===zoomNext&&zoomNext.disabled)zoomPrev.focus();else if(a===zoomPrev&&zoomPrev.disabled)zoomNext.focus()}
   function openZoom(i){if(!zoom)makeZoom();if(!zoom.showModal){window.open(shots[i].x.image,'_blank','noopener');return}
     zoomShow(i);zoom.showModal();zoomClose.focus()}
   // Left and Right move between screens while Screens is open, except in a text field and where the tab list took the
