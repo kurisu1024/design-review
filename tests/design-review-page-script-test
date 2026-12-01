@@ -523,6 +523,15 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
       assert.strictEqual(p.submitEl().attrs.href, link, 'the same link stays ready');
     }
   });
+  // I3: the link is made again after each keystroke. The bar says nothing about it, so its height does not change.
+  await check('Google: typing makes no line in the bar while the link is made again', async () => {
+    const p = load({}, asWho(GOOGLE, 'Sam'), GOOGLE, '', true); await tick();
+    p.pick('C1', 'Accept'); await tick();
+    p.type('C1', 'a'); p.type('C1', 'ab');
+    assert.deepStrictEqual(p.sendState(), { label: 'Submit 1 change', on: true, line: '' }, 'straight after a keystroke');
+    await tick();
+    assert.deepStrictEqual(p.sendState(), { label: 'Submit 1 change', on: true, line: '' }, 'once the link is ready');
+  });
   await check('GitHub: once the comment is copied, Send again on GitHub; with a live store it is a second way to send', async () => {
     const p = load({}, asWho(GITHUB, 'Sam'), GITHUB, '', true, { clipboard: true }); await tick();
     assert.deepStrictEqual([p.submitEl().hidden, p.sendState('gh')], [true, { label: 'Nothing to send yet', on: false, line: '' }]);

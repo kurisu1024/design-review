@@ -439,7 +439,9 @@ const rows = [
   ['busy', { busy: true, changes: 3 }, 'Saving', true, ''],
   ['google, toolong, altHint', { path: 'google', changes: 3, link: 'toolong', altHint: HINT }, 'Submit 3 changes', true, 'Too long to send this way. ' + HINT],
   ['google, link ok', { path: 'google', changes: 3, link: 'ok' }, 'Submit 3 changes', true, ''],
-  ['google, preparing', { path: 'google', changes: 3, link: 'preparing' }, 'Submit 3 changes', true, 'Still preparing your answers. Press Submit again in a moment.'],
+  // The link is made in about a millisecond after each keystroke. No line for it, so the bar does not jump while a
+  // person types; a press that early is told by the press itself.
+  ['google, preparing', { path: 'google', changes: 3, link: 'preparing' }, 'Submit 3 changes', true, ''],
   ['google, longnote, altHint', { path: 'google', changes: 2, link: 'longnote', altHint: HINT }, 'Submit 2 changes', true, 'A note is too long to send this way. Shorten it. ' + HINT],
   ['google, toolong, no altHint', { path: 'google', changes: 3, link: 'toolong' }, 'Submit 3 changes', true, 'Too long to send this way.'],
   ['github, 2 changes', { path: 'github', changes: 2 }, 'Submit 2 changes on GitHub', true, ''],

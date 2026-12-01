@@ -50,7 +50,8 @@ function submitPlural(n, word) {
  * What Submit reads and whether it is on. path is where answers go: 'store', 'google', 'github' or 'copy'. changes are
  * entries never sent or edited since, waiting are ones sent and not yet seen saved, different is the number the saved
  * copy holds differently after a store save (null when nothing was compared, 0 when it was and nothing differs). link
- * is the Google link: 'ok', 'preparing', 'toolong', 'longnote' or null. canSee is false where the page cannot read
+ * is the Google link: 'ok', 'preparing', 'toolong', 'longnote' or null. 'preparing' says nothing: the link is made
+ * again after each keystroke, and a press that comes too early is told by the press. canSee is false where the page cannot read
  * the saved copy. altHint is the page's other way to send, said when the link is too long, so a plain page need not
  * hold that way's name here. named, storageOk and canSee are only false when they are false. Returns {label, on, line}.
  * A blocked browser store is always said, after the other line. It is never off while something might be unsaved.
@@ -71,7 +72,6 @@ function submitState(o) {
   if (o.named === false && on) line = 'Choose your name first.';
   else if (o.path === 'google' && (changes || waiting) && o.link === 'toolong') line = 'Too long to send this way.' + (alt ? ' ' + alt : '');
   else if (o.path === 'google' && (changes || waiting) && o.link === 'longnote') line = 'A note is too long to send this way. Shorten it.' + (alt ? ' ' + alt : '');
-  else if (o.path === 'google' && (changes || waiting) && o.link === 'preparing') line = 'Still preparing your answers. Press Submit again in a moment.';
   else if (different) line = 'The saved copy is different from yours.' + (changes ? '' : ' Press Send again.');
   else if (waiting) {
     var first = changes ? 'Earlier changes were sent. ' : 'Sent. ';
