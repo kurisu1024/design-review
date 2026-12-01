@@ -552,4 +552,30 @@ jq 'del(.pins)' "$tmp/d/review.json" >"$tmp/x" && mv "$tmp/x" "$tmp/d/review.jso
 for k in pins comments; do jq ".$k=true" "$fx/review.json" >"$tmp/d/review.json"; ans; o=comments; [ $k = comments ] && o=pins; ok "a page with $k alone carries no $o" '! grep -qE "$o\{|\}$o" "$tmp/d/o.html" && { [ $k = comments ] && ! grep -q "Mark a spot\|pinPack" "$tmp/d/o.html" || { [ $k = pins ] && ! grep -q "Your general comment" "$tmp/d/o.html"; }; }'; done
 jq '.' "$fx/review.json" >"$tmp/d/review.json"; ans; ok "a page with none carries none of them" '! grep -qE "blind\{|\}blind|are hidden until|comments\{|\}comments|Your general comment|built\{|\}built|remarks\{|\}remarks" "$tmp/d/o.html"'
 
+# ---- round: general comments and marked spots ----
+cp -R "$fx" "$tmp/rd"; jq '.pins=true | .comments=true' "$fx/review.json" >"$tmp/rd/review.json"; mkdir "$tmp/rd/ans"
+node "$b" build "$tmp/rd/review.json" -o "$tmp/rd/o.html" >/dev/null 2>&1
+cat >"$tmp/round.js" <<'JS'
+const fs = require('fs'), [dir] = process.argv.slice(2), seen = JSON.parse(/<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(fs.readFileSync(dir + '/o.html', 'utf8'))[1]).seen;
+const note = (n) => ({ pick: '', note: n, rev: 1 }), pin = (w, on, mark, box, o) => note(w + '\n[~' + on + ' ' + mark + (box ? ' ' + box : '') + ' r' + ((o || {}).rev || 1) + ' h' + ((o || {}).hash || seen[on] || '00000000') + ']'), put = (who, name, answers) => fs.writeFileSync(dir + '/ans/' + who + '.json', JSON.stringify({ name, submittedAt: '2026-12-01T10:00:00.000Z', answers }));
+put('sam', 'Sam', { C1: { pick: 'Accept', note: 'a card note', rev: 1 }, F1: note('a screen note'), GEN1: note('Hello @alex\nsecond | line <b>x</b>'), PQX10: pin('tenth', 'F2', '-', '1,1'), PQX2: pin('ask @sam | now\nand more <img src=x>', 'helpers-2', 'review', '50,50'), PQX3: pin('whole', 'helpers-1', '*', ''), PQX4: pin('old', 'helpers-2', 'review', '1,1', { rev: 1, hash: '00000000' }), PQX5: pin('later', 'helpers-2', 'review', '1,1', { rev: 9 }), PQX6: pin('gone', 'nothing-3', '-', '1,1'), PQX7: pin('lost', 'helpers-2', 'no-mark', '1,1', { hash: '00000000' }), PQX8: note('unreadable') });
+put('alex', 'Alex', { C1: { pick: 'Accept', note: '', rev: 1 }, PAA1: pin('from alex', 'move-1', '-', '1,1') });
+put('jo', 'Jo', { GEN1: note('from jo') });
+JS
+node "$tmp/round.js" "$tmp/rd"; node "$b" round "$tmp/rd/review.json" "$tmp/rd/ans" -o "$tmp/rd/r.md" >"$tmp/rd/out" 2>&1
+label="$(sed -n 's/.*data-mark="review" data-label="\([^"]*\)".*/\1/p' "$fx/demo/steps/helpers-2.html" | head -1)"
+t(){ jq -r --arg s "$1" '.jobs[] as $j | $j.steps | to_entries[] | select(.value.id==$s) | "- **\($j.title), step \(.key+1): \(.value.title)**"' "$fx/demo/demo.json"; }
+{ printf '### Marked spots\n\n'; t helpers-1; printf '  - **Sam, on the whole screen:** whole\n'; t helpers-2; printf '  - **Sam, on %s:** ask @<!-- -->sam | now<br>and more &lt;img src=x>\n  - **Sam, on %s:** old (this spot changed)\n  - **Sam, on %s:** later (an older version)\n  - **Sam, on something that is not there any more:** lost (this spot changed)\n' "$label" "$label" "$label"; t move-1; printf -- '  - **Alex, on the screen:** from alex\n- **F2. The numbers form**\n  - **Sam, on the picture:** tenth\n- **Not in the review any more**\n  - **Sam:** gone\n\n'; } >"$tmp/rd/want"
+ok "round lists the marked spots by job and step, then by picture" '[ "$(sed -n "/^### Marked spots$/,/^RESULT/p" "$tmp/rd/out" | sed "/^Wrote /d;/^RESULT/d" )" = "$(cat "$tmp/rd/want")" ] || { diff <(sed -n "/^### Marked spots$/,/^RESULT/p" "$tmp/rd/out") "$tmp/rd/want"; false; }'
+ok "the general comments come first after the table, one line each" '[ "$(sed -n "/^### General comments$/,/^### Notes$/p" "$tmp/rd/out" | sed "\$d")" = "$(printf "### General comments\n\n- **Sam:** Hello @<!-- -->alex<br>second | line &lt;b>x&lt;/b>\n- **Jo:** from jo\n")" ] && [ "$(grep -n "^###" "$tmp/rd/out" | cut -d: -f2 | tr "\n" ,)" = "### General comments,### Notes,### Screen notes,### Marked spots," ]'
+ok "the packed line and an unreadable pin are not in it" '! grep -q "\[~\|unreadable" "$tmp/rd/out" "$tmp/rd/r.md"'
+ok "the file holds the same" 'grep -q "^### Marked spots$" "$tmp/rd/r.md" && grep -q "^### General comments$" "$tmp/rd/r.md" && ! grep -q "^RESULT" "$tmp/rd/r.md"'
+for f in sam alex jo; do jq '.answers |= with_entries(select(.key|test("^(P[A-Z]{2}|GEN)[0-9]")|not))' "$tmp/rd/ans/$f.json" >"$tmp/x"; mv "$tmp/x" "$tmp/rd/ans/$f.json"; done
+node "$b" round "$tmp/rd/review.json" "$tmp/rd/ans" >"$tmp/rd/out2" 2>&1
+ok "RESULT and the tally are the same with and without them" '[ "$(tail -1 "$tmp/rd/out")" = "$(tail -1 "$tmp/rd/out2")" ] && [ "$(sed "/^### /,\$d" "$tmp/rd/out")" = "$(sed "/^### /,\$d" "$tmp/rd/out2")" ]'
+node "$tmp/round.js" "$tmp/rd"; rm -rf "$tmp/rd/demo"; node "$b" round "$tmp/rd/review.json" "$tmp/rd/ans" >"$tmp/rd/out3" 2>&1
+ok "with the demo's files away the spots are listed by their step's id, and the round goes on" '[ $? -eq 0 ] && grep -qxF -- "- **helpers-2**" "$tmp/rd/out3" && grep -qF "ask @<!-- -->sam" "$tmp/rd/out3" && [ "$(tail -1 "$tmp/rd/out3")" = "$(tail -1 "$tmp/rd/out")" ]'
+jq 'del(.pins,.comments)' "$fx/review.json" >"$tmp/rd/review.json"; node "$b" round "$tmp/rd/review.json" "$tmp/rd/ans" >"$tmp/rd/out4" 2>&1
+ok "a review without them lists neither" '! grep -q "Marked spots\|General comments" "$tmp/rd/out4"'
+
 [ "$bad" = 0 ] && echo "design-review pins ok" || exit 1

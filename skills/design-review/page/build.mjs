@@ -27,7 +27,7 @@ const { readTimes, mergeRecord, mergeTimeOf } = new Function(readFileSync(join(h
 // Each person's part and where a card stands (state.js), shared with the page.
 export const { partOf, cardState, hasSubmitted, picksHidden } = new Function(readFileSync(join(here, 'state.js'), 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, hasSubmitted: hasSubmitted, picksHidden: picksHidden };')();
 // What a pin is (pins.js), shared with the page.
-const { isPin, pinRead } = new Function(readFileSync(join(here, 'pins.js'), 'utf8') + '\nreturn { isPin: isPin, pinRead: pinRead };')();
+const { isPin, pinRead, pinPlace } = new Function(readFileSync(join(here, 'merge.js'), 'utf8') + readFileSync(join(here, 'pins.js'), 'utf8') + '\nreturn { isPin: isPin, pinRead: pinRead, pinPlace: pinPlace };')();
 const PINS_ANSWERS_MAX = 159; // so two full browsers of one person, at least 20 pins each, fit in ANSWERS_MAX
 const GENERAL = 'GEN1'; // a person's general comment, in a review with comments
 const ASIDE = 'aside.json'; // beside the records: the pins that could not be read, by person
@@ -489,6 +489,35 @@ function keepAside(dir, found) {
   if (had || Object.keys(all).length) writeFileSync(file, JSON.stringify(all, null, 2) + '\n');
 }
 const asideLine = (d, who, x) => `CHECK PIN ${d.id} ${who} ${x.id}: ${x.why}`;
+// A person's words on one line of a list, on GitHub: they name nobody, hold no markup, and break no line.
+const oneLine = (s) => s.replace(/</g, '&lt;').replace(/@/g, '@<!-- -->').replace(/\s*\r?\n\s*/g, '<br>');
+// The pins, by job and step, then by picture, with what each is on. A demo whose files can't be read here is listed by
+// its steps' ids.
+function markedSpots(d, base, people, docs) {
+  const found = {}, seen = {}, out = [], listed = new Set();
+  if (d.demo) { try { Object.assign(found, checkDemo(d, base)); } catch { /* listed by id */ } if (found.faults?.length) found.demo = null; }
+  try { Object.assign(seen, seenOf(d, base, found.demo ? found : {})); } catch { /* nothing to compare with */ }
+  const all = people.flatMap((p) => Object.entries(docs[p.slug]?.answers || {}).filter(([id]) => isPin(id)).sort(([x], [y]) => x.slice(0, 3).localeCompare(y.slice(0, 3)) || x.slice(3) - y.slice(3))
+    .map(([, x]) => ({ who: p.name, p: pinRead(x?.note) })).filter((x) => x.p));
+  const group = (title, on, rev, marks, where) => {
+    const here = all.filter((x) => x.p.on === on && !listed.has(x));
+    if (!here.length) return;
+    out.push(`- **${title}**`);
+    for (const x of here) {
+      listed.add(x);
+      const { p } = x, label = p.mark === '*' ? 'the whole screen' : p.mark === '-' ? where : marks && Object.hasOwn(marks, p.mark) ? marks[p.mark] : 'something that is not there any more';
+      const at = pinPlace(p, { there: true, rev, hash: seen[on] ?? p.hash, marks: marks || {} });
+      const why = p.hash !== (seen[on] ?? p.hash) && p.rev === rev ? ' (this spot changed)' : at.why ? ' (an older version)' : '';
+      out.push(`  - **${x.who}, on ${oneLine(label)}:** ${oneLine(p.words)}${why}`);
+    }
+  };
+  for (const j of found.demo?.jobs || []) j.steps.forEach((s, k) => group(`${j.title}, step ${k + 1}: ${s.title}`, s.id, s.rev || 1, found.marks[s.id], 'the screen'));
+  for (const x of screensOf(d)) group(`${x.id}. ${x.title}`, x.id, 1, null, 'the picture');
+  if (d.demo && !found.demo) for (const on of [...new Set(all.map((x) => x.p.on))].filter((v) => /-/.test(v)).sort()) group(on, on, all.find((x) => x.p.on === on).p.rev, null, 'the screen');
+  const gone = all.filter((x) => !listed.has(x));
+  if (gone.length) out.push('- **Not in the review any more**', ...gone.map((x) => `  - **${x.who}:** ${oneLine(x.p.words)}`));
+  return out;
+}
 function round(a) {
   const d = load(a._[1]); check(d);
   const docs = readAnswers(a._[2]);
@@ -521,11 +550,19 @@ function round(a) {
     if (picked.length) out.push(`Not counted, asked for screens only: ${p.name} picked ${picked.join('; ')}.`);
   }
   out.push('', mdTable({ columns: ['Card', 'Title', ...counting.map((p) => p.name), 'Status'], rows }), '');
+  if (d.comments === true) {
+    const general = people.map((p) => [p.name, docs[p.slug]?.answers?.[GENERAL]?.note]).filter(([, n]) => typeof n === 'string' && n);
+    if (general.length) out.push('### General comments', '', ...general.map(([name, n]) => `- **${name}:** ${oneLine(n)}`), '');
+  }
   if (open.length) out.push('### Not agreed', '', ...open, '');
   if (notes.length) out.push('### Notes', '', ...notes, '');
   // Screens are not tallied. Their notes are listed per screen, in screen order.
   const screenNotes = screensOf(d).map((x) => [x, people.map((p) => [p.name, docs[p.slug]?.answers?.[x.id]?.note]).filter(([, n]) => typeof n === 'string' && n)]).filter(([, ns]) => ns.length);
   if (screenNotes.length) out.push('### Screen notes', '', ...screenNotes.flatMap(([x, ns]) => [`- **${x.id}. ${x.title}**`, ...ns.map(([name, n]) => `  - **${name}:** ${n}`)]), '');
+  if (d.pins === true) {
+    const spots = markedSpots(d, dirname(resolve(a._[1])), people, docs);
+    if (spots.length) out.push('### Marked spots', '', ...spots, '');
+  }
   console.log(out.join('\n'));
   // The file is the comment for the issue: a heading, the tally, no RESULT line. Add your own checks under a note before posting.
   if (a.o) { writeFileSync(a.o, [`## Design review answers${a.round ? `, round ${a.round}` : ''}`, '', ...out].join('\n')); console.log(`Wrote ${a.o}`); }
