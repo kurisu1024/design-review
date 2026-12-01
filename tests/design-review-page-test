@@ -801,7 +801,7 @@ check('every font-size is at least 17 px, or at least 1 em', () => {
 });
 check('the phone rule is read too, and sets no smaller text', () => {
   assert.ok(/@media \(max-width:760px\)\{[^]*?h1\{font-size:30px\}/.test(css), 'no phone rule with a heading size');
-  assert.strictEqual(R.filter((r) => sels(r).includes('h1')).length, 2, 'the h1 rule and its phone rule are both parsed');
+  assert.strictEqual(R.filter((r) => sels(r).includes('h1') && prop(r, 'font-size')).length, 2, 'the h1 rule and its phone rule are both parsed');
   assert.strictEqual(R.filter((r) => sels(r).includes('body') && prop(r, 'font-size') === '17px').length, 1, 'the body is 17 px, with no smaller phone override');
 });
 check('code is 1em', () => assert.strictEqual(prop(ruleWith('code')[0], 'font-size'), '1em'));
@@ -1063,6 +1063,14 @@ check('on a phone the words about a GitHub comment are only where its button is'
   const at = css.indexOf('@media (max-width:760px){'); let depth = 0, j = css.indexOf('{', at); do { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; } while (depth);
   const P = rules(css.slice(css.indexOf('{', at) + 1, j - 1)), of = (x) => P.filter((r) => r.sel.split(',').includes(x)).map((r) => prop(r, 'display'));
   assert.deepStrictEqual([of('.bar .blind-note.second').concat(of('.bar .bar-text.only-blind')), of('.blind-start'), ruleWith('.blind-start').map((r) => prop(r, 'display')).sort()], [['none', 'none'], ['block'], ['block', 'none']]);
+});
+// A long word in an author's or a reviewer's text breaks, and never widens the page. Tables keep their own sideways scroll.
+check('running text breaks a word that is too long, and a table\'s cells do not', () => {
+  const r = R.filter((x) => prop(x, 'overflow-wrap') === 'anywhere' && sels(x).includes('p')); assert.strictEqual(r.length, 1);
+  ['p', 'li', 'dt', 'dd', 'h1', 'h2', 'h3', 'h4', 'legend', 'summary', 'strong', '.opt>span', '.step', '.arrow', '.index a>span:not(.num)', '.who', '.person', '.chip', '.who-names button', '.stat span', '.example'].forEach((x) => assert.ok(sels(r[0]).includes(x), x));
+  ['.new-line', '.pin-row', '.remarks', '.mock-now', '.mock button', '.pin-hint'].forEach((x) => assert.deepStrictEqual(ruleWith(x).map((y) => prop(y, 'overflow-wrap')).filter(Boolean), ['anywhere'], x));
+  assert.deepStrictEqual(ruleWith('td').concat(ruleWith('th')).map((x) => prop(x, 'overflow-wrap')).filter(Boolean), ['normal', 'normal']);
+  ['.who', '.person'].forEach((x) => { const w = ruleWith(x).map((y) => prop(y, 'white-space')).filter(Boolean); assert.deepStrictEqual(w, ['normal'], x); });
 });
 check('Mark a spot says that it is pressed by more than a color', () => { const r = ruleWith('.pin-tool[aria-pressed="true"]'); assert.strictEqual(r.length, 1); assert.ok(/solid/.test(prop(r[0], 'outline') || '')); });
 
