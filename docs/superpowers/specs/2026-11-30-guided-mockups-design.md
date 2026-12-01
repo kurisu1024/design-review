@@ -56,6 +56,8 @@ Try this: enter 100, then press Review and post.                    [Back] [Next
 
 **Mark a spot.** Press it, then click or tap anything to mark it. A mouse or pen can drag an area instead. A numbered pin appears, and its note box opens with the cursor in it. One mark, and marking turns itself off. Esc cancels. With the keyboard, Tab moves through what can be marked and Enter marks it. On a phone or with the keyboard, **Make it an area** gives the pin a box with four handles that move by touch or by the arrow keys. An empty note removes its pin.
 
+**Nothing covers what it points at.** A pin sits just outside the edge of its spot, with a short line to it, and moves to another side when that side is taken or off the screen. A What's new label sits outside its outline. Pins and labels can be hidden with one key, H.
+
 Marking finds what's under the pointer from positions on the screen, so a disabled button can be marked too.
 
 **Notes.** The panel beside the screen lists this step's notes. Choosing a note scrolls to its pin, and choosing a pin opens its note. Under the mock-up, **All notes** lists every note by job and step, with a link that opens that step with the pin in view.
