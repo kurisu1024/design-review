@@ -574,7 +574,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // new one. t is when the entry was last edited and u that it has not been seen saved: only a real edit sets them, so
   // answers sent from this browser never clear a card it did not touch.
   function who(){return local.who||''}
-  function draft(){if(!mergeHas(local.drafts,current))local.drafts[current]={};return local.drafts[current]}
+  function draft(){var d=mergeHas(local.drafts,current)?local.drafts[current]:null;if(!d||typeof d!=='object')d=local.drafts[current]={};return d}
   // This browser's part of the save times: seven random base-36 characters, kept once per browser.
   function browserId(){var b='';try{b=localStorage.getItem(BROWSER_KEY)||''}catch(e){}
     if(/^[a-z0-9]{7}$/.test(b))return b;

@@ -795,6 +795,13 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   const kept = (store, page) => JSON.parse(store[keyOf(page || CTX)]);
   const open = async (store, hash, page, opts) => { const p = load({}, store, page || CTX, hash || '', false, opts); await tick(); return p; };
   const leaveBy = { 'the button': (p) => p.press(goOf(p)), 'a tab click': (p) => p.clickTab('decisions'), 'a tab arrow key': (p) => p.key('ArrowRight'), Next: (p) => p.press(p.navBtn('next')) };
+  await check('a damaged draft in browser storage is replaced, not a reason to stop', async () => {
+    for (const page of [PLAIN, CTX]) for (const bad of [null, 'x', 7]) {
+      const store = { [keyOf(page)]: JSON.stringify({ who: 'Sam', drafts: { sam: bad } }) }, p = await open(store, '', page);
+      p.pick('C1', 'Accept'); await tick();
+      assert.deepStrictEqual([p.shown('C1').pick, p.sendState().label], ['Accept', 'Submit 1 change'], JSON.stringify(bad));
+    }
+  });
   for (const [who, work] of [['Sam', 'decisions'], ['Robin', 'screens'], ['Pat', 'decisions']]) {
     await check(who + ': a first visit opens on Start, again after a reload, and on the work once Start was left', async () => {
       for (const way of Object.keys(leaveBy)) {
