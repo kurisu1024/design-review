@@ -118,7 +118,9 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
 .mock-work{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
 .mock-left,.mock-side{min-width:0;display:flex;flex-direction:column;gap:12px}
 .mock button{overflow-wrap:anywhere}
-.mock-now{overflow-wrap:anywhere;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:12px;padding:12px 18px;display:flex;flex-direction:column;gap:4px}
+.mock-top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:12px;padding:12px 18px}
+.mock-now{flex:1 1 240px;min-width:0;overflow-wrap:anywhere;scroll-margin-top:16px;display:flex;flex-direction:column;gap:4px}
+.mock-jobs{flex:none;min-height:44px;background:var(--surface);color:var(--text);border-color:var(--text)}
 .mock-now:focus{outline:none}.mock-now:focus-visible{outline:3px solid var(--link);outline-offset:2px}
 .mock-act{font-size:24px;font-weight:800;line-height:1.25}
 .mock-say{align-self:flex-start;background:var(--surface);color:var(--text);border-radius:8px;padding:6px 10px;font-weight:700}
@@ -1080,11 +1082,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     M.note=el('p','meta');M.note.hidden=true;M.note.setAttribute('role','status');
     M.list=el('section','mock-list');M.page=el('section','panel mock-job');M.work=el('div','mock mock-wide mock-stacked');
     M.title=el('strong');M.about=btn('About this job',function(){mockFull(false);M.view='job';mockPaint();mockAddress();focusOn(M.start)},'ghost');
-    M.jobs=btn('All jobs',mockList,'ghost');M.jobs.hidden=J.length<2;M.bar=add(el('div','mock-row'),M.title,M.jobs,M.about);
-    M.now=el('div','mock-now');M.now.setAttribute('role','status');M.now.tabIndex=-1;M.where=el('div','mock-where');M.act=el('div','mock-act');M.say=el('div','mock-say');M.say.hidden=true;add(M.now,M.where,M.act,M.say);
+    M.jobs=btn('All jobs',mockList,'mock-jobs');M.jobs.hidden=J.length<2;M.bar=add(el('div','mock-row'),M.title,M.about);
+    M.now=el('div','mock-now');M.now.setAttribute('role','status');M.now.tabIndex=-1;M.where=el('div','mock-where');M.act=el('div','mock-act');M.say=el('div','mock-say');M.say.hidden=true;add(M.now,M.where,M.act,M.say);M.top=add(el('div','mock-top'),M.now,M.jobs);
     M.holder=el('div','mock-holder');M.stage=el('div','mock-stage');M.layer=el('div','mock-layer');add(M.holder,M.stage);M.news=newView('mockup',function(){var p=newPad(M.holder);p.w=mockStep().width*M.scale;p.h=mockStep().height*M.scale;return p});add(M.layer,M.news.layer);M.news.paint();
     M.fail=el('div','panel mock-fail');M.fail.hidden=true;M.side=el('div','mock-side');M.guide=el('div','panel');add(M.side,M.guide,M.news.list);add(M.bar,M.news.tools);
-    add(M.work,M.bar,add(el('div','mock-work'),add(el('div','mock-left'),M.now,M.holder,M.fail),M.side));
+    add(M.work,M.bar,add(el('div','mock-work'),add(el('div','mock-left'),M.top,M.holder,M.fail),M.side));
     if(window.ResizeObserver)new ResizeObserver(mockFit).observe(M.holder);
     M.tall=tx('p','changed','This step is taller than its frame, so part of it is hidden.');M.tall.hidden=true;add(M.holder.parentNode,M.tall);
     M.point=el('div','new-layer mock-point');M.point.setAttribute('aria-hidden','true');add(M.layer,M.point);
@@ -1129,7 +1131,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function set(n,t){if(n.textContent!==t)n.textContent=t}
   // The instruction over the screen, and the panel beside it.
   function paintStep(){mockPoint();M.back.disabled=M.at===0;M.skip.disabled=M.at===J[M.job].steps.length-1;var j=J[M.job],s=mockStep(),list=s.actions||[],n=actionsDone(list,own(typed,s.id),own(pressed,s.id)),last=M.at===j.steps.length-1,G=M.guide;
-    set(M.title,(J.length>1?'Job '+(M.job+1)+' of '+J.length+': ':'')+j.title);set(M.where,'Step '+(M.at+1)+' of '+j.steps.length+(list.length>1&&n<list.length?', action '+(n+1)+' of '+list.length:''));
+    set(M.title,j.title);set(M.where,(J.length>1?'Job '+(M.job+1)+' of '+J.length+', step ':'Step ')+(M.at+1)+' of '+j.steps.length+(list.length>1&&n<list.length?', action '+(n+1)+' of '+list.length:''));
     set(M.act,last?'Job done.':list[n]?list[n].say:'');
     G.textContent='';add(G,tx('h2',null,'Step '+(M.at+1)+' of '+j.steps.length+': '+s.title));
     if(last)G.appendChild(tx('p',null,'The job is done. '+s.situation));else G.appendChild(tx('p',null,s.situation));
@@ -1281,7 +1283,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function pinPicture(x,at){return pinSurface('picture',x.id,1,at.frame,at.stage,function(){return {w:P.layer.clientWidth||0,h:P.layer.clientHeight||0}},function(){return []})}
   function pinNow(){var V=null;/*demo{*/
     if(tab==='mockup'&&M.view==='step'){var s=mockStep(),x=(D.screens?D.screens.items:[]).filter(function(i){return i.id===s.screen})[0]||null;
-      V={key:'step '+s.id,step:s,picture:x,broken:!!M.broken,tag:function(){return M.tagAt},over:function(){return {at:M.now,box:M.holder.parentNode,top:M.now.offsetTop||0,h:M.now.offsetHeight||60}},side:M.side,bar:M.bar,before:M.back,news:M.news,S:M.read?pinSurface('step',s.id,s.rev||1,M.holder,M.layer,function(){return {w:s.width*M.scale,h:s.height*M.scale}},pinStepMarks):M.broken&&x?pinPicture(x,M.failAt):null}}
+      V={key:'step '+s.id,step:s,picture:x,broken:!!M.broken,tag:function(){return M.tagAt},over:function(){return {at:M.now,box:M.holder.parentNode,top:M.top.offsetTop||0,h:M.top.offsetHeight||60}},side:M.side,bar:M.bar,before:M.back,news:M.news,S:M.read?pinSurface('step',s.id,s.rev||1,M.holder,M.layer,function(){return {w:s.width*M.scale,h:s.height*M.scale}},pinStepMarks):M.broken&&x?pinPicture(x,M.failAt):null}}
     /*}demo*//*screens{*/if(tab==='screens'&&shots[shotAt]){var h=shots[shotAt];V={key:'picture '+h.x.id,step:null,picture:h.x,broken:false,tag:function(){return null},over:function(){var r=h.card.getBoundingClientRect?h.card.getBoundingClientRect():{top:0};return {at:null,box:h.card,top:Math.max(0,-r.top),h:60}},side:h.at.side,bar:h.at.tools,before:null,news:h.at.news,S:pinPicture(h.x,h.at)}}
     /*}screens*/return V}
   /*demo{*/function pinStepMarks(){return M.read?M.read.marks.map(function(m){var r=rectOf(m.el);return {name:m.name,label:m.label,x:r.x,y:r.y,w:r.w,h:r.h,depth:m.inside.length,front:!M.read.front||m.inside.indexOf(M.read.front)>=0}}):[]}

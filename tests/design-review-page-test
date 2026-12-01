@@ -1076,6 +1076,10 @@ check('a fallback picture and its layer are one size, and the link to a picture 
   const r = ruleWith('.mock-fail .new-stage'), i = ruleWith('.mock-fail img'); assert.deepStrictEqual([r.length, r[0] && prop(r[0], 'width'), r[0] && prop(r[0], 'max-width'), i.map((x) => prop(x, 'display')).filter(Boolean)], [1, 'fit-content', '100%', ['block']]);
   assert.deepStrictEqual(ruleWith('.pin-notes a').map((x) => prop(x, 'min-height')), ['44px']);
 });
+check('All jobs is at the right of the bar over a step, 44 px tall, and on a line of its own where there is no room', () => {
+  const t = ruleWith('.mock-top'), n = ruleWith('.mock-now'), j = ruleWith('.mock-jobs'); [t, n, j].forEach((r, i) => assert.strictEqual(r.length, 1, String(i)));
+  assert.deepStrictEqual([prop(t[0], 'display'), prop(t[0], 'flex-wrap'), prop(t[0], 'background'), prop(n[0], 'flex'), prop(n[0], 'min-width'), prop(j[0], 'min-height'), prop(j[0], 'background'), prop(j[0], 'color'), prop(j[0], 'border-color')], ['flex', 'wrap', 'var(--action)', '1 1 240px', '0', '44px', 'var(--surface)', 'var(--text)', 'var(--text)']);
+});
 check('Mark a spot says that it is pressed by more than a color', () => { const r = ruleWith('.pin-tool[aria-pressed="true"]'); assert.strictEqual(r.length, 1); assert.ok(/solid/.test(prop(r[0], 'outline') || '')); });
 
 check('no rule uses opacity on the page, whatever the state', () => assert.strictEqual(R.filter((r) => prop(r, 'opacity') !== undefined).map((r) => r.sel).join('; '), ''));
