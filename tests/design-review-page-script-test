@@ -82,6 +82,9 @@ Dialog.prototype.close = function () { if (!this.open) return; this.open = false
 // One browser's page. docs is the store, shared by every browser; storage is this browser's own browser storage.
 // noStore: the view has no store (claude.use('db') gives nothing), as where shared answers are not available.
 // opts.coarse: a touch screen. opts.short: a window under 560 px tall, as browser zoom gives. opts.afterSet(id, hear): runs after each store write, as another browser's write could.
+// opts.cached: the view has only a cached copy of the shared answers.
+// opts.noWrite: the viewer may read the store but not write to it.
+// opts.late: the store's own snapshot of a write comes that many ms after the write is done.
 // opts.clipboard: copying works. opts.blockStorage: browser storage keeps nothing. opts.failSet: every store write fails.
 function load(docs, storage, page, hash, noStore, opts) {
   opts = opts || {};
@@ -94,16 +97,16 @@ function load(docs, storage, page, hash, noStore, opts) {
     createTextNode: (t) => ({ textContent: String(t) }), createDocumentFragment: () => { const f = new El('frag'); f.isFrag = true; return f; },
     addEventListener: (t, f) => { (docL[t] = docL[t] || []).push(f); }, body: new El('body')
   };
-  const subs = [], snap = () => ({ metadata: { fromCache: false, hasPendingWrites: false }, docs: Object.keys(docs).map((k) => ({ id: k, data: () => docs[k] })) });
+  const subs = [], snap = () => ({ metadata: { fromCache: !!opts.cached, hasPendingWrites: false }, docs: Object.keys(docs).map((k) => ({ id: k, data: () => docs[k] })) });
   const hear = () => subs.forEach((cb) => cb(snap()));
   const coll = {
     onSnapshot: (cb) => { subs.push(cb); Promise.resolve().then(() => cb(snap())); },
     doc: (id) => ({
       get: () => Promise.resolve({ exists: !!docs[id], metadata: { fromCache: false }, data: () => docs[id] }),
-      set: (d) => { if (opts.failSet) return Promise.reject({ code: 'internal' }); docs[id] = JSON.parse(JSON.stringify(d)); Promise.resolve().then(hear); if (opts.afterSet) opts.afterSet(id, hear); return Promise.resolve(); }
+      set: (d) => { if (opts.failSet) return Promise.reject({ code: 'internal' }); docs[id] = JSON.parse(JSON.stringify(d)); if (opts.late) setTimeout(hear, opts.late); else Promise.resolve().then(hear); if (opts.afterSet) opts.afterSet(id, hear); return Promise.resolve(); }
     })
   };
-  const claude = { use: (w) => Promise.resolve(w === 'db' ? (noStore ? null : { collection: () => coll }) : w === 'user' ? { can: () => Promise.resolve(true) } : null) };
+  const claude = { use: (w) => Promise.resolve(w === 'db' ? (noStore ? null : { collection: () => coll }) : w === 'user' ? { can: () => Promise.resolve(!opts.noWrite) } : null) };
   // The address: history.replaceState writes the hash, as in a browser.
   const location = { hash: hash || '' }, history = { replaceState: (s, t, h) => { location.hash = h; } };
   const navigator = opts.clipboard ? { clipboard: { writeText: () => Promise.resolve() } } : {};
@@ -191,7 +194,17 @@ function load(docs, storage, page, hash, noStore, opts) {
     only(list, on) {
       const nav = app.find((e) => e.tagName === 'NAV' && e.attrs['aria-label'] === list)[0], box = nav.find((e) => e.tagName === 'INPUT' && e.type === 'checkbox')[0];
       box.checked = on; box.listeners.change.forEach((f) => f({ target: box, stopPropagation() {} }));
-    }
+    },
+    // The second filter, Only ones with notes: its checkbox (none on a list without it), ticked or not, and what the
+    // list says when no entry is left ('' while it says nothing).
+    notesBox(list) {
+      const nav = app.find((e) => e.tagName === 'NAV' && e.attrs['aria-label'] === list)[0];
+      const l = nav.find((e) => e.tagName === 'LABEL' && /Only ones with notes/.test(e.textContent))[0];
+      return l ? l.find((e) => e.tagName === 'INPUT' && e.type === 'checkbox')[0] : undefined;
+    },
+    onlyNotes(on) { const box = this.notesBox('Screens'); box.checked = on; box.listeners.change.forEach((f) => f({ target: box, stopPropagation() {} })); },
+    none(list) { const n = app.find((e) => e.tagName === 'NAV' && e.attrs['aria-label'] === list)[0].find((e) => e.tagName === 'P' && e.className === 'meta')[0]; return n.hidden ? '' : n.textContent; },
+    listed() { return ['F1', 'F2', 'F3'].filter((id) => this.entry('Screens', '#screen-' + id).shown); }
   };
 }
 const tick = () => new Promise((r) => setTimeout(r, 5));
@@ -481,6 +494,208 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.deepStrictEqual(['#c1', '#d1'].map((h) => p.entry('Cards', h).shown), [false, true]);
     p.only('Screens', false);
     assert.deepStrictEqual(['#screen-F1', '#screen-F2', '#screen-F3'].map((h) => p.entry('Screens', h).shown), [true, true, true]);
+  });
+
+  // Only ones with notes, on the screens list: a screen is listed while anyone's saved note, or this reviewer's own
+  // unsent one, has text there. A pick or a rev alone is no note.
+  const noted = (o) => ({ alex: { name: 'Alex', answers: { F2: a('', 'alex on F2') } }, sam: { name: 'Sam', answers: { F1: a('', 'sam on F1') } }, ...o });
+  const openShots = async (docs, who) => { const p = load(docs, asWho(SHOTS, who || 'Sam'), SHOTS); await tick(); return p; };
+  await check('Only ones with notes: beside the other filter, on the screens list only', async () => {
+    const p = await openShots(noted());
+    assert.ok(p.notesBox('Screens'), 'the screens list has it');
+    assert.strictEqual(p.notesBox('Cards'), undefined, 'the cards list does not');
+    const nav = p.app.find((e) => e.tagName === 'NAV' && e.attrs['aria-label'] === 'Screens')[0];
+    assert.deepStrictEqual(nav.find((e) => e.tagName === 'LABEL' && /\bonly\b/.test(e.className)).map((e) => e.textContent), ['Only ones not seen by you', 'Only ones with notes']);
+    const plain = load({}, asWho(PLAIN, 'Sam')); await tick();
+    assert.strictEqual(plain.notesBox('Cards'), undefined, 'a review with no screens does not have it');
+  });
+  await check('Only ones with notes lists the screens with anyone\'s saved note, and all of them again when unticked', async () => {
+    const p = await openShots(noted());
+    assert.deepStrictEqual(p.listed(), ['F1', 'F2', 'F3']);
+    p.onlyNotes(true);
+    assert.deepStrictEqual(p.listed(), ['F1', 'F2'], "Sam's own saved note and Alex's");
+    assert.deepStrictEqual(['#c1', '#d1'].map((h) => p.entry('Cards', h).shown), [true, true], 'the cards list is not filtered');
+    p.onlyNotes(false);
+    assert.deepStrictEqual(p.listed(), ['F1', 'F2', 'F3']);
+  });
+  await check('Only ones with notes: spaces, a pick, a rev or another kind of value is no note', async () => {
+    const p = await openShots({ alex: { name: 'Alex', answers: { F1: a('', ' \n\t '), F2: a('Accept', ''), F3: { pick: '', rev: 4, note: 7 } } } });
+    p.onlyNotes(true);
+    assert.deepStrictEqual(p.listed(), []);
+  });
+  await check('Only ones with notes counts a person who is not on the review', async () => {
+    const p = await openShots({ kim: { name: 'Kim', answers: { F3: a('', 'kim on F3') } } });
+    p.onlyNotes(true);
+    assert.deepStrictEqual(p.listed(), ['F3']);
+  });
+  await check('Only ones with notes: the list follows a note as it is typed and cleared, before it is sent', async () => {
+    const p = await openShots(noted());
+    p.onlyNotes(true);
+    p.noteOn('screen-F3', 'typed');
+    assert.deepStrictEqual(p.listed(), ['F1', 'F2', 'F3'], 'typed, not sent');
+    p.noteOn('screen-F3', '  ');
+    assert.deepStrictEqual(p.listed(), ['F1', 'F2'], 'only spaces left');
+  });
+  await check('Only ones with notes: an own saved note cleared and not sent no longer counts', async () => {
+    const p = await openShots(noted());
+    p.onlyNotes(true);
+    p.noteOn('screen-F1', '');
+    assert.deepStrictEqual(p.listed(), ['F2']);
+    p.noteOn('screen-F1', 'again');
+    assert.deepStrictEqual(p.listed(), ['F1', 'F2']);
+  });
+  await check('Only ones with notes: another person\'s note still counts when the reviewer clears their own', async () => {
+    const p = await openShots({ alex: { name: 'Alex', answers: { F1: a('', 'alex on F1') } }, sam: { name: 'Sam', answers: { F1: a('', 'sam on F1') } } });
+    p.onlyNotes(true);
+    p.noteOn('screen-F1', '');
+    assert.deepStrictEqual(p.listed(), ['F1']);
+  });
+  await check('Only ones with notes: after Submit, the list keeps what was sent before the store answers with it', async () => {
+    const docs = {}, p = load(docs, asWho(SHOTS, 'Sam'), SHOTS, '', false, { late: 80 }); await tick();
+    p.onlyNotes(true);
+    p.noteOn('screen-F1', 'first note'); p.submit(); await tick(); await tick();
+    assert.strictEqual(docs.sam.answers.F1.note, 'first note', 'the write is done');
+    assert.deepStrictEqual(p.listed(), ['F1'], 'sent: still listed');
+    p.noteOn('screen-F1', ''); p.submit(); await tick(); await tick();
+    assert.deepStrictEqual(p.listed(), [], 'cleared and sent: not listed');
+    await new Promise((r) => setTimeout(r, 120));
+    assert.deepStrictEqual(p.listed(), [], 'and after the store answers');
+  });
+  await check('Only ones with notes: in a view with no store, the reviewer\'s own saved note is still listed', async () => {
+    const kept = asWho(SHOTS, 'Sam'), docs = {}, p = load(docs, kept, SHOTS); await tick();
+    p.noteOn('screen-F3', 'sent note'); p.submit(); await tick(); await tick();
+    const again = load({}, kept, SHOTS, '', true); await tick();
+    again.onlyNotes(true);
+    assert.deepStrictEqual(again.listed(), ['F3']);
+    again.noteOn('screen-F3', '');
+    assert.deepStrictEqual(again.listed(), []);
+  });
+  await check('Only ones with notes: an untouched screen follows the saved answers, not the draft', async () => {
+    const docs = noted(), p = await openShots(docs);
+    p.onlyNotes(true);
+    delete docs.sam; p.hear();
+    assert.deepStrictEqual(p.listed(), ['F1', 'F2'], 'a removed record: the note is kept in this browser, and marked unsent');
+    const fresh = await openShots({ sam: { name: 'Sam', answers: { F2: a('', '  ') } } });
+    fresh.onlyNotes(true);
+    assert.deepStrictEqual(fresh.listed(), [], 'a saved note of spaces is no note');
+    fresh.hear();
+    assert.deepStrictEqual(fresh.listed(), []);
+  });
+  await check('Only ones with notes: with only a cached copy, a screen this browser has not edited follows the saved answers', async () => {
+    const p = load(noted(), asWho(SHOTS, 'Sam'), SHOTS, '', false, { cached: true }); await tick();
+    p.onlyNotes(true);
+    p.noteOn('screen-F3', 'typed');
+    assert.deepStrictEqual(p.listed(), ['F1', 'F2', 'F3'], "Sam's saved note on F1 counts: its box was never edited here");
+  });
+  await check('Only ones with notes: before shared answers can be read, the list does not say that there is no note', async () => {
+    const local = load({}, asWho(SHOTS, 'Sam'), SHOTS, '', true); await tick();
+    local.onlyNotes(true);
+    assert.strictEqual(local.none('Screens'), 'No screen has a note that this page can read now.');
+    local.only('Screens', true);
+    assert.strictEqual(local.none('Screens'), 'The screens not seen by you have no notes that this page can read now.');
+    const cached = load({}, asWho(SHOTS, 'Sam'), SHOTS, '', false, { cached: true }); await tick();
+    cached.onlyNotes(true);
+    assert.strictEqual(cached.none('Screens'), 'No screen has a note that this page can read now.', 'only a cached copy');
+    const denied = load({}, asWho(SHOTS, 'Sam'), SHOTS, '', false, { noWrite: true }); await tick();
+    denied.onlyNotes(true);
+    assert.strictEqual(denied.none('Screens'), 'No screen has a note that this page can read now.', 'a view that is not live');
+    const live = await openShots({});
+    live.onlyNotes(true);
+    assert.strictEqual(live.none('Screens'), 'No screen has a note.');
+  });
+  // R1: an empty list takes no room, so the line that says why is in view on a short window too.
+  await check('with nothing left, the empty list is hidden, and comes back with the first entry', async () => {
+    const p = await openShots({}), ol = p.app.find((e) => e.tagName === 'NAV' && e.attrs['aria-label'] === 'Screens')[0].find((e) => e.tagName === 'OL')[0];
+    assert.ok(!ol.hidden, 'shown at first');
+    p.onlyNotes(true);
+    assert.deepStrictEqual([ol.hidden, p.none('Screens')], [true, 'No screen has a note.']);
+    p.noteOn('screen-F1', 'typed');
+    assert.deepStrictEqual([ol.hidden, p.none('Screens')], [false, '']);
+    p.noteOn('screen-F1', ''); p.onlyNotes(false);
+    assert.ok(!ol.hidden, 'unticked');
+    ['F1', 'F2', 'F3'].forEach((id) => p.noteOn('screen-' + id, 'mine'));
+    p.only('Screens', true);
+    assert.ok(ol.hidden, 'the other filter too');
+  });
+  await check('Only ones with notes: an unsent note from a page of 0.3.0, which has no edit time, counts', async () => {
+    const key = 'design-review:' + JSON.parse(SHOTS.DATA).id;
+    const p = load({}, { [key]: JSON.stringify({ who: 'Sam', drafts: { sam: { F3: { pick: '', note: 'old note', rev: 1 } } } }) }, SHOTS, '', true); await tick();
+    p.onlyNotes(true);
+    assert.deepStrictEqual(p.listed(), ['F3']);
+  });
+  await check('the arrow keys go through every screen, filtered or not', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#screens'); await tick();
+    p.onlyNotes(true);
+    p.docKey('ArrowRight');
+    assert.deepStrictEqual(p.shownScreens(), ['screen-F2']);
+  });
+  await check('both filters, with something left on every screen: the list says so, not that notes are missing', async () => {
+    const p = await openShots({});
+    ['F1', 'F2', 'F3'].forEach((id) => p.noteOn('screen-' + id, 'mine'));
+    p.only('Screens', true); p.onlyNotes(true);
+    assert.deepStrictEqual([p.listed(), p.none('Screens')], [[], 'You have left something on every one.']);
+  });
+  await check('the filters sit above the list, and the bar\'s Previous and Next go through every screen', async () => {
+    const p = await openShots({}), nav = p.app.find((e) => e.tagName === 'NAV' && e.attrs['aria-label'] === 'Screens')[0];
+    assert.ok(nav.classList.contains('two'), 'the list is marked as having two filters');
+    assert.deepStrictEqual(nav.children[1].children.map((e) => e.tagName), ['LABEL', 'LABEL', 'OL', 'P']);
+    p.clickTab('screens'); p.onlyNotes(true); p.only('Screens', true);
+    p.press(p.navBtn('next'));
+    assert.deepStrictEqual(p.shownScreens(), ['screen-F2'], 'a filtered screen is not skipped');
+    p.press(p.navBtn('next'));
+    assert.deepStrictEqual(p.shownScreens(), ['screen-F3']);
+    p.press(p.navBtn('prev'));
+    assert.deepStrictEqual(p.shownScreens(), ['screen-F2']);
+  });
+  await check('Only ones with notes: the list follows shared answers as they arrive', async () => {
+    const docs = noted(), p = await openShots(docs);
+    p.onlyNotes(true);
+    docs.alex = { name: 'Alex', answers: { F3: a('', 'alex on F3') } }; p.hear();
+    assert.deepStrictEqual(p.listed(), ['F1', 'F3']);
+  });
+  await check('Only ones with notes: a name chosen later brings its own notes', async () => {
+    const p = load(noted(), {}, SHOTS); await tick();
+    p.onlyNotes(true);
+    assert.deepStrictEqual(p.listed(), ['F1', 'F2'], 'no name: everyone\'s saved notes');
+    p.noteOn('screen-F3', 'typed with no name');
+    assert.deepStrictEqual(p.listed(), ['F1', 'F2', 'F3'], 'the note typed here, with no name yet');
+  });
+  await check('both filters: a screen is listed when both hold', async () => {
+    const p = await openShots(noted({ kim: { name: 'Kim', answers: { F3: a('', 'kim on F3') } } }));
+    p.onlyNotes(true); p.only('Screens', true);
+    assert.deepStrictEqual(p.listed(), ['F2', 'F3'], 'Sam has something on F1');
+    p.onlyNotes(false);
+    assert.deepStrictEqual(p.listed(), ['F2', 'F3']);
+    p.onlyNotes(true); p.only('Screens', false);
+    assert.deepStrictEqual(p.listed(), ['F1', 'F2', 'F3']);
+  });
+  await check('with nothing left, the list says why, in words for the filters that are ticked', async () => {
+    const p = await openShots({});
+    assert.strictEqual(p.none('Screens'), '');
+    p.onlyNotes(true);
+    assert.deepStrictEqual([p.listed(), p.none('Screens')], [[], 'No screen has a note.']);
+    p.only('Screens', true);
+    assert.strictEqual(p.none('Screens'), 'The screens not seen by you have no notes.');
+    p.onlyNotes(false);
+    assert.strictEqual(p.none('Screens'), '', 'the screens not seen by you are listed');
+    ['F1', 'F2', 'F3'].forEach((id) => p.noteOn('screen-' + id, 'mine'));
+    assert.strictEqual(p.none('Screens'), 'You have left something on every one.');
+    p.only('Screens', false); p.onlyNotes(true);
+    assert.deepStrictEqual([p.listed(), p.none('Screens')], [['F1', 'F2', 'F3'], '']);
+  });
+  await check('Only ones with notes: a reviewer asked for the screens only has it', async () => {
+    const p = load({ alex: { name: 'Alex', answers: { F1: a('', 'alex on F1') } } }, asWho(PARTS, 'Robin'), PARTS); await tick();
+    const l = p.notesBox('Screens'); assert.ok(l, 'the box is there');
+    const lab = p.app.find((e) => e.tagName === 'LABEL' && /Only ones with notes/.test(e.textContent))[0];
+    assert.ok(!lab.hidden, 'and shown');
+    p.onlyNotes(true);
+    assert.strictEqual(p.entry('Screens', '#screen-F1').shown, true);
+  });
+  await check('Only ones with notes is not an answer: its events stop, and nothing becomes unsent', async () => {
+    const p = await openShots(noted()), before = p.sendState();
+    const box = p.notesBox('Screens'), stopped = {};
+    ['change', 'input'].forEach((t) => box.listeners[t].forEach((f) => f({ target: box, stopPropagation() { stopped[t] = true; } })));
+    assert.deepStrictEqual([stopped, p.sendState()], [{ change: true, input: true }, before]);
   });
 
   // M3: on a page with Google and GitHub, an answer sent on GitHub is not said to have gone to Google.

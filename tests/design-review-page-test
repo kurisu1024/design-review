@@ -711,6 +711,18 @@ check('six person colors, each dot at least 7:1 on the list and against its init
   });
   const list = ownBg('.index'); assert.ok(list === 'surface', 'the list sits on ' + list);
 });
+// The screens list has two filters: it stays inside the window less the bar, its list keeps at least 96 px, and where
+// the window is too short for that the whole list scrolls, so its last entry is never left under the bar.
+check('the screens list stays clear of the bar: limited by the window less the bar, and scrolling as a whole when short', () => {
+  const nav = ruleWith('.index.two'), ol = ruleWith('.index.two ol'); assert.strictEqual(nav.length, 1); assert.strictEqual(ol.length, 1);
+  const at = css.indexOf('.index.two{'); assert.strictEqual(css.slice(css.lastIndexOf('@media', at), at), '@media screen{', 'at every width, on screen only');
+  const limits = decls(nav[0].body).filter((d) => d[0] === 'max-height').map((d) => d[1]);
+  assert.deepStrictEqual(limits, ['calc(100vh - 24px - var(--bar-h,140px))', 'calc(100dvh - 24px - var(--bar-h,140px))'], 'and less a phone browser\'s toolbars where they count');
+  assert.deepStrictEqual(['display', 'flex-direction', 'overflow-y'].map((n) => prop(nav[0], n)), ['flex', 'column', 'auto']);
+  assert.deepStrictEqual(ruleWith('.index.two .only').map((r) => [prop(r, 'flex'), sels(r).includes('.index.two>.index-toggle')]), [['none', true]], 'the filters and the button keep their height');
+  assert.deepStrictEqual(ruleWith('.index.two>.index-body').map((r) => prop(r, 'min-height')), ['0'], 'the body may shrink');
+  assert.deepStrictEqual([prop(ol[0], 'min-height'), prop(ol[0], 'max-height')], ['96px', 'none']);
+});
 // R18: the Screens tab uses the window's width. From 1000 px only its list and screen grow, to the window less a 16 px
 // gutter each side and at most 1600 px, centred on the column. main keeps 1040 px for every tab.
 check('only the Screens tab grows past the 1040 px column, from 1000 px, to the window less 32 px and at most 1600 px', () => {
