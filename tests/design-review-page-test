@@ -430,9 +430,9 @@ ok "draft.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/draft.out"; [ -s "$tmp/dr
 
 # ---- state.js, in node: each person's part and where a card stands, one rule for the page and round ----
 ok "page/state.js exists" '[ -f "$pg/state.js" ]'
-node - "$pg/state.js" >"$tmp/state.out" 2>&1 <<'JS'
+node - "$pg/state.js" "$pg/guide.js" >"$tmp/state.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
-const S = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, submitState: submitState, tabCounts: tabCounts, whoLeft: whoLeft, route: typeof route === "function" ? route : undefined, barAway: typeof barAway === "function" ? barAway : undefined, startGo: typeof startGo === "function" ? startGo : undefined, begunBy: typeof begunBy === "function" ? begunBy : undefined, joinBegun: typeof joinBegun === "function" ? joinBegun : undefined };')();
+const S = new Function(fs.readFileSync(process.argv[2], 'utf8') + fs.readFileSync(process.argv[3], 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, submitState: submitState, tabCounts: tabCounts, whoLeft: whoLeft, route: typeof route === "function" ? route : undefined, barAway: typeof barAway === "function" ? barAway : undefined, startGo: typeof startGo === "function" ? startGo : undefined, begunBy: typeof begunBy === "function" ? begunBy : undefined, joinBegun: typeof joinBegun === "function" ? joinBegun : undefined };')();
 let failed = 0;
 const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } };
 const d = { reviewers: ['Alex', 'Sam', 'Robin'], parts: { Robin: { asks: 'screens', line: 'Look at the screens only.' }, Sam: { asks: 'all' } } };
@@ -586,6 +586,25 @@ check('barAway: not with a mouse, and not for a field that takes no typing', () 
   assert.strictEqual(S.barAway(true, 'BUTTON', 'button'), false);
   assert.strictEqual(S.barAway(true, '', ''), false);
 });
+check('tabCounts counts the jobs left only where there are jobs', () => {
+  const J = [{ id: 'helpers' }, { id: 'move' }];
+  assert.deepStrictEqual(S.tabCounts([{ id: 'C1' }], [{ id: 'F1' }], {}, 'all', J, { helpers: true }), { decisions: 1, screens: 1, mockup: 1 });
+  assert.deepStrictEqual(S.tabCounts([{ id: 'C1' }], null, {}, 'screens', J, {}), { decisions: 0, screens: 0, mockup: 2 });
+  assert.deepStrictEqual(S.tabCounts([{ id: 'C1' }], null, {}, 'all'), { decisions: 1, screens: 0 });
+});
+check('startGo leads to the mock-up, with no number', () => {
+  assert.strictEqual(S.startGo('mockup', { decisions: 2, screens: 2, mockup: 2 }, true), 'Go to the mock-up');
+  assert.strictEqual(S.startGo('mockup', { decisions: 0, screens: 0, mockup: 0 }, true), 'Go to the mock-up');
+  assert.strictEqual(S.startGo('mockup', { decisions: 2, screens: 2, mockup: 2 }, false), 'Go to the mock-up');
+});
+check('route: the mock-up tab, and a step of it', () => {
+  const known = { c1: 'decisions', 'mock-jobs': 'mockup', 'screen-F1': 'screens' };
+  assert.deepStrictEqual(S.route('#mockup-helpers-2', known, 'start'), { tab: 'mockup', target: 'helpers-2' });
+  assert.deepStrictEqual(S.route('#mockup', known, 'start'), { tab: 'mockup', target: '' });
+  assert.deepStrictEqual(S.route('#mockup-helpers-9', known, 'start'), { tab: 'mockup', target: 'helpers-9' }, 'a step that is gone: the page says so');
+  assert.deepStrictEqual(S.route('#mockup-c1', { ...known, 'mockup-c1': 'decisions' }, 'start'), { tab: 'decisions', target: 'mockup-c1' }, 'an element with that id wins');
+  assert.deepStrictEqual(['#mockup', '#mockup-helpers-2'].map((h) => S.route(h, { c1: 'decisions' }, 'start')), [{ tab: 'start', target: '' }, { tab: 'start', target: '' }], 'a page with no mock-up');
+});
 check('startGo says what is left', () => {
   assert.strictEqual(S.startGo('decisions', { decisions: 20, screens: 47 }, true), 'Go to the 20 decisions');
   assert.strictEqual(S.startGo('decisions', { decisions: 1, screens: 0 }, true), 'Go to the 1 decision');
@@ -609,6 +628,121 @@ check('joinBegun keeps every mark that is true in either, as own properties', ()
 process.exit(failed ? 1 : 0);
 JS
 ok "state.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/state.out"
+
+# ---- guide.js, in node: what a press or a typed value does in the guided mock-up, and where a tag goes ----
+ok "page/guide.js exists" '[ -f "$pg/guide.js" ]'
+node - "$pg/guide.js" >"$tmp/guide.out" 2>&1 <<'JS'
+const fs = require('fs'), assert = require('assert');
+const G = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { actionsDone: actionsDone, onPress: onPress, place: place, arrowsMove: arrowsMove, jobsLeft: jobsLeft };')();
+let failed = 0;
+const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message.replace(/\s*\n\s*/g, ' | ')); } };
+const A = [{ say: 'Type 12 for Face painting', do: 'type', mark: 'helpers-face', text: '12' }, { say: 'Type 4 for Book stall', do: 'type', mark: 'helpers-books', text: '4' }, { say: 'Press Check and share', do: 'press', mark: 'review' }];
+const S = { id: 'helpers-2', actions: A, next: 'helpers-3' }, LAST = { id: 'helpers-3' }, I = { 'helpers-1': 0, 'helpers-2': 1, 'helpers-3': 2 };
+const BOTH = { 'helpers-face': '12', 'helpers-books': '4' };
+check('actionsDone: typed text must match after trimming', () => {
+  assert.strictEqual(G.actionsDone(A, { 'helpers-face': ' 12 ' }, []), 1);
+  assert.strictEqual(G.actionsDone(A, { 'helpers-face': '120' }, []), 0);
+  assert.strictEqual(G.actionsDone(A, { 'helpers-face': '12', 'helpers-books': '4' }, []), 2);
+});
+check('actionsDone: only the leading ones count, and a changed text takes a done one back', () => {
+  assert.strictEqual(G.actionsDone(A, { 'helpers-books': '4' }, []), 0);
+  assert.strictEqual(G.actionsDone(A, { 'helpers-face': '1', 'helpers-books': '4' }, ['review']), 0);
+  assert.strictEqual(G.actionsDone(A, BOTH, ['review']), 3);
+});
+check('actionsDone: choose is the option\'s words, exactly', () => {
+  const C = [{ say: 'Choose South', do: 'choose', mark: 'from', text: 'South' }];
+  assert.deepStrictEqual([G.actionsDone(C, { from: 'South' }, []), G.actionsDone(C, { from: 'south' }, []), G.actionsDone(C, {}, [])], [1, 0, 0]);
+});
+check('actionsDone: two presses, in order', () => {
+  const P = [{ say: 'Press A', do: 'press', mark: 'a' }, { say: 'Press B', do: 'press', mark: 'b' }, { say: 'Press A', do: 'press', mark: 'a' }];
+  assert.deepStrictEqual([[], ['b'], ['a'], ['a', 'b'], ['a', 'b', 'a'], ['b', 'a']].map((p) => G.actionsDone(P, {}, p)), [0, 0, 1, 2, 3, 1]);
+});
+check('actionsDone: a step with no actions, and a mark every object has', () => {
+  assert.strictEqual(G.actionsDone(undefined, {}, []), 0);
+  assert.strictEqual(G.actionsDone([{ say: 'x', do: 'type', mark: 'constructor', text: 'x' }], {}, []), 0);
+});
+check('onPress: the last button after the actions goes on', () =>
+  assert.deepStrictEqual(G.onPress(S, BOTH, 'review', 'helpers-3', I), { go: 'helpers-3', say: '' }));
+check('onPress: too early says what comes first', () => {
+  assert.deepStrictEqual(G.onPress(S, {}, 'review', 'helpers-3', I), { go: null, say: 'Not yet. First: Type 12 for Face painting.' });
+  assert.deepStrictEqual(G.onPress(S, { 'helpers-face': '12' }, 'review', 'helpers-3', I), { go: null, say: 'Not yet. First: Type 4 for Book stall.' });
+});
+check('onPress: a link back to an earlier step goes there', () =>
+  assert.deepStrictEqual(G.onPress(S, {}, 'back', 'helpers-1', I), { go: 'helpers-1', say: '' }));
+check('onPress: a link on to a later step, or to another job, does not', () => {
+  assert.deepStrictEqual(G.onPress(S, {}, 'skip', 'helpers-3', I), { go: null, say: "That isn't part of this job. Next: Type 12 for Face painting." });
+  assert.deepStrictEqual(G.onPress(S, {}, 'other', 'move-1', I), { go: null, say: "That isn't part of this job. Next: Type 12 for Face painting." });
+  assert.deepStrictEqual(G.onPress(S, {}, 'odd', 'constructor', I), { go: null, say: "That isn't part of this job. Next: Type 12 for Face painting." });
+});
+check('onPress: anything else says what to do next', () =>
+  assert.deepStrictEqual(G.onPress(S, {}, 'cancel-x', '', I), { go: null, say: "That isn't part of this job. Next: Type 12 for Face painting." }));
+check('onPress: something with no mark says it too', () =>
+  assert.deepStrictEqual(G.onPress(S, {}, '', '', I), { go: null, say: "That isn't part of this job. Next: Type 12 for Face painting." }));
+check('onPress: on the last step', () => {
+  assert.deepStrictEqual(G.onPress(LAST, {}, 'x', '', I), { go: null, say: 'The job is done. Use Back to look again.' });
+  assert.deepStrictEqual(G.onPress(LAST, {}, 'back', 'helpers-1', I), { go: 'helpers-1', say: '' });
+});
+check('onPress: a press in the middle of a step is ticked and stays', () => {
+  const P = { id: 'helpers-2', next: 'helpers-3', actions: [{ say: 'Press A', do: 'press', mark: 'a' }, { say: 'Press B.', do: 'press', mark: 'b' }] };
+  assert.deepStrictEqual(G.onPress(P, {}, 'a', '', I, []), { go: null, say: '' });
+  assert.deepStrictEqual(G.onPress(P, {}, 'b', 'helpers-3', I, []), { go: null, say: 'Not yet. First: Press A.' });
+  assert.deepStrictEqual(G.onPress(P, {}, 'b', 'helpers-3', I, ['a']), { go: 'helpers-3', say: '' });
+  assert.deepStrictEqual(G.onPress(P, {}, 'x', '', I, ['a']), { go: null, say: "That isn't part of this job. Next: Press B." }, 'one full stop');
+});
+const B = { x: 0, y: 0, w: 400, h: 300 }, hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const ORDER = ['right', 'above', 'left', 'below'];
+check('place: right when it fits, else the next side, never over the target', () => {
+  const left = { x: 40, y: 100, w: 60, h: 40 }, edge = { x: 340, y: 100, w: 60, h: 40 }, size = { w: 100, h: 40 };
+  const r = G.place(left, size, [], [], B, ORDER); assert.ok(r.x >= 100 && r.y < 140 && r.y + 40 > 100, JSON.stringify(r));
+  const a = G.place(edge, size, [], [], B, ORDER); assert.ok(a.y + 40 <= 100 && a.x + 100 <= 400, JSON.stringify(a));
+  [r, a].forEach((p, i) => assert.ok(!hit({ ...p, ...size }, [left, edge][i])));
+  const t = G.place(edge, size, [{ x: 250, y: 0, w: 150, h: 100 }], [], B, ORDER); assert.ok(t.x + 100 <= 340 && !hit({ ...t, ...size }, edge), 'above is taken: left ' + JSON.stringify(t));
+  const v = G.place(left, size, [], [{ x: 100, y: 98, w: 300, h: 50 }], B, ORDER); assert.ok(v.y + 40 <= 100, 'right is to be avoided: above ' + JSON.stringify(v));
+});
+check('place: a target with every side taken gets the side with fewest overlaps', () => {
+  const t = { x: 150, y: 120, w: 100, h: 60 }, size = { w: 80, h: 40 };
+  const one = { x: 250, y: 100, w: 150, h: 100 }, above = [{ x: 100, y: 0, w: 200, h: 120 }, { x: 100, y: 0, w: 200, h: 120 }], left = [{ x: 0, y: 100, w: 150, h: 100 }, { x: 0, y: 100, w: 150, h: 100 }], below = [{ x: 100, y: 180, w: 200, h: 120 }, { x: 100, y: 180, w: 200, h: 120 }];
+  const p = G.place(t, size, [one, ...above, ...left, ...below], [], B, ORDER);
+  assert.ok(p.x >= 250 && hit({ ...p, ...size }, one) && !hit({ ...p, ...size }, t), JSON.stringify(p));
+});
+check('place: a spot that covers another tag is better than one that covers the target', () => {
+  const wide = { x: -90, y: -48, w: 580, h: 396 }, t = { x: -60, y: 100, w: 200, h: 80 }, tag = { x: 148, y: 90, w: 200, h: 100 };
+  const p = G.place(t, { w: 80, h: 44 }, [tag], [], wide, ['margin-left', 'right']);
+  assert.ok(p.x >= 140 && !hit({ ...p, w: 80, h: 44 }, t), JSON.stringify(p));
+});
+check('place: margin-left reaches past the left edge by the margin only', () => {
+  const wide = { x: -90, y: -48, w: 580, h: 396 }, t = { x: 20, y: 100, w: 200, h: 80 };
+  const p = G.place(t, { w: 80, h: 44 }, [], [], wide, ['margin-left', 'right']);
+  assert.ok(p.x === -90 && p.x + 80 <= 20 && p.y < 180 && p.y + 44 > 100, JSON.stringify(p));
+  const q = G.place(t, { w: 120, h: 44 }, [], [], wide, ['margin-left', 'right']); assert.ok(q.x >= 220, 'too wide for the margin: right ' + JSON.stringify(q));
+});
+check('place: never over the target. With every side taken or off the screen it covers other things first', () => {
+  const size = { w: 121, h: 44 }, wide = { x: -92, y: -48, w: 584, h: 396 };
+  const others = [{ x: -92, y: -48, w: 584, h: 396 }];
+  // Every corner, edge and middle of the screen, small and large, with everything else taken: one spot each.
+  for (const x of [-4, 0, 140, 279, 300]) for (const y of [-4, 0, 120, 256, 300]) for (const w of [40, 121, 300, 400]) for (const h of [20, 44, 150, 300]) {
+    const t = { x: x, y: y, w: Math.min(w, 400 - x), h: Math.min(h, 304 - y) }; if (t.w <= 0 || t.h <= 0) continue;
+    for (const taken of [[], others]) { const p = G.place(t, size, taken, [], wide, ORDER); assert.ok(!hit({ ...p, ...size }, t), JSON.stringify([t, p])); }
+  }
+  // Inside the bounds whenever there is room for it there that is not the target.
+  const q = G.place({ x: 300, y: 0, w: 100, h: 300 }, { w: 100, h: 44 }, [{ x: 0, y: 0, w: 300, h: 300 }], [], B, ORDER);
+  assert.ok(q.x >= 0 && q.x + 100 <= 300 && q.y >= 0 && q.y + 44 <= 300, JSON.stringify(q));
+  // A target as large as all there is: outside it, above.
+  const all = G.place({ x: 0, y: 0, w: 400, h: 300 }, { w: 100, h: 44 }, [], [], B, ORDER); assert.ok(all.y + 44 <= 0, JSON.stringify(all));
+});
+check('arrowsMove: not in a field or a select', () => {
+  assert.strictEqual(G.arrowsMove('INPUT', 'number'), false); assert.strictEqual(G.arrowsMove('SELECT', ''), false);
+  assert.strictEqual(G.arrowsMove('BUTTON', ''), true); assert.strictEqual(G.arrowsMove('INPUT', 'checkbox'), true);
+  ['text', 'search', '', 'TEXT', undefined, 'radio', 'range', 'date'].forEach((t) => assert.strictEqual(G.arrowsMove('INPUT', t), false, String(t)));
+  assert.deepStrictEqual([G.arrowsMove('TEXTAREA', 'textarea'), G.arrowsMove('select', ''), G.arrowsMove('INPUT', 'button'), G.arrowsMove('', ''), G.arrowsMove('A', '')], [false, false, true, true, true]);
+});
+check('jobsLeft', () => {
+  assert.strictEqual(G.jobsLeft([{ id: 'a' }, { id: 'b' }], { a: true, constructor: true }), 1);
+  assert.deepStrictEqual([G.jobsLeft([{ id: 'constructor' }], {}), G.jobsLeft([{ id: 'a' }], { a: 1 }), G.jobsLeft([{ id: 'a' }], null), G.jobsLeft(null, {})], [1, 1, 1, 0]);
+});
+process.exit(failed ? 1 : 0);
+JS
+ok "guide.js rules" '[ $? -eq 0 ]'; grep '^FAIL\|Error' "$tmp/guide.out"
 
 # ---- reading comfort: the template's CSS ----
 # 17 px text, 44 px controls and 7:1 contrast in both themes (Decision 13: text and control outlines, not panel borders).
@@ -745,6 +879,33 @@ check('the screens list stays clear of the bar: limited by the window less the b
   assert.deepStrictEqual(ruleWith('.index.two>.index-body').map((r) => prop(r, 'min-height')), ['0'], 'the body may shrink');
   assert.deepStrictEqual([prop(ol[0], 'min-height'), prop(ol[0], 'max-height')], ['96px', 'none']);
 });
+// What's new: each area's outline and tag sit over a picture or a screen of any color, so they carry their own two
+// colors: a thick outline with a second ring around it, and the tag's words on the outline's color.
+check('a new area\'s tag is 44 px tall, and its tag and outline are at least 7:1, whatever is under them', () => {
+  const layer = ruleWith('.new-layer').filter((r) => prop(r, '--new')); assert.strictEqual(layer.length, 1, 'one rule holds the two colors');
+  const ink = prop(layer[0], '--new'), on = prop(layer[0], '--new-on'); assert.ok(ratio(ink, on) >= MIN, ink + ' and ' + on + ' = ' + ratio(ink, on).toFixed(2));
+  const tag = ruleWith('.new-tag'), box = ruleWith('.new-box'); assert.strictEqual(tag.length, 1); assert.strictEqual(box.length, 1);
+  assert.deepStrictEqual([prop(tag[0], 'min-height'), prop(tag[0], 'background'), prop(tag[0], 'color')], ['44px', 'var(--new)', 'var(--new-on)']);
+  assert.ok(parseInt(prop(box[0], 'border'), 10) >= 4 && /var\(--new\)/.test(prop(box[0], 'border')) && /var\(--new-on\)/.test(prop(box[0], 'box-shadow')), box[0].body);
+  ['light', 'dark'].forEach((t) => assert.ok(!R.some((r) => r.sel.includes('data-theme="' + t + '"') && prop(r, '--new'))), 'the same in both themes');
+});
+check('the What\'s new menu and switch are 44 px tall', () => {
+  ['.new-pick'].forEach((s) => assert.deepStrictEqual(ruleWith(s).map((r) => prop(r, 'min-height')), ['44px'], s));
+});
+// The pointer's tag is one line, so its size doesn't change with where it goes, and it is measured as it is drawn. A long
+// text is cut there: the bar over the screen says all of it.
+check('the pointer\'s tag is one line, at most 320 px wide', () => {
+  const t = ruleWith('.point-tag'); assert.strictEqual(t.length, 1);
+  assert.deepStrictEqual(['white-space', 'max-width', 'overflow', 'text-overflow'].map((k) => prop(t[0], k)), ['nowrap', '320px', 'hidden', 'ellipsis']);
+});
+check('full window fills the window at any width: the wide rule does not narrow it', () => {
+  const r = ruleWith('#panel-mockup .mock-full'); assert.deepStrictEqual(r.map((x) => [prop(x, 'width'), prop(x, 'margin-left')]), [['auto', '0']]);
+  assert.ok(css.indexOf('#panel-mockup .mock-full{') > css.indexOf('#panel-mockup .mock-wide{'), 'after the rule it undoes');
+});
+check('under 1000 px a step is the instruction, the screen, the panel, then the buttons', () => {
+  const r = ruleWith('.mock-wide>.mock-row'); assert.strictEqual(r.length, 1); assert.strictEqual(prop(r[0], 'order'), '2');
+  const i = css.indexOf('.mock-wide>.mock-row{'); assert.strictEqual(css.slice(css.lastIndexOf('@media', i), i).trim(), '@media screen and (max-width:999px){');
+});
 // The button on Start that leads to the work, and the line on each card that names its part of the proposal. Both keep
 // the page's own colors, so they are read against everything they can sit on.
 check('the button on Start is 44 px tall and at least 7:1, in both themes', () => {
@@ -761,13 +922,12 @@ check('the line on a card about its part is at least 17 px and 7:1, in both them
 });
 // R18: the Screens tab uses the window's width. From 1000 px only its list and screen grow, to the window less a 16 px
 // gutter each side and at most 1600 px, centred on the column. main keeps 1040 px for every tab.
-check('only the Screens tab grows past the 1040 px column, from 1000 px, to the window less 32 px and at most 1600 px', () => {
+check('only the Mock-up and Screens tabs grow past the 1040 px column, from 1000 px, to the window less 32 px and at most 1600 px', () => {
   const at = css.indexOf('@media screen and (min-width:1000px){'); assert.ok(at >= 0, 'no rule from 1000 px');
   const wide = R.filter((r) => /min\(100vw - 32px,1600px\)/.test(r.body));
-  assert.deepStrictEqual(wide.map((r) => r.sel), ['#panel-screens .withindex'], 'the wide rule is scoped to the Screens panel');
-  assert.strictEqual(prop(wide[0], 'width'), 'min(100vw - 32px,1600px)');
-  assert.strictEqual(prop(wide[0], 'margin-left'), 'calc((100% - min(100vw - 32px,1600px)) / 2)', 'centred on the column');
-  assert.ok(css.slice(at).indexOf('#panel-screens .withindex') < css.slice(at).indexOf('}'), 'the wide rule is inside the 1000 px rule');
+  assert.deepStrictEqual(wide.map((r) => r.sel), ['#panel-mockup .mock-wide', '#panel-screens .withindex'], 'the wide rules are scoped to the Mock-up and Screens panels');
+  wide.forEach((r) => { assert.strictEqual(prop(r, 'width'), 'min(100vw - 32px,1600px)'); assert.strictEqual(prop(r, 'margin-left'), 'calc((100% - min(100vw - 32px,1600px)) / 2)', 'centred on the column'); });
+  wide.forEach((r) => { const i = css.indexOf(r.sel + '{'); assert.strictEqual(css.slice(css.lastIndexOf('@media', i), i), '@media screen and (min-width:1000px){', r.sel + ' is inside the 1000 px rule'); });
   assert.deepStrictEqual(ruleWith('main').map((r) => prop(r, 'max-width')), ['1040px'], 'main stays 1040 px');
 });
 check('the outline finder sees a panel border as a weak one', () => assert.ok(ratio(dark.border, dark.surface) < MIN && ratio(light.border, light.surface) < MIN));
@@ -888,6 +1048,12 @@ done
 ok "a page without the problem and the proposal carries none of their code" '! grep -q "context{\|}context\|startGo(ownTab\|begunBy(local\|joinBegun(local\|local\.begun\|linked\|\.go{\|\.about{\|What we propose\|The problem\|Part of the proposal" "$tmp/plain.html"'
 node "$b" build "$full" -o "$tmp/ctx.html" >/dev/null 2>&1
 ok "and one with them carries it" 'grep -q "startGo(ownTab" "$tmp/ctx.html" && grep -q "^\.go{" "$tmp/ctx.html" && grep -q "What we propose" "$tmp/ctx.html"'
+
+node "$b" build "$PWD/tests/fixtures/demo/review.json" -o "$tmp/demo.html" >/dev/null 2>&1
+ok "a page with a demo carries guide.js as it is, and a page without one carries none of it" 'node -e "const fs=require(\"fs\");const h=fs.readFileSync(process.argv[1],\"utf8\"),s=fs.readFileSync(process.argv[2],\"utf8\"),n=fs.readFileSync(process.argv[3],\"utf8\");process.exit(h.includes(s)&&!h.includes(\"__GUIDE_JS__\")&&!n.includes(\"__GUIDE_JS__\")&&!n.includes(\"actionsDone\")?0:1)" "$tmp/demo.html" "$pg/guide.js" "$tmp/plain.html"'
+jq 'del(.demo)' tests/fixtures/demo/review.json >"$tmp/r/boxes.json"; cp -R tests/fixtures/demo/screens "$tmp/r/"; node "$b" build "$tmp/r/boxes.json" -o "$tmp/boxes.html" >"$tmp/out" 2>&1
+ok "a page with new areas on a picture and no demo carries it too" '[ $? -eq 0 ] && grep -q "function place(" "$tmp/boxes.html" && parses "$tmp/boxes.html"'
+ok "the page script parses with a demo" 'parses "$tmp/demo.html"'
 
 [ "$bad" -eq 0 ] && echo "design-review page ok"
 exit "$bad"

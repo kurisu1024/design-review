@@ -1,6 +1,6 @@
 # An easier review page, with guided mock-ups
 
-Status: approved by the user on November 30, 2026, including the calls listed at the end. Nothing is built. PR 1 and PR 2 are planned first. The mock-up, PR 3 to PR 5, is weighed again before it's planned.
+Status: approved by the user on November 30, 2026. PR 1 and PR 2 shipped as 0.4.0. The mock-up, PR 3 to PR 5, is in `2026-12-01-guided-mockup-design.md`, which replaces those parts of this document.
 
 ## Plan
 

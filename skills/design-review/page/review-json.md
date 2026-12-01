@@ -14,6 +14,7 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 | `submitUrl` | no | The Google submit address, `https://…`. Only for a review that saves through Google (`../google/setup.md`). With it, Submit opens that address in a new tab with the answers in the link, and Google saves them. Without it, the page is built exactly as before. |
 | `designUrl` | no | The address of the current design page, `https://…`. The page shows it near the top as "Read the full design", opening in a new tab, and the issue comment names it in one line. |
 | `screens` | no | The design's frames, for people to look at and leave a note on. See "Screens" below. Without it, the page is built exactly as before. |
+| `demo` | no | A guided mock-up: `"demo/demo.json"`, the one value allowed. See "The mock-up" below. Without it, the page is built exactly as before. |
 | `issueUrl` | no | The design issue's address, `https://github.com/<owner>/<repo>/issues/<n>`. With it, the page gets a Submit on GitHub button: it copies the answers as a comment and opens the issue. |
 | `github` | no | Each reviewer's GitHub login, by first name: `{"Sam": "samdev"}`. Every name must be on `reviewers`. Only comments by these logins count as answers (`build.mjs github`). Change it with `build.mjs invite` and `revoke`. The skill fills `issueUrl` and `github` at intake. |
 | `reviewers` | yes | First names of the people who must agree. A card is agreed when all of them, and anyone else who submits, pick the same option. A reviewer asked for the screens only (`parts`) is left out. |
@@ -70,7 +71,7 @@ The words hold what the design proposes, not what the council would change. Card
 
 On the page, Start opens with **The problem**, then **What we propose**, then a button to the reviewer's own work with their own count, such as **Go to the 20 decisions**, then `start.what`. Under its title, each card says **Part of the proposal:** and the names. The issue comment opens with the problem and the proposal, then the outcome, and each card has the same line.
 
-A first visit opens on Start. A visit is a first one until the person leaves Start, by the button, another tab or Next. After that the page opens on their work: Decisions, or Screens for someone asked for the screens only. The browser keeps this per name, so another browser shows Start once more. It is not an answer and is sent nowhere. An address that names a card, a screen or a tab opens there, on a first visit too. The page writes the open tab into its own address, so after a reload that address counts as one: a name chosen then stays on that tab.
+A first visit opens on Start. A visit is a first one until the person leaves Start, by the button, another tab or Next. After that the page opens on their work: Decisions, or for someone asked for the screens only, Mock-up when the review has one and otherwise Screens. The browser keeps this per name, so another browser shows Start once more. It is not an answer and is sent nowhere. An address that names a card, a screen or a tab opens there, on a first visit too. The page writes the open tab into its own address, so after a reload that address counts as one: a name chosen then stays on that tab.
 
 A review with none of the three builds and opens as before: a reviewer with a name opens on their work and finds `start` under Start. `build` and `markdown` then print one line, `NO CONTEXT`. A new review is not published without them.
 
@@ -107,6 +108,8 @@ A person asked for the screens only never counts toward a card, on the page or i
 | `caption` | no | Plain text: what the frame shows. |
 | `image` | yes | A path relative to the folder `review.json` is in, such as `screens/F1.png`: letters, digits, `-`, `_`, `.` and `/` only. Refused when it starts with `/`, holds `..`, is a web address, is not `.png`, `.jpg`, `.jpeg` or `.webp`, or the file is not there. |
 
+| `new`, `changed` | no | On a picture: the areas that are new in the app, or changed since the last round. Each is `{ "box": [x, y, w, h], "label", "reason" }`, with the box in percent of the picture and inside it. `label` is what a person calls it, `reason` why it is there, at most 300 characters each. The author measures the box: no tool does. |
+
 `build` does not copy or inline the images. It prints them as an Artifact `files` map, published path to file on disk, and the page is published with each image as a file at that same path. It also prints the capabilities every page is published with, screens or not: `{"db": {}, "user": {}}`.
 
 The page gets a Screens tab. It shows one screen at a time, large, with the list of screens beside it from 1000 px wide and folded above it below that. The list, Previous and Next, and the left and right arrow keys move between screens, also at full size, where Shift with an arrow scrolls the screen sideways. `#screen-<id>` in the address opens that screen. Every screen has a note box, **Your note on this screen**.
@@ -114,6 +117,79 @@ The page gets a Screens tab. It shows one screen at a time, large, with the list
 The Decisions tab has the same kind of list for the cards, on every page. Each entry names everyone who left a pick or a note there, each with a dot holding their initial in their own color, and says **Not seen by you** where the reviewer has left nothing there. **Only ones not seen by you** filters a list to those. The screens list also has **Only ones with notes**: it shows the screens where anyone's saved note, or the reviewer's own note in this browser, has text. A pick alone is no note. Once this browser holds the reviewer's edit or saved copy of a screen, that copy decides for their own note: a cleared note no longer counts, sent or not. Other people's notes still count. Ticked together, both filters apply.
 
 A screen is never tallied. Its note travels with the reviewer's answers: under the screen's id, as `{ "pick": "", "note": "<text>", "rev": 1 }`, at most 4,000 characters, never a pick. It is in Submit, Copy answers (a line `F1. <title>` and its `Notes:`), Submit on GitHub and the Google submit. `build.mjs round` lists the notes under **Screen notes**, per screen.
+
+**What's new.** A picture with `new` or `changed` areas has a switch, **Show what's new**. With both kinds it is a menu: Off, New in the app, Changed since the last round. Each area gets a thick outline and a short tag, such as **New A**, and the list beside the picture says each in words. Pressing a tag goes to its line. It starts on for pictures and off for the mock-up, and the browser remembers the choice for each. The full-size view shows none. The choice is not an answer and is sent nowhere.
+
+## The mock-up
+
+A reviewer takes a role, gets a job, and does it on real HTML, with a pointer at each next thing to do. `review.json` has `"demo": "demo/demo.json"`, and beside it:
+
+```text
+demo/demo.json          the jobs and their steps
+demo/demo.css           one stylesheet that every step uses
+demo/steps/<id>.html    one static screen per step
+demo/files/...          fonts and pictures that they use
+```
+
+```json
+{ "jobs": [ {
+  "id": "helpers", "title": "Fill in the list for the first time",
+  "who": "You help run a school fair.", "what": "You have just opened the list of helpers for the day.",
+  "goal": "Say how many helpers each booth has:", "facts": [ { "name": "Face painting", "text": "12 helpers" } ],
+  "done": "You're done when the list says Ready.", "judge": [ "Is it clear what each line asks for?" ],
+  "steps": [
+    { "id": "helpers-1", "title": "Enter the numbers", "file": "steps/helpers-1.html", "width": 1280, "height": 900, "rev": 1,
+      "situation": "You asked this morning.", "ask": "Is blank different from none?",
+      "actions": [ { "say": "Type 12 for Face painting", "do": "type", "mark": "helpers-face", "text": "12" },
+                   { "say": "Press Check and share", "do": "press", "mark": "review" } ],
+      "next": "helpers-2", "facts": [ { "name": "Face painting", "text": "asked" } ], "screen": "F1" },
+    { "id": "helpers-2", "title": "Ready", "file": "steps/helpers-2.html", "width": 1280, "height": 720, "rev": 1,
+      "situation": "The list has its numbers.", "ask": "Anything you would change?" } ] } ] }
+```
+
+| Field of a job | Required | What it is |
+|---|---|---|
+| `id` | yes | Lowercase letters and digits, at most 12. Unique. |
+| `title`, `who`, `what`, `goal`, `done` | yes | Text, at most 300 characters each: the job's name, who the reviewer is in it, what just happened, what they want, and how they know they are done. |
+| `facts` | no | Up to eight `{name, text}`: what the reviewer knows. |
+| `judge` | yes | One to five questions to judge while doing it. |
+| `steps` | yes | One or more, in order. The last is where the job is done. |
+
+| Field of a step | Required | What it is |
+|---|---|---|
+| `id` | yes | `<job>-<number>`. Unique. Never reused for another screen after the page is shared. |
+| `title`, `situation`, `ask` | yes | Text, at most 300 characters each: the step's name, what is happening, and one thing to judge. |
+| `file` | yes | `steps/<id>.html`. |
+| `width`, `height` | yes | Whole numbers, 320 to 1600 and 300 to 4000. The screen is laid out at exactly this size and then scaled. Changing either is a change to the step. A step taller than its `height` is cut off there, and the page says so. |
+| `rev` | no | Starts at 1. Raise it when the step's meaning changes. |
+| `actions` | all but the last step | One or more, in order: `{say, do, mark, text}`. `say` is what to do, in words. `do` is `press` (a button, a link, a radio button or a checkbox), `type` (a text, number or multi-line field, with `text`) or `choose` (a `<select>`, with `text`, the option's words). For `type` and `choose` the mark is the field, or holds exactly one. Typed text is compared exactly, after trimming. |
+| `next` | all but the last step | The step the last action leads to: a press on a mark whose `data-go` is that step. |
+| `facts` | no | `{name, text}`: the ones that change from this step on. |
+| `screen` | no | The id of a picture. It is shown if the step can't be. |
+
+| Attribute in a step's HTML | What it means |
+|---|---|
+| `data-mark="<name>"` | The name of a thing: lowercase letters, digits and hyphens, at most 30, unique in the step. It is kept for as long as the thing exists. |
+| `data-label="<words>"` | What a person calls it. Needed with `data-mark`, `data-new` and `data-changed`. |
+| `data-go="<step id>"` | A press goes there. |
+| `data-front` | On at most one element: what is in front, such as a dialog. Only it and what is in it count as new. |
+| `data-new="<reason>"`, `data-changed="<reason>"` | New in the app, or changed since the last round. |
+
+**What HTML a step may use:**
+
+- Plain, well-formed HTML: every element closed, every value in quotes, no attribute twice. Attributes with no value (`disabled`, `checked`, `hidden`) are fine, and so are `style`, `role`, `tabindex`, `data-` and `aria-`.
+- Real fields: `<input>`, `<select>` and `<textarea>`. A form has no `action`.
+- `<svg>` with `g`, `path`, `circle`, `rect`, `line`, `polyline`, `polygon`, `ellipse`, `defs`, `clipPath`, `linearGradient`, `radialGradient`, `stop`, `title` and `desc`, and no `href`.
+- Files in the demo folder only. `data:` pictures and fonts in `url()`, and `data:` pictures in an `<img>`'s `src`.
+- No scripts, `on…` attributes, `javascript:` addresses, frames, `<object>`, `<embed>`, `<base>`, `<meta http-equiv>`, `<template>`, `<noscript>` or `<math>`. A stylesheet that a script makes at load is compiled to `demo.css` first.
+
+`build` refuses anything else, with the step and the line. It also refuses a job that can't be finished by doing its actions in order, a step that can't be reached, a page over what a viewer takes (255 files, 16 MB for the page and each text file, 15 MB for each other file, 64 MB in all), and each rule in the tables. It lists every fault and writes nothing. It prints the demo's files in the same `files` map as the pictures.
+
+`build --previous <folder>` compares with the last publish, where the folder holds its `review.json` and `demo/`. It prints `UNTAGGED <step>` for a step whose visible text changed with no `data-changed` in it, and refuses a mark that kept its name and changed its label in a step that kept its `rev`.
+
+**What the reviewer sees.** A Mock-up tab between Decisions and Screens, which says how many jobs are left. `#mockup` in the address opens the list of jobs (with one job, its page), and `#mockup-<step>` opens a step. A job's page says who they are, what happened, the goal with the facts, how they know they are done, and what to judge, with **Start the job**. A step shows what to do now in a bar over the screen, with a pointer at it, and beside it the step's name, what is happening, the actions, the question and the facts. Doing an action ticks it. The step's last one goes on. A press too early, or on something else, says what to do next. Back, **Skip to next step** and the arrow keys move between steps. **Full window** shows the screen larger, and on a phone at its actual size.
+
+A job is done when its last step was reached in this browser. What is typed stays there until the job is started again or the page is closed, and through a republish where the viewer can hand it on. None of it is an answer: finished jobs, What's new and typed text are in no record, link or comment, and typed text is not in browser storage either. A person asked for the screens only lands on Mock-up after Start, and a part with `screens` still needs `screens`.
 
 ## What the page stores
 

@@ -103,7 +103,7 @@ function submitState(o) {
  * 'screens', since those decisions are for the others) and screens with no note yet. cards and screens are lists of
  * {id}, screens may be null, draft holds the reviewer's entries by id.
  */
-function tabCounts(cards, screens, draft, asks) {
+function tabCounts(cards, screens, draft, asks, jobs, done) {
   var mine = function (id) {
     return draft && typeof draft === 'object' && Object.prototype.hasOwnProperty.call(draft, id) && draft[id] && typeof draft[id] === 'object' ? draft[id] : null;
   };
@@ -112,14 +112,18 @@ function tabCounts(cards, screens, draft, asks) {
     for (i = 0; cards && i < cards.length; i++) { a = mine(cards[i].id); if (!a || !a.pick) decisions++; }
   }
   for (i = 0; screens && i < screens.length; i++) { a = mine(screens[i].id); if (!a || !a.note) shots++; }
-  return { decisions: decisions, screens: shots };
+  var out = { decisions: decisions, screens: shots };
+  // jobs are a demo's, and done the ones finished in this browser (jobsLeft in the demo's own rules).
+  if (jobs) out.mockup = jobsLeft(jobs, done);
+  return out;
 }
 
 /**
- * What the button on Start reads. own is the tab it leads to, 'decisions' or 'screens', counts is what tabCounts
+ * What the button on Start reads. own is the tab it leads to, 'decisions', 'screens' or 'mockup', counts is what tabCounts
  * returns, and named is whether a name is chosen: with none, or with nothing left to do there, it gives no number.
  */
 function startGo(own, counts, named) {
+  if (own === 'mockup') return 'Go to the mock-up';
   var n = named ? counts[own] : 0;
   if (!n) return own === 'screens' ? 'Go to Screens' : 'Go to Decisions';
   return 'Go to the ' + submitPlural(n, own === 'screens' ? 'screen' : 'decision');
@@ -166,8 +170,11 @@ function route(hash, known, defaultTab) {
   try { id = decodeURIComponent(id); } catch (e) {}
   tabs[defaultTab] = true;
   for (var k in known) if (has.call(known, k)) tabs[known[k]] = true;
-  if ((id === 'start' || id === 'decisions' || id === 'screens') && tabs[id] === true) return { tab: id, target: '' };
+  if ((id === 'start' || id === 'decisions' || id === 'screens' || id === 'mockup') && tabs[id] === true) return { tab: id, target: '' };
   if (id && known && has.call(known, id)) return { tab: known[id], target: id };
+  // A step of the mock-up. Whether it is still there is the page's to say.
+  var step = /^mockup(-(.+))$/.exec(id);
+  if (step && tabs.mockup === true) return { tab: 'mockup', target: step[2] };
   return { tab: defaultTab, target: '' };
 }
 

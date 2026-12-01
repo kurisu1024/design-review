@@ -23,7 +23,7 @@ with_screens >"$tmp/r/review.json"
 # no screens, no designUrl: the page carries none of the screens code, and it still parses
 node "$b" build "$ex" -o "$tmp/plain.html" >"$tmp/out" 2>&1
 ok "the example builds" '[ $? -eq 0 ] && [ -s "$tmp/plain.html" ]'
-ok "a page without screens carries none of the screens code or marker" '! grep -q "screens{\|}screens\|openComposer\|data-comment-target\|shot-\|saidNone\|addNotesFilter\|Only ones with notes\|index.two\|Comment on this screen" "$tmp/plain.html"'
+ok "a page without screens carries none of the screens code or marker" '! grep -q "screens{\|}screens\|openComposer\|data-comment-target\|shot-\|saidNone\|demo{\|}demo\|Mock-up\|mockup-\|guide\|addNotesFilter\|Only ones with notes\|index.two\|Comment on this screen" "$tmp/plain.html"'
 ok "a page without designUrl carries none of its code or marker" '! grep -q "designurl{\|}designurl\|Read the full design" "$tmp/plain.html"'
 ok "and the build lists no images" '! grep -q "image files" "$tmp/out"'
 ok "and prints the capabilities to publish with" 'grep -qxF "Publish with capabilities {\"db\": {}, \"user\": {}}." "$tmp/out"'

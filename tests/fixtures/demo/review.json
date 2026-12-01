@@ -1,0 +1,282 @@
+{
+ "id": "issue-0000-demo",
+ "title": "Example Design Review",
+ "heading": "Example design review",
+ "meta": "Example app · Issue #0000 · Review of Sam's design · 1 Jan 2026 · For Alex, then Sam",
+ "lede": "The core of the design is right and we would keep it. One part needs to change before any code. One more is a choice for Sam, with options.",
+ "reviewers": [
+  "Alex",
+  "Sam",
+  "Robin"
+ ],
+ "start": {
+  "problem": "People who run a school fair keep the helpers in their heads. Nobody else can see which booth has none.",
+  "proposal": [
+   {
+    "name": "Filling the list",
+    "text": "One person says how many helpers each booth has."
+   },
+   {
+    "name": "Rollout",
+    "text": "One fair at a time."
+   }
+  ],
+  "what": "A list of helpers for a fair. Today there is none."
+ },
+ "plan": [
+  "Alex answers each card and submits.",
+  "Sam answers each card and submits. Cards where the two differ show as not agreed.",
+  "We go back and forth on the cards that are not agreed until every card is agreed.",
+  "We write the final design. Building starts only after both approve it and the pull request split."
+ ],
+ "planNote": "No code has been written.",
+ "keep": {
+  "intro": "Every reviewer agreed on these. None of the changes below touch them.",
+  "items": [
+   "Every booth has one line.",
+   "A blank line is never zero."
+  ]
+ },
+ "facts": {
+  "intro": "We checked each statement the design makes about today's code. These do not hold.",
+  "columns": [
+   "The design assumes",
+   "What the code does today"
+  ],
+  "rows": [
+   [
+    "A booth has an id of its own.",
+    "A booth is only its name."
+   ]
+  ]
+ },
+ "groups": [
+  {
+   "id": "changes",
+   "kind": "change",
+   "title": "Changes we recommend",
+   "stat": "changes we recommend, with the reason for each",
+   "intro": "Each card shows what the design says, what we found, and what we propose.",
+   "flow": [
+    {
+     "title": "As designed",
+     "steps": [
+      {
+       "text": "A helper is added",
+       "then": "same save"
+      },
+      {
+       "text": "Each line is shared",
+       "tone": "bad"
+      }
+     ]
+    },
+    {
+     "title": "Proposed",
+     "steps": [
+      {
+       "text": "A helper is added",
+       "then": "when the list is ready"
+      },
+      {
+       "text": "The list is shared once",
+       "tone": "good"
+      }
+     ]
+    }
+   ],
+   "cards": [
+    {
+     "id": "C1",
+     "rev": 1,
+     "title": "Share the list once, when it is ready",
+     "about": [
+      "Filling the list"
+     ],
+     "design": "Each line is shared when it is written.",
+     "found": "Lines are written again on every save. One edit would share every line.",
+     "example": "A line is changed from 12 to 10. As designed, helpers get three messages.",
+     "proposed": "One message for a list. It goes when the list is ready.",
+     "options": [
+      {
+       "value": "Accept",
+       "label": "Accept the change.",
+       "recommended": true
+      },
+      {
+       "value": "Keep as designed",
+       "label": "Keep as designed.",
+       "detail": "Needs lines that do not change on a save."
+      },
+      {
+       "value": "Discuss",
+       "label": "Discuss.",
+       "open": true
+      }
+     ],
+     "council": "5 of 5 for the change."
+    }
+   ]
+  },
+  {
+   "id": "decisions",
+   "kind": "decide",
+   "title": "Decisions for Sam",
+   "stat": "decisions for Sam, each with options",
+   "intro": "These are real choices. The design's own answer is always one of the options.",
+   "cards": [
+    {
+     "id": "D1",
+     "rev": 1,
+     "title": "Names in the first release",
+     "about": [
+      "Rollout"
+     ],
+     "heading": "Does the first release need names?",
+     "design": "Each helper is on the list by name from the start.",
+     "found": "The numbers are sound. The names are not checked against the school.",
+     "options": [
+      {
+       "value": "A: numbers first",
+       "label": "A. Numbers first.",
+       "detail": "No names until release two.",
+       "recommended": true
+      },
+      {
+       "value": "B: names from day one",
+       "label": "B. Names from day one, with a check."
+      },
+      {
+       "value": "C: as designed",
+       "label": "C. As designed.",
+       "detail": "No reviewer supports this."
+      }
+     ],
+     "council": "3 for A, 2 for B. The disagreement is about timing, not about which rules are right."
+    }
+   ]
+  }
+ ],
+ "rollout": {
+  "intro": "This assumes the recommended option on every card.",
+  "columns": [
+   "PR",
+   "What is in it",
+   "What people see once it merges",
+   "Runbook steps"
+  ],
+  "rows": [
+   [
+    "1",
+    "The list and its lines.",
+    "Nothing. No screen shows it yet.",
+    "none"
+   ],
+   [
+    "2",
+    "The screens to fill it in.",
+    "Anyone who runs a fair can fill in the list.",
+    "1, 2"
+   ]
+  ]
+ },
+ "runbook": {
+  "intro": "A first draft of the steps, numbered to match the table above.",
+  "steps": [
+   "Turn the list on for one fair. Confirm other fairs see no change.",
+   "Add two helpers to a booth. Check that its line says 2."
+  ]
+ },
+ "how": {
+  "intro": "One researcher wrote a sourced report. Four reviewers read the design without seeing each other's work, with a cross-model reviewer as a fifth seat. A separate check compared the design's claims with the code. In a second round each reviewer read the others' findings and voted on the disputed points.",
+  "votes": {
+   "columns": [
+    "Disputed point",
+    "Architect",
+    "Data",
+    "Contrarian"
+   ],
+   "rows": [
+    [
+     "Names in release one (D1)",
+     "A",
+     "B",
+     "A"
+    ]
+   ]
+  },
+  "outro": "Minds changed in the debate. The architect moved from B to A on names.",
+  "unverified": [
+   "Nothing was run. No tests, no measurements.",
+   "We do not know how many fairs use the old sheet."
+  ],
+  "sources": "The research report is Addendum A below. The code check and both rounds of council reviews are kept with the review; ask Alex for them."
+ },
+ "parts": {
+  "Robin": {
+   "asks": "screens",
+   "line": "Look at the screens only."
+  }
+ },
+ "demo": "demo/demo.json",
+ "screens": {
+  "items": [
+   {
+    "id": "F1",
+    "title": "The list page",
+    "image": "screens/F1.png",
+    "new": [
+     {
+      "box": [
+       10,
+       10,
+       30,
+       20
+      ],
+      "label": "The list button",
+      "reason": "There is no way to say it today."
+     },
+     {
+      "box": [
+       60,
+       40,
+       30,
+       20
+      ],
+      "label": "The list of booths",
+      "reason": "Booths are new."
+     }
+    ]
+   },
+   {
+    "id": "F2",
+    "title": "The numbers form",
+    "image": "screens/F2.png",
+    "new": [
+     {
+      "box": [
+       5,
+       5,
+       20,
+       10
+      ],
+      "label": "The form",
+      "reason": "The form is new."
+     }
+    ],
+    "changed": [
+     {
+      "box": [
+       50,
+       50,
+       20,
+       10
+      ],
+      "label": "The note line",
+      "reason": "It asked for a reason before."
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -41,13 +41,21 @@ jq '.submitUrl="https://example.test/macros/s/x/exec" | .issueUrl="https://githu
 node "$b" build "$tmp/pt/ctxboth.json" -o "$tmp/ctxboth.html" >/dev/null 2>&1
 ok "the pages with context build" '[ -s "$tmp/ctx.html" ] && [ -s "$tmp/signs.html" ] && [ -s "$tmp/ctxboth.html" ]'
 
-node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" "$tmp/both.html" "$tmp/ctx.html" "$tmp/signs.html" "$tmp/ctxboth.html" >"$tmp/page.out" 2>&1 <<'JS'
+# A review with a guided mock-up: two jobs of three steps and two pictures. Then saved by Google and GitHub, and with one job.
+cp -R tests/fixtures/demo "$tmp/dm"; node "$b" build "$tmp/dm/review.json" -o "$tmp/demo.html" >/dev/null 2>&1
+jq '.submitUrl="https://example.test/macros/s/x/exec" | .issueUrl="https://github.com/o/r/issues/1"' "$tmp/dm/review.json" >"$tmp/dm/both.json"; node "$b" build "$tmp/dm/both.json" -o "$tmp/demoboth.html" >/dev/null 2>&1
+cp -R tests/fixtures/demo "$tmp/d1"; jq '.jobs |= .[0:1]' tests/fixtures/demo/demo/demo.json >"$tmp/d1/demo/demo.json"; node "$b" build "$tmp/d1/review.json" -o "$tmp/demoone.html" >/dev/null 2>&1
+jq 'del(.demo)' tests/fixtures/demo/review.json >"$tmp/dm/boxes.json"; node "$b" build "$tmp/dm/boxes.json" -o "$tmp/boxes.html" >/dev/null 2>&1
+ok "the page with new areas and no mock-up builds" '[ -s "$tmp/boxes.html" ]'
+ok "the pages with a mock-up build" '[ -s "$tmp/demo.html" ] && [ -s "$tmp/demoboth.html" ] && [ -s "$tmp/demoone.html" ]'
+
+node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" "$tmp/both.html" "$tmp/ctx.html" "$tmp/signs.html" "$tmp/ctxboth.html" "$tmp/demo.html" "$tmp/demoboth.html" "$tmp/demoone.html" "$tmp/boxes.html" >"$tmp/page.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
 function pageOf(file) {
   const html = fs.readFileSync(file, 'utf8'), parts = html.split('<script>');
   return { DATA: /<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(html)[1], CODE: parts[parts.length - 1].split('</script>')[0] };
 }
-const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]), BOTH = pageOf(process.argv[7]), CTX = pageOf(process.argv[8]), SIGNS = pageOf(process.argv[9]), CTXBOTH = pageOf(process.argv[10]);
+const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]), BOTH = pageOf(process.argv[7]), CTX = pageOf(process.argv[8]), SIGNS = pageOf(process.argv[9]), CTXBOTH = pageOf(process.argv[10]), DEMO = pageOf(process.argv[11]), DEMOBOTH = pageOf(process.argv[12]), DEMOONE = pageOf(process.argv[13]), BOXES = pageOf(process.argv[14]);
 
 // ---- the fake page: elements as plain objects, events sent by hand ----
 function El(tag) {
@@ -77,6 +85,7 @@ Object.defineProperty(El.prototype, 'textContent', {
   set(v) { this.children = []; this._text = String(v); }
 });
 El.prototype.setAttribute = function (k, v) { this.attrs[k] = v; };
+El.prototype.getAttribute = function (k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; };
 El.prototype.removeAttribute = function (k) { delete this.attrs[k]; };
 El.prototype.addEventListener = function (t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); };
 // The focus: one element at a time, read back as document.activeElement.
@@ -100,9 +109,10 @@ Dialog.prototype.close = function () { if (!this.open) return; this.open = false
 function load(docs, storage, page, hash, noStore, opts) {
   opts = opts || {};
   const { DATA, CODE } = page || PLAIN;
-  const app = new El('div'), docL = {}, store = storage;
+  const app = new El('div'), docL = {}, winL = {}, store = storage;
   const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { if (!opts.blockStorage) store[k] = String(v); } };
   const document = {
+    baseURI: 'https://page.test/r/',
     getElementById: (id) => (id === 'app' ? app : { textContent: DATA }), createElement: (t) => (t === 'dialog' ? new Dialog() : new El(t)),
     get activeElement() { return active; },
     createTextNode: (t) => ({ textContent: String(t) }), createDocumentFragment: () => { const f = new El('frag'); f.isFrag = true; return f; },
@@ -117,12 +127,12 @@ function load(docs, storage, page, hash, noStore, opts) {
       set: (d) => { if (opts.failSet) return Promise.reject({ code: 'internal' }); docs[id] = JSON.parse(JSON.stringify(d)); if (opts.late) setTimeout(hear, opts.late); else Promise.resolve().then(hear); if (opts.afterSet) opts.afterSet(id, hear); return Promise.resolve(); }
     })
   };
-  const claude = { use: (w) => Promise.resolve(w === 'db' ? (noStore ? null : { collection: () => coll }) : w === 'user' ? { can: () => Promise.resolve(!opts.noWrite) } : null) };
+  const claude = { hot: opts.hot, use: (w) => Promise.resolve(w === 'db' ? (noStore ? null : { collection: () => coll }) : w === 'user' ? { can: () => Promise.resolve(!opts.noWrite) } : null) };
   // The address: history.replaceState writes the hash, as in a browser.
   const location = { hash: hash || '' }, history = { replaceState: (s, t, h) => { location.hash = h; } };
   const navigator = opts.clipboard ? { clipboard: { writeText: (t) => { if (Array.isArray(opts.clipboard)) opts.clipboard.push(t); return Promise.resolve(); } } } : {};
   new Function('window', 'document', 'localStorage', 'navigator', 'crypto', 'location', 'history', CODE)(
-    { claude, addEventListener() {}, localStorage, matchMedia: (q) => ({ matches: (!!opts.coarse && /coarse/.test(q)) || (!!opts.short && /max-height/.test(q)) }) }, document, localStorage, navigator, require('crypto').webcrypto, location, history);
+    { claude, addEventListener(t, f) { (winL[t] = winL[t] || []).push(f); }, localStorage, fetch: opts.fetch, innerWidth: opts.innerWidth, innerHeight: opts.innerHeight, matchMedia: (q) => ({ matches: (!!opts.coarse && /coarse/.test(q)) || (!!opts.short && /max-height/.test(q)) }) }, document, localStorage, navigator, require('crypto').webcrypto, location, history);
   const ev = (type, target) => (docL[type] || []).forEach((f) => f({ target }));
   // Who are you: the dialog at the top of the page, its buttons by name, its box for Someone else, and in the bar the
   // name answering and the button that reopens the dialog.
@@ -194,6 +204,10 @@ function load(docs, storage, page, hash, noStore, opts) {
     active: () => active,
     textarea: (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0].find((e) => e.tagName === 'TEXTAREA')[0],
     shownScreens: () => app.find((e) => e.tagName === 'ARTICLE' && /^screen-/.test(e.id) && !e.hidden).map((e) => e.id),
+    // The mock-up tab: its panel, the frame that is shown, and a new address, as a link in the page gives.
+    mock: () => app.find((e) => e.id === 'panel-mockup')[0],
+    frame: () => app.find((e) => e.tagName === 'IFRAME')[0],
+    goTo(h) { location.hash = h; (winL.hashchange || []).forEach((f) => f()); },
     // One entry of a list (the nav labelled Cards or Screens): who left something there, as written, its dot classes,
     // whether it says Not seen by you, and whether the filter shows it.
     entry(list, href) {
@@ -956,6 +970,647 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.ok(kept(store).begun.sam && kept(s2, CTXBOTH).begun.sam, 'the mark is set in both');
     assert.deepStrictEqual([docs.sam.answers.C1.pick, copied.length, both.length, JSON.parse(link).answers.C1.pick], ['Accept', 1, 1, 'Accept']);
     [JSON.stringify(docs), copied[0], link, href, both[0]].forEach((text) => assert.ok(!/begun/.test(text), text));
+  });
+
+  // ---- the guided mock-up (0.6.0) ----
+  // A step's document in the frame, as the page reads it: elements with attributes, and the listeners the page adds.
+  function docOf(tree, height) {
+    const L = {}, make = ([tag, attrs, kids], up) => {
+      const e = new El(tag); Object.assign(e.attrs, attrs || {}); e.parentNode = up; e.type = e.attrs.type || (tag === 'textarea' ? 'textarea' : ''); e.disabled = false;
+      e.getBoundingClientRect = () => { const r = (attrs && attrs.rect) || [0, 0, 10, 10]; return { left: r[0], top: r[1], width: r[2], height: r[3] }; };
+      (Array.isArray(kids) ? kids : kids === undefined ? [] : [kids]).forEach((k) => { if (typeof k === 'string') e._text += k; else e.children.push(make(k, e)); });
+      return e;
+    };
+    const body = make(['body', {}, tree], null);
+    const d = { body, documentElement: { scrollHeight: height || 100 }, addEventListener: (t, f) => { (L[t] = L[t] || []).push(f); }, fonts: null, listeners: L };
+    d.el = (mark) => body.find((e) => e.attrs['data-mark'] === mark)[0];
+    d.send = (t, target, extra) => { const e = { target, prevented: false, preventDefault() { this.prevented = true; }, stopPropagation() {}, ...extra }; (L[t] || []).forEach((f) => f(e)); return e; };
+    d.click = (mark) => d.send('click', typeof mark === 'string' ? d.el(mark) : mark);
+    d.type = (mark, v) => { const el = d.el(mark), f = /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) ? el : el.find((e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName))[0]; f.value = v; d.send('input', f); };
+    return d;
+  }
+  const b1 = (mark, label, go, kids) => ['button', { 'data-mark': mark, 'data-label': label, ...(go ? { 'data-go': go } : {}) }, kids || label];
+  const STEP = {
+    'helpers-1': () => docOf([b1('open-list', 'Open the list', 'helpers-2')]),
+    'helpers-2': () => docOf([['a', { href: '#', 'data-mark': 'back', 'data-label': 'Back to the list', 'data-go': 'helpers-1' }, 'Back'],
+      ['div', { 'data-mark': 'helpers-face', 'data-label': 'Face painting' }, [['label', {}, ['Face painting ', ['input', { type: 'number' }]]]]],
+      ['input', { type: 'text', 'data-mark': 'helpers-books', 'data-label': 'Book stall' }], ['textarea', {}], b1('cancel-x', 'Cancel'), b1('review', 'Check and share', 'helpers-3')]),
+    'helpers-3': () => docOf([['p', { 'data-mark': 'state', 'data-label': 'State' }, 'Ready']]),
+    'move-1': () => docOf([['select', { 'data-mark': 'from-place', 'data-label': 'From' }, [['option', {}, 'East'], ['option', {}, 'South']]], b1('next-move', 'Next', 'move-2')]),
+    'move-2': () => docOf([['input', { type: 'radio', name: 'kind', 'data-mark': 'half', 'data-label': 'Half day' }], ['input', { type: 'radio', name: 'kind', 'data-mark': 'whole', 'data-label': 'Whole day' }], ['input', { type: 'checkbox', 'data-mark': 'sure', 'data-label': 'I asked them' }], b1('save-move', 'Save the move', 'move-3')]),
+    'move-3': () => docOf([['p', {}, 'Saved']])
+  };
+  // The frame's file loads: its document, or none when it can't be read.
+  const arrive = (p, doc) => { const f = p.frame(), id = /([a-z0-9]+-[0-9]+)\.html$/.exec(f.src || '')[1]; f.contentDocument = doc === undefined ? STEP[id]() : doc; (f.listeners.load || []).forEach((x) => x()); return f.contentDocument; };
+  const began = (page, who, more) => ({ [keyOf(page)]: JSON.stringify({ who, drafts: {}, begun: { [String(who).toLowerCase()]: true }, ...more }) });
+  const openDemo = async (hash, opts) => { const o = opts || {}, p = load(o.docs || {}, o.store || began(o.page || DEMO, o.who || 'Sam'), o.page || DEMO, hash || '', o.noStore, o.load); await tick(); return p; };
+  const shownText = (e) => (!(e instanceof El) ? e.textContent || '' : e.hidden ? '' : e._text + e.children.map(shownText).join(' '));
+  const says = (p) => shownText(p.mock()).replace(/\s+/g, ' ').trim();
+  const mockButton = (p, t) => p.mock().find((e) => e.tagName === 'BUTTON' && (t instanceof RegExp ? t.test(e.textContent) : e.textContent === t) && !hiddenUp(e))[0];
+  function hiddenUp(e) { for (let n = e; n; n = n.parentNode) if (n.hidden) return true; return false; }
+  const now = (p) => { const n = p.mock().find((e) => /\bmock-now\b/.test(e.className))[0]; return n.find((e) => /\bmock-act\b/.test(e.className))[0].textContent; };
+  const said = (p) => { const n = p.mock().find((e) => /\bmock-say\b/.test(e.className))[0]; return n.hidden ? '' : n.textContent; };
+
+  await check('mock-up: the tabs, in order, with what is left on each', async () => {
+    const p = await openDemo();
+    assert.deepStrictEqual(p.tabs(), ['Start', 'Decisions, 2 to do', 'Mock-up, 2 to do', 'Screens, 2 to do']);
+  });
+  await check('mock-up: a page without one has no tab for it', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#mockup'); await tick();
+    assert.ok(!p.tabs().some((t) => /Mock-up/.test(t)) && p.mock() === undefined && p.selected() === 'decisions');
+  });
+  await check('mock-up: #mockup lists the jobs, each with its title, its goal and whether it is done', async () => {
+    const p = await openDemo('#mockup'), text = says(p);
+    assert.strictEqual(p.selected(), 'mockup');
+    ['Fill in the list for the first time', 'Say how many helpers each booth has:', 'Move a helper to another booth', 'Move one helper:'].forEach((t) => assert.ok(text.includes(t), t));
+    assert.strictEqual((text.match(/Not done yet/g) || []).length, 2);
+    assert.strictEqual(p.frame(), undefined, 'no step is loaded');
+  });
+  await check('mock-up: a job\'s button opens its page: who, what, the goal, the facts, done, and what to judge', async () => {
+    const p = await openDemo('#mockup');
+    p.press(mockButton(p, /Open this job/));
+    const text = says(p), J = JSON.parse(DEMO.DATA).demo.jobs[0];
+    [J.title, J.who, J.what, J.goal, J.done, ...J.judge, ...J.facts.flatMap((f) => [f.name, f.text])].forEach((t) => assert.ok(text.includes(t), t));
+    assert.ok(mockButton(p, 'Start the job'), 'Start the job');
+    assert.ok(!text.includes('Move a helper to another booth'), 'the list is away');
+    p.press(mockButton(p, 'Start the job'));
+    assert.deepStrictEqual([p.location.hash, p.frame().src, p.frame().attrs.sandbox], ['#mockup-helpers-1', 'demo/steps/helpers-1.html', 'allow-same-origin']);
+  });
+  await check('mock-up: one job has no list, and #mockup is its page', async () => {
+    const p = await openDemo('#mockup', { page: DEMOONE });
+    assert.ok(mockButton(p, 'Start the job') && !mockButton(p, /Open this job/) && !mockButton(p, 'All jobs'));
+    assert.deepStrictEqual(p.tabs()[2], 'Mock-up, 1 to do');
+    const q = await openDemo('#decisions', { page: DEMOONE }); q.clickTab('mockup');
+    assert.ok(mockButton(q, 'Start the job') && !mockButton(q, /Open this job/), 'by the tab too');
+    const r = await openDemo('', { page: DEMOONE, who: 'Robin' }); assert.ok(r.selected() === 'mockup' && mockButton(r, 'Start the job'), 'and for a person who lands there');
+  });
+  const watchNow = (p, top) => { const n = p.mock().find((e) => /\bmock-now\b/.test(e.className))[0], calls = []; n.scrollIntoView = (o) => calls.push(o.block); n.getBoundingClientRect = () => ({ top, bottom: top + 88 }); return calls; };
+  await check('mock-up: under 1000 px, going to a step brings the instruction to the top', async () => {
+    const p = await openDemo('#mockup-helpers-1', { load: { innerWidth: 375, innerHeight: 812 } }); arrive(p); const calls = watchNow(p, 300);
+    p.press(p.navBtn('next')); assert.deepStrictEqual(calls, ['start']);
+    arrive(p).click('back'); assert.deepStrictEqual(calls, ['start', 'start']);
+    p.press(mockButton(p, 'About this job')); p.press(mockButton(p, 'Go on with the job')); assert.strictEqual(calls.length, 3);
+  });
+  await check('mock-up: an address opened on a narrow window brings the instruction to the top too, once its tab shows', async () => {
+    const p = await openDemo('#decisions', { load: { innerWidth: 375, innerHeight: 812 } }), calls = watchNow(p, 900);
+    p.goTo('#mockup-helpers-2'); assert.deepStrictEqual(calls, ['start']);
+  });
+  await check('mock-up: on a wide window the page moves only when the instruction would be out of view', async () => {
+    for (const [top, want] of [[200, []], [-300, ['start']], [880, ['start']]]) {
+      const p = await openDemo('#mockup-helpers-1', { load: { innerWidth: 1440, innerHeight: 900 } }); arrive(p); const calls = watchNow(p, top);
+      p.press(p.navBtn('next')); assert.deepStrictEqual(calls, want, 'top ' + top);
+    }
+  });
+  await check('mock-up: a step that answers (typing, a wrong press) does not move the page', async () => {
+    const p = await openDemo('#mockup-helpers-2', { load: { innerWidth: 375, innerHeight: 812 } }), d = arrive(p), calls = watchNow(p, -50);
+    d.type('helpers-face', '12'); d.click('cancel-x'); assert.deepStrictEqual(calls, []);
+  });
+  await check('mock-up: an address opens its step: the instruction, the panel, the actions, the question and the facts as they are there', async () => {
+    const p = await openDemo('#mockup-helpers-2'); arrive(p);
+    assert.deepStrictEqual([p.selected(), now(p)], ['mockup', 'Type 12 for Face painting']);
+    const text = says(p);
+    ['Step 2 of 3', 'action 1 of 3', 'Enter the numbers', 'You asked both booths this morning.', 'Type 12 for Face painting', 'Type 4 for Book stall', 'Press Check and share', 'Is blank different from none?', '12 helpers', '4 helpers, asked at noon', 'Fill in the list for the first time'].forEach((t) => assert.ok(text.includes(t), t + ' | ' + text));
+    assert.ok(!/Book stall 4 helpers(?!,)/.test(text), 'the fact as changed on this step only');
+  });
+  await check('mock-up: a fact that a step changes stays changed on the steps after it', async () => {
+    const d = JSON.parse(DEMO.DATA); d.demo.jobs[0].steps[0].facts = [{ name: 'Face painting', text: 'asked' }, { name: 'New', text: 'fact' }];
+    const p = await openDemo('#mockup-helpers-2', { page: { DATA: JSON.stringify(d), CODE: DEMO.CODE } });
+    assert.ok(says(p).includes('Face painting asked') && says(p).includes('New fact') && !says(p).includes('12 helpers'), says(p));
+  });
+  await check('mock-up: the step\'s size is the frame\'s', async () => {
+    const p = await openDemo('#mockup-helpers-2'), f = p.frame();
+    assert.deepStrictEqual([f.style.width, f.style.height], ['1280px', '900px']);
+    assert.ok(f.title, 'the frame has a name');
+  });
+  await check('mock-up: doing the actions ticks them, and the last one goes on', async () => {
+    const p = await openDemo('#mockup-helpers-2'); let d = arrive(p);
+    d.type('helpers-face', '12');
+    assert.strictEqual(now(p), 'Type 4 for Book stall');
+    d.type('helpers-books', ' 4 ');
+    assert.strictEqual(now(p), 'Press Check and share');
+    assert.strictEqual((says(p).match(/\(done\)/g) || []).length, 2, 'done in words, not only by a tick');
+    d.click('review');
+    assert.deepStrictEqual([p.location.hash, p.frame().src], ['#mockup-helpers-3', 'demo/steps/helpers-3.html']);
+  });
+  await check('mock-up: a wrong number stays, and takes a done action back', async () => {
+    const p = await openDemo('#mockup-helpers-2'), d = arrive(p);
+    d.type('helpers-face', '120');
+    assert.strictEqual(now(p), 'Type 12 for Face painting');
+    d.type('helpers-face', '12'); d.type('helpers-face', '1');
+    assert.strictEqual(now(p), 'Type 12 for Face painting');
+    assert.strictEqual(d.el('helpers-face').find((e) => e.tagName === 'INPUT')[0].value, '1', 'the text is left');
+  });
+  await check('mock-up: pressed too early, something else, and back', async () => {
+    const p = await openDemo('#mockup-helpers-2'), d = arrive(p);
+    d.click('review'); assert.strictEqual(said(p), 'Not yet. First: Type 12 for Face painting.');
+    d.click('cancel-x'); assert.strictEqual(said(p), "That isn't part of this job. Next: Type 12 for Face painting.");
+    d.type('helpers-face', '12'); assert.strictEqual(said(p), '', 'doing something right clears it');
+    d.click('cancel-x'); assert.strictEqual(said(p), "That isn't part of this job. Next: Type 4 for Book stall.");
+    assert.strictEqual(p.location.hash, '#mockup-helpers-2');
+    const e = d.click('back');
+    assert.deepStrictEqual([p.location.hash, e.prevented], ['#mockup-helpers-1', true], 'a link back goes there, and the frame does not follow it');
+  });
+  await check('mock-up: a press inside a marked element is a press on it, and clicking into a field says nothing', async () => {
+    const p = await openDemo('#mockup-helpers-1'); let d = docOf([['button', { 'data-mark': 'open-list', 'data-label': 'x', 'data-go': 'helpers-2' }, [['span', {}, 'List']]]]); arrive(p, d);
+    d.click(d.el('open-list').children[0]);
+    assert.strictEqual(p.location.hash, '#mockup-helpers-2');
+    d = arrive(p); d.click(d.body.find((e) => e.tagName === 'INPUT')[0]); d.click(d.body.find((e) => e.tagName === 'TEXTAREA')[0]);
+    assert.strictEqual(said(p), '');
+  });
+  await check('mock-up: a mark on a label that is apart from its field is the field\'s', async () => {
+    const p = await openDemo('#mockup-move-2'), d = docOf([['label', { 'data-mark': 'whole', 'data-label': 'Whole day' }, 'Whole day'], ['div', {}, [['input', { type: 'radio' }]]], ['input', { type: 'checkbox', 'data-mark': 'sure', 'data-label': 'x' }], b1('save-move', 'Save the move', 'move-3')]);
+    arrive(p, d); const lab = d.el('whole'), box = d.body.find((e) => e.tagName === 'INPUT')[0]; lab.control = box; box.labels = [lab];
+    d.click(lab); d.click(box);
+    assert.deepStrictEqual([now(p), said(p)], ['Press I asked them', '']);
+  });
+  await check('mock-up: a field with its own mark counts for the marked row around it too, and comes back after Back', async () => {
+    const step = () => docOf([['div', { 'data-mark': 'helpers-face', 'data-label': 'Face painting' }, [['input', { type: 'number', 'data-mark': 'face-field', 'data-label': 'Face field' }]]], ['input', { type: 'text', 'data-mark': 'helpers-books', 'data-label': 'Book stall' }], b1('review', 'Check and share', 'helpers-3')]);
+    const p = await openDemo('#mockup-helpers-2'), d = arrive(p, step()); d.type('face-field', '12');
+    assert.strictEqual(now(p), 'Type 4 for Book stall');
+    p.press(p.navBtn('next')); arrive(p); p.press(p.navBtn('prev')); const e = arrive(p, step());
+    assert.deepStrictEqual([e.el('face-field').value, now(p)], ['12', 'Type 4 for Book stall']);
+  });
+  await check('mock-up: a field and a select in one mark are two, as the builder counts them', async () => {
+    const p = await openDemo('#mockup-helpers-2'), d = docOf([['div', { 'data-mark': 'helpers-face', 'data-label': 'Face painting' }, [['input', { type: 'number' }], ['input', { type: 'date' }]]], ['input', { type: 'text', 'data-mark': 'helpers-books', 'data-label': 'Book stall' }], b1('review', 'Check and share', 'helpers-3')]);
+    arrive(p, d); d.type('helpers-face', '12'); assert.strictEqual(now(p), 'Type 12 for Face painting');
+  });
+  await check('mock-up: the focus is never lost: it goes into the screen, or to the instruction, or stays', async () => {
+    const p = await openDemo('#mockup-helpers-1'); arrive(p); const nowEl = p.mock().find((e) => /\bmock-now\b/.test(e.className))[0];
+    assert.strictEqual(nowEl.tabIndex, -1);
+    p.frame().contentDocument.send('keydown', p.frame().contentDocument.el('open-list'), { key: 'ArrowRight' }); arrive(p);
+    assert.strictEqual(p.active(), p.frame(), 'an arrow key in the screen: into the next screen');
+    p.navBtn('next').focus(); p.press(p.navBtn('next')); arrive(p); assert.strictEqual(p.active(), p.navBtn('prev'), 'a button that turns off hands it to the other');
+    const again = mockButton(p, 'Start the job again'); again.focus(); p.press(again); assert.strictEqual(p.active(), nowEl, 'Start the job again');
+    p.press(mockButton(p, 'About this job')); assert.strictEqual(p.active(), mockButton(p, 'Go on with the job'));
+    p.press(mockButton(p, 'Go on with the job')); assert.strictEqual(p.active(), nowEl, 'Go on with the job');
+    const q = await openDemo('#mockup'); q.press(mockButton(q, /Open this job/)); q.press(mockButton(q, 'Start the job'));
+    assert.strictEqual(q.active(), q.mock().find((e) => /\bmock-now\b/.test(e.className))[0], 'Start the job');
+  });
+  await check('mock-up: choose, then one of a group of radio buttons and a checkbox, which keep their own click', async () => {
+    const p = await openDemo('#mockup-move-1'); let d = arrive(p);
+    const s = d.el('from-place'); s.options = s.children; s.selectedIndex = 1; d.send('change', s);
+    assert.strictEqual(now(p), 'Press Next');
+    d.click('next-move'); d = arrive(p);
+    d.click('save-move'); assert.strictEqual(said(p), 'Not yet. First: Press Whole day.');
+    assert.deepStrictEqual([d.click('half').prevented, said(p)], [false, "That isn't part of this job. Next: Press Whole day."]);
+    const e = d.click('whole');
+    assert.deepStrictEqual([e.prevented, now(p), said(p)], [false, 'Press I asked them', '']);
+    assert.deepStrictEqual([d.click('sure').prevented, now(p), said(p)], [false, 'Press Save the move', '']);
+    d.click('save-move');
+    assert.strictEqual(p.location.hash, '#mockup-move-3');
+  });
+  await check('mock-up: the bar\'s Previous and Next are Back and Skip to next step', async () => {
+    const p = await openDemo('#mockup-helpers-2'), label = (w) => p.navBtn(w).long;
+    assert.deepStrictEqual([label('prev'), label('next')], ['Back', 'Skip to next step']);
+    p.press(p.navBtn('next'));
+    assert.deepStrictEqual([p.location.hash, p.nav()], ['#mockup-helpers-3', [true, false]], 'without doing the actions');
+    p.press(p.navBtn('prev')); p.press(p.navBtn('prev'));
+    assert.deepStrictEqual([p.location.hash, p.nav()], ['#mockup-helpers-1', [false, true]]);
+    p.clickTab('decisions');
+    assert.deepStrictEqual([label('prev'), label('next')], ['Previous', 'Next'], 'their own names on the other tabs');
+  });
+  await check('mock-up: About this job shows its page, and Go on with the job returns to the step', async () => {
+    const p = await openDemo('#mockup-helpers-2'); arrive(p);
+    p.press(mockButton(p, 'About this job'));
+    assert.ok(says(p).includes('You help run a school fair') && !mockButton(p, 'Start the job'));
+    p.press(mockButton(p, 'Go on with the job'));
+    assert.deepStrictEqual([now(p), p.location.hash], ['Type 12 for Face painting', '#mockup-helpers-2']);
+  });
+  await check('mock-up: the last step says the job is done and why, and offers the next job and starting again', async () => {
+    const p = await openDemo('#mockup-helpers-3'); arrive(p);
+    assert.ok(/Job done/.test(now(p)) && says(p).includes('The job is done. Both booths have a number.') && !says(p).includes("You're done when"), says(p));
+    p.press(mockButton(p, 'Start the job again'));
+    assert.strictEqual(p.location.hash, '#mockup-helpers-1');
+    p.goTo('#mockup-helpers-3'); arrive(p);
+    p.press(mockButton(p, /^Next job: Move a helper to another booth/));
+    assert.ok(mockButton(p, 'Start the job') && says(p).includes('One booth has too many helpers.'), says(p));
+  });
+  await check('mock-up: the last step of the last job left offers the list, and no next job', async () => {
+    const p = await openDemo('#mockup-move-3', { store: began(DEMO, 'Sam', { jobsDone: { helpers: true } }) }); arrive(p);
+    assert.ok(!mockButton(p, /^Next job/) && mockButton(p, 'All jobs') && mockButton(p, 'Start the job again'));
+    p.press(mockButton(p, 'All jobs'));
+    assert.strictEqual((says(p).match(/\bDone\b/g) || []).length, 2);
+  });
+  await check('mock-up: reaching a job\'s last step marks it done, and a reload keeps it', async () => {
+    const store = began(DEMO, 'Sam'), p = await openDemo('#mockup-helpers-2', { store });
+    assert.deepStrictEqual(p.tabs()[2], 'Mock-up, 2 to do');
+    p.press(p.navBtn('next'));
+    assert.deepStrictEqual([p.tabs()[2], kept(store, DEMO).jobsDone], ['Mock-up, 1 to do', { helpers: true }]);
+    const again = await openDemo('', { store });
+    assert.strictEqual(again.tabs()[2], 'Mock-up, 1 to do');
+    again.clickTab('mockup'); assert.ok(says(again).includes('Not done yet') && /\bDone\b/.test(says(again)));
+  });
+  await check('mock-up: two tabs of one browser keep each other\'s finished jobs', async () => {
+    const store = began(DEMO, 'Sam'), a1 = await openDemo('#mockup-helpers-2', { store }), b2 = await openDemo('#mockup-move-2', { store });
+    a1.press(a1.navBtn('next')); b2.press(b2.navBtn('next'));
+    assert.deepStrictEqual(kept(store, DEMO).jobsDone, { helpers: true, move: true });
+    a1.type('C1', 'a note'); await tick();
+    assert.deepStrictEqual(kept(store, DEMO).jobsDone, { helpers: true, move: true });
+  });
+  await check('mock-up: finished jobs and typed text never leave the browser, and what is typed is not kept in it', async () => {
+    const docs = {}, copied = [], store = began(DEMO, 'Sam'), p = await openDemo('#mockup-helpers-2', { docs, store, load: { clipboard: copied } });
+    const d = arrive(p); d.type('helpers-face', 'zebra42'); p.press(p.navBtn('next'));
+    p.pick('C1', 'Accept'); p.copy(); p.submit(); await tick(); await tick();
+    const both = [], s2 = began(DEMOBOTH, 'Sam'), q = await openDemo('#mockup-helpers-2', { page: DEMOBOTH, store: s2, noStore: true, load: { clipboard: both } });
+    arrive(q).type('helpers-face', 'zebra42'); q.press(q.navBtn('next')); q.pick('C1', 'Accept'); await tick(); await tick();
+    const href = q.submitEl().attrs.href, link = Buffer.from(/[?&]d=([^&]+)/.exec(href)[1], 'base64url').toString();
+    q.submitGh(); await tick();
+    assert.deepStrictEqual([kept(store, DEMO).jobsDone, kept(s2, DEMOBOTH).jobsDone, docs.sam.answers.C1.pick, copied.length, both.length], [{ helpers: true }, { helpers: true }, 'Accept', 1, 1]);
+    [JSON.stringify(docs), copied[0], link, href, both[0]].forEach((t) => assert.ok(!/jobsDone|zebra42|helpers-/.test(t), t));
+    assert.ok(!/zebra42|helpers-face/.test(JSON.stringify(store)), 'what is typed is not in browser storage');
+  });
+  await check('mock-up: every text is set as text', async () => {
+    const d = JSON.parse(DEMO.DATA), x = '<img src=x> & "q" **s** `c`', J = d.demo.jobs[0];
+    ['title', 'who', 'what', 'goal', 'done'].forEach((k) => { J[k] = x + k; }); J.judge = [x]; J.facts = [{ name: x, text: x }];
+    Object.assign(J.steps[1], { title: x, situation: x, ask: x }); J.steps[1].actions[0].say = x;
+    const page = { DATA: JSON.stringify(d), CODE: DEMO.CODE };
+    for (const h of ['#mockup', '#mockup-helpers-2']) {
+      const p = await openDemo(h, { page }); if (h !== '#mockup') p.press(mockButton(p, 'About this job'));
+      assert.strictEqual(p.mock().find((e) => e.tagName === 'IMG').length, 0); assert.ok(says(p).includes(x), says(p));
+    }
+  });
+  await check('mock-up: an address with no frame to read is fetched and shown as text, with its addresses made whole', async () => {
+    const asked = [], files = { 'demo/steps/helpers-1.html': '<head><link rel="stylesheet" href="../demo.css"></head><body>step</body>', 'demo/steps/helpers-2.html': '<head></head><body>two</body>', 'demo/demo.css': 'p{background:url(files/a.png)} @font-face{src:url("files/geist.woff2")}' };
+    const fetch = (u) => { asked.push(u); return Promise.resolve({ ok: true, text: () => Promise.resolve(files[u]) }); };
+    const p = await openDemo('#mockup-helpers-1', { load: { fetch } }); arrive(p, null); await tick();
+    const f = p.frame(), html = f.srcdoc;
+    assert.deepStrictEqual(asked.sort(), ['demo/demo.css', 'demo/steps/helpers-1.html']);
+    assert.ok(/<style>/.test(html) && !/<link/.test(html) && html.includes('url(https://page.test/r/demo/files/a.png)') && html.includes('url("https://page.test/r/demo/files/geist.woff2")'), html);
+    assert.strictEqual(f.attrs.sandbox, 'allow-same-origin');
+    f.contentDocument = STEP['helpers-1'](); f.listeners.load.forEach((x) => x());
+    assert.strictEqual(now(p), 'Press Open the list');
+    f.contentDocument.click('open-list');
+    assert.strictEqual(p.location.hash, '#mockup-helpers-2');
+    await tick(); assert.ok(p.frame().srcdoc !== undefined, 'the next step goes the same way at once');
+  });
+  await check('mock-up: a step that can\'t be shown either way says so, with its picture when it has one', async () => {
+    for (const fetch of [() => Promise.reject(new Error('no')), () => Promise.resolve({ ok: false, status: 404, text: () => Promise.resolve('') }), undefined]) {
+      const p = await openDemo('#mockup-helpers-1', { load: { fetch } }); arrive(p, null); await tick();
+      assert.ok(says(p).includes("This step couldn't be shown."), says(p));
+      assert.deepStrictEqual(p.mock().find((e) => e.tagName === 'IMG' && !hiddenUp(e)).map((e) => [e.src, e.alt]), [['screens/F1.png', 'The list page']]);
+      p.press(p.navBtn('next')); assert.strictEqual(p.location.hash, '#mockup-helpers-2', 'the job can still go on');
+    }
+    const q = await openDemo('#mockup-helpers-3', { load: { fetch: () => Promise.reject(new Error('no')) } }); arrive(q, null); await tick();
+    assert.deepStrictEqual([says(q).includes("This step couldn't be shown."), q.mock().find((e) => e.tagName === 'IMG' && !hiddenUp(e)).length], [true, 0]);
+  });
+  await check('mock-up: a frame that reads as another page, without the action\'s mark, is not shown as the step', async () => {
+    const p = await openDemo('#mockup-helpers-1', { load: { fetch: () => Promise.reject(new Error('no')) } }); arrive(p, docOf([['h1', {}, 'Not found']])); await tick();
+    assert.ok(says(p).includes("This step couldn't be shown."), says(p));
+  });
+  await check('mock-up: a frame that loads late, after the reviewer moved on, changes nothing', async () => {
+    const p = await openDemo('#mockup-helpers-1'), old = p.frame();
+    p.press(p.navBtn('next')); arrive(p);
+    old.contentDocument = STEP['helpers-1'](); old.listeners.load.forEach((x) => x());
+    old.contentDocument.click('open-list');
+    assert.deepStrictEqual([p.location.hash, now(p), said(p)], ['#mockup-helpers-2', 'Type 12 for Face painting', '']);
+    p.frame().contentDocument.type('helpers-face', '12');
+    assert.strictEqual(now(p), 'Type 4 for Book stall', 'the step on the screen still answers');
+  });
+  await check('mock-up: a press in a step the reviewer has left changes nothing', async () => {
+    const p = await openDemo('#mockup-helpers-1'), d1 = arrive(p);
+    p.press(p.navBtn('next')); arrive(p);
+    d1.click('open-list'); d1.send('input', d1.el('open-list'));
+    assert.deepStrictEqual([p.location.hash, said(p), p.frame().src], ['#mockup-helpers-2', '', 'demo/steps/helpers-2.html']);
+  });
+  await check('mock-up: a press on a marked part of the marked thing an action names is a press on that thing', async () => {
+    const p = await openDemo('#mockup-move-2'), d = docOf([['div', { 'data-mark': 'whole', 'data-label': 'Whole day' }, [['span', { 'data-mark': 'inner', 'data-label': 'Inner' }, 'x']]], ['input', { type: 'checkbox', 'data-mark': 'sure', 'data-label': 'x' }], b1('save-move', 'Save the move', 'move-3')]);
+    arrive(p, d); d.click('inner');
+    assert.deepStrictEqual([now(p), said(p)], ['Press I asked them', '']);
+  });
+  await check('mock-up: a click on a field\'s label says nothing: it comes again, on the field', async () => {
+    const p = await openDemo('#mockup-move-2'), d = docOf([['label', {}, [['input', { type: 'radio', 'data-mark': 'whole', 'data-label': 'Whole day' }], ['span', {}, 'Whole']]], ['input', { type: 'checkbox', 'data-mark': 'sure', 'data-label': 'x' }], b1('save-move', 'Save the move', 'move-3')]);
+    arrive(p, d); const lab = d.body.children[0]; lab.control = d.el('whole');
+    d.click(lab.children[1]); assert.deepStrictEqual([now(p), said(p)], ['Press Whole day', '']);
+    d.click('whole'); assert.deepStrictEqual([now(p), said(p)], ['Press I asked them', '']);
+  });
+  await check('mock-up: another tab and back returns to the step, with its address', async () => {
+    const p = await openDemo('#mockup-helpers-2'); arrive(p);
+    p.clickTab('decisions'); assert.strictEqual(p.location.hash, '#decisions');
+    p.clickTab('mockup');
+    assert.deepStrictEqual([p.location.hash, now(p)], ['#mockup-helpers-2', 'Type 12 for Face painting']);
+  });
+  // ---- What's new, on pictures and steps ----
+  const shot = (p, id) => p.card('screen-' + id);
+  const newSwitch = (box) => box.find((e) => e.attrs.role === 'switch' && !hiddenUp(e))[0];
+  const newPick = (box) => box.find((e) => e.tagName === 'SELECT' && /\bnew-pick\b/.test(e.className) && !hiddenUp(e))[0];
+  const tags = (box) => box.find((e) => /\bnew-tag\b/.test(e.className) && !hiddenUp(e)).map((e) => e.textContent);
+  const outlines = (box) => box.find((e) => /\bnew-box\b/.test(e.className) && !hiddenUp(e));
+  const newLines = (box) => box.find((e) => e.tagName === 'LI' && /\bnew-line\b/.test(e.className) && !hiddenUp(e)).map((e) => e.textContent);
+  const choose = (sel, v) => { sel.value = v; sel.listeners.change.forEach((f) => f({ target: sel, stopPropagation() { sel.stopped = true; } })); };
+  const isSwitchOn = (b) => b.attrs['aria-checked'] === 'true';
+  await check('new: a picture with two new areas starts on: two outlines, two tags and the list', async () => {
+    for (const page of [DEMO, BOXES]) {
+      const p = await openDemo('#screen-F1', { page }), s = shot(p, 'F1');
+      assert.ok(isSwitchOn(newSwitch(s)) && /Show what's new/.test(newSwitch(s).textContent));
+      assert.deepStrictEqual([outlines(s).length, tags(s)], [2, ['New A', 'New B']]);
+      assert.ok(!newPick(s), 'one kind: no menu');
+      assert.deepStrictEqual(newLines(s), ['New A: The list button. There is no way to say it today.', 'New B: The list of booths. Booths are new.']);
+    }
+  });
+  await check('new: off hides the outlines, the tags and the list, and on brings them back', async () => {
+    const p = await openDemo('#screen-F1'), s = shot(p, 'F1'), sw = newSwitch(s);
+    p.press(sw); assert.deepStrictEqual([isSwitchOn(sw), outlines(s).length, tags(s), newLines(s)], [false, 0, [], []]);
+    assert.ok(/Off/.test(sw.textContent), 'the state is in words too');
+    assert.ok(s.find((e) => /\bnew-list\b/.test(e.className))[0].hidden, 'no empty list is left');
+    p.press(sw); assert.deepStrictEqual([isSwitchOn(sw), outlines(s).length, tags(s).length], [true, 2, 2]);
+    assert.ok(/On/.test(sw.textContent));
+  });
+  await check('new: a picture with both kinds has a menu in place of the switch', async () => {
+    const p = await openDemo('#screen-F2'), s = shot(p, 'F2'), pick = newPick(s);
+    assert.ok(!newSwitch(s) && pick, 'a menu');
+    assert.deepStrictEqual([pick.children.map((o) => o.textContent), pick.value], [['Off', 'New in the app', 'Changed since the last round'], 'new']);
+    assert.deepStrictEqual([tags(s), newLines(s)], [['New A'], ['New A: The form. The form is new.']]);
+    choose(pick, 'changed');
+    assert.deepStrictEqual([tags(s), newLines(s)], [['Changed A'], ['Changed A: The note line. It asked for a reason before.']]);
+    assert.ok(pick.stopped, 'the menu is not an answer: its events stop');
+    choose(pick, 'off'); assert.deepStrictEqual([tags(s), outlines(s).length], [[], 0]);
+  });
+  await check('new: one choice for every picture', async () => {
+    const p = await openDemo('#screen-F2');
+    choose(newPick(shot(p, 'F2')), 'off');
+    p.goTo('#screen-F1');
+    assert.deepStrictEqual([isSwitchOn(newSwitch(shot(p, 'F1'))), tags(shot(p, 'F1'))], [false, []]);
+    p.press(newSwitch(shot(p, 'F1'))); p.goTo('#screen-F2');
+    assert.strictEqual(newPick(shot(p, 'F2')).value, 'new');
+    choose(newPick(shot(p, 'F2')), 'changed'); p.goTo('#screen-F1');
+    assert.deepStrictEqual([isSwitchOn(newSwitch(shot(p, 'F1'))), tags(shot(p, 'F1'))], [true, ['New A', 'New B']], 'a picture with one kind shows it');
+  });
+  await check('new: a picture with no new areas is as it was', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#screen-F1'); await tick();
+    const s = p.card('screen-F1'); assert.ok(!newSwitch(s) && !newPick(s) && s.children.some((e) => e.className === 'shot-img'));
+  });
+  await check('new: a tag is a button, and pressing it moves the focus to its line', async () => {
+    const p = await openDemo('#screen-F1'), s = shot(p, 'F1'), t = s.find((e) => /\bnew-tag\b/.test(e.className));
+    assert.deepStrictEqual([t[1].tagName, t[1].type], ['BUTTON', 'button']);
+    p.press(t[1]); assert.strictEqual(p.active().textContent, 'New B: The list of booths. Booths are new.');
+    assert.strictEqual(p.active().tabIndex, -1);
+  });
+  await check('new: full size shows no tags', async () => {
+    const p = await openDemo('#screen-F1'); p.click(p.image('screen-F1'));
+    assert.deepStrictEqual([tags(p.zoom()), outlines(p.zoom()).length], [[], 0]);
+  });
+  const NEWS = () => docOf([['section', { 'data-mark': 'booths', 'data-label': 'Booths', 'data-new': 'The section is new.', rect: [10, 10, 400, 200] }, [b1('open-list', 'Open the list', 'helpers-2')]],
+    ['p', { 'data-label': 'State', 'data-new': 'The state is new.', rect: [10, 300, 80, 20] }, 'x']]);
+  await check('new: on a step it starts off, and turning it on changes nothing else', async () => {
+    const p = await openDemo('#mockup-helpers-1'); arrive(p, NEWS());
+    const sw = newSwitch(p.mock()); assert.deepStrictEqual([isSwitchOn(sw), tags(p.mock()), newLines(p.mock())], [false, [], []]);
+    const was = now(p); p.press(sw);
+    assert.deepStrictEqual([isSwitchOn(sw), tags(p.mock()), outlines(p.mock()).length, newLines(p.mock()), now(p), said(p), p.location.hash],
+      [true, ['New A', 'New B'], 2, ['New A: Booths. The section is new.', 'New B: State. The state is new.'], was, '', '#mockup-helpers-1']);
+  });
+  await check('new: with something in front, only that and what is in it is tagged', async () => {
+    const p = await openDemo('#mockup-helpers-1');
+    arrive(p, docOf([['p', { 'data-label': 'Behind', 'data-new': 'Behind it.' }, 'x'], b1('open-list', 'List', 'helpers-2'), ['div', { 'data-front': '', 'data-label': 'Summary', 'data-new': 'The summary is new.' }, [['b', { 'data-label': 'Total', 'data-new': 'The total is new.' }, '1']]]]));
+    p.press(newSwitch(p.mock()));
+    assert.deepStrictEqual(newLines(p.mock()), ['New A: Summary. The summary is new.', 'New B: Total. The total is new.']);
+  });
+  await check('new: a step with both kinds has the menu, one with none has neither, and a step that could not be read has neither', async () => {
+    const p = await openDemo('#mockup-helpers-3');
+    assert.ok(!newSwitch(p.mock()) && !newPick(p.mock()), 'nothing before the step is read');
+    arrive(p, docOf([['p', { 'data-mark': 'state', 'data-label': 'State', 'data-changed': 'It said Done.' }, 'x'], ['b', { 'data-label': 'Sum', 'data-new': 'New.' }, 'y']]));
+    const pick = newPick(p.mock()); assert.strictEqual(pick.value, 'off', 'off at first');
+    choose(pick, 'changed'); assert.deepStrictEqual(newLines(p.mock()), ['Changed A: State. It said Done.']);
+    p.press(p.navBtn('prev')); assert.ok(!newPick(p.mock()) && !newLines(p.mock()).length, 'gone as soon as the step is left'); arrive(p);
+    assert.ok(!newSwitch(p.mock()) && !newPick(p.mock()) && !newLines(p.mock()).length, 'none on the next step');
+  });
+  await check('new: a step with only changed areas has the switch, and its tags say Changed', async () => {
+    const p = await openDemo('#mockup-helpers-3'); arrive(p, docOf([['p', { 'data-label': 'State', 'data-changed': 'It said Done.' }, 'x']]));
+    p.press(newSwitch(p.mock())); assert.deepStrictEqual([tags(p.mock()), newLines(p.mock())], [['Changed A'], ['Changed A: State. It said Done.']]);
+  });
+  await check('new: the choice is remembered for each style on its own, through a reload', async () => {
+    const store = began(DEMO, 'Sam'), p = await openDemo('#mockup-helpers-1', { store }); arrive(p, NEWS());
+    p.press(newSwitch(p.mock()));
+    assert.deepStrictEqual(kept(store, DEMO).whatsNew, { mockup: true });
+    const q = await openDemo('#screen-F1', { store }); assert.ok(isSwitchOn(newSwitch(shot(q, 'F1'))), 'pictures still start on');
+    q.press(newSwitch(shot(q, 'F1')));
+    assert.deepStrictEqual(kept(store, DEMO).whatsNew, { mockup: true, screens: false });
+    const r = await openDemo('#mockup-helpers-1', { store }); arrive(r, NEWS()); assert.ok(isSwitchOn(newSwitch(r.mock())));
+    const t = await openDemo('#screen-F1', { store }); assert.ok(!isSwitchOn(newSwitch(shot(t, 'F1'))));
+    choose(newPick(shot(await openDemo('#screen-F2', { store }), 'F2')), 'changed');
+    assert.deepStrictEqual(kept(store, DEMO).whatsNew, { mockup: true, screens: 'changed' });
+    assert.strictEqual(newPick(shot(await openDemo('#screen-F2', { store }), 'F2')).value, 'changed');
+  });
+  await check('new: a tab that did not choose does not undo another tab\'s choice', async () => {
+    const store = began(DEMO, 'Sam'), a1 = await openDemo('#screen-F1', { store }), b2 = await openDemo('#screen-F1', { store });
+    a1.press(newSwitch(shot(a1, 'F1'))); b2.type('C1', 'a note'); await tick();
+    assert.deepStrictEqual(kept(store, DEMO).whatsNew, { screens: false });
+    // b2 has already taken in a1's choice (off), so pressing turns it on, after a1 chose.
+    b2.press(newSwitch(shot(b2, 'F1'))); const last = kept(store, DEMO).whatsNew.screens; assert.strictEqual(last, true);
+    a1.type('C1', 'another note'); await tick(); b2.type('D1', 'x'); await tick();
+    assert.strictEqual(kept(store, DEMO).whatsNew.screens, last, 'the later choice of the other tab stays');
+    a1.type('C1', 'and another'); await tick(); assert.strictEqual(kept(store, DEMO).whatsNew.screens, last);
+  });
+  await check('new: a browser that keeps nothing keeps the choice within the visit', async () => {
+    const p = await openDemo('#screen-F1', { store: {}, load: { blockStorage: true } }); p.esc();
+    p.press(newSwitch(shot(p, 'F1'))); p.type('C1', 'a note'); await tick(); p.goTo('#decisions'); p.goTo('#screen-F1');
+    assert.ok(!isSwitchOn(newSwitch(shot(p, 'F1'))));
+    p.goTo('#mockup-helpers-1'); arrive(p, NEWS()); p.press(newSwitch(p.mock()));
+    p.goTo('#screen-F1'); assert.ok(!isSwitchOn(newSwitch(shot(p, 'F1'))), 'the other style keeps its own');
+  });
+  await check('new: a choice kept by something else counts as none', async () => {
+    for (const w of ['x', 7, null, [], { screens: 'maybe' }, { screens: {} }, { mockup: 1 }]) {
+      const p = await openDemo('#screen-F1', { store: began(DEMO, 'Sam', { whatsNew: w }) }); assert.ok(isSwitchOn(newSwitch(shot(p, 'F1'))), JSON.stringify(w));
+      const q = await openDemo('#mockup-helpers-1', { store: began(DEMO, 'Sam', { whatsNew: w }) }); arrive(q, NEWS()); assert.ok(!isSwitchOn(newSwitch(q.mock())), JSON.stringify(w));
+    }
+  });
+  await check('new: the choice is in none of the places an answer goes', async () => {
+    const docs = {}, copied = [], store = began(DEMO, 'Sam'), p = await openDemo('#screen-F1', { docs, store, load: { clipboard: copied } });
+    p.press(newSwitch(shot(p, 'F1'))); p.pick('C1', 'Accept'); p.copy(); p.submit(); await tick(); await tick();
+    const both = [], s2 = began(DEMOBOTH, 'Sam'), q = await openDemo('#screen-F1', { page: DEMOBOTH, store: s2, noStore: true, load: { clipboard: both } });
+    q.press(newSwitch(shot(q, 'F1'))); q.pick('C1', 'Accept'); await tick(); await tick();
+    const href = q.submitEl().attrs.href, link = Buffer.from(/[?&]d=([^&]+)/.exec(href)[1], 'base64url').toString(); q.submitGh(); await tick();
+    assert.deepStrictEqual([kept(store, DEMO).whatsNew, kept(s2, DEMOBOTH).whatsNew, copied.length, both.length], [{ screens: false }, { screens: false }, 1, 1]);
+    [JSON.stringify(docs), copied[0], link, href, both[0]].forEach((t) => assert.ok(!/whatsNew/.test(t), t));
+    assert.strictEqual(p.sendState().label, 'Nothing to send yet', 'and it leaves nothing to send');
+  });
+  await check('new: every text of an area is set as text', async () => {
+    const x = '<img src=x> **s** `c`', d = JSON.parse(DEMO.DATA); d.screens.items[0].new[0].label = x; d.screens.items[0].new[0].reason = x;
+    const p = await openDemo('#screen-F1', { page: { DATA: JSON.stringify(d), CODE: DEMO.CODE } });
+    assert.strictEqual(newLines(shot(p, 'F1'))[0], 'New A: ' + x + '. ' + x);
+    const q = await openDemo('#mockup-helpers-1'); arrive(q, docOf([b1('open-list', 'List', 'helpers-2'), ['p', { 'data-label': x, 'data-new': x }, 'x']])); q.press(newSwitch(q.mock()));
+    assert.strictEqual(newLines(q.mock())[0], 'New A: ' + x + '. ' + x);
+  });
+  await check('new: past Z the letters go on', async () => {
+    const p = await openDemo('#mockup-helpers-1'); arrive(p, docOf([b1('open-list', 'List', 'helpers-2'), ...Array.from({ length: 28 }, (x, i) => ['p', { 'data-label': 'L' + i, 'data-new': 'R' }, 'x'])])); p.press(newSwitch(p.mock()));
+    assert.deepStrictEqual(tags(p.mock()).slice(25), ['New Z', 'New AA', 'New AB']);
+  });
+  // ---- the pointer, full window, keys, and what can go wrong ----
+  const pointer = (p) => { const t = p.mock().find((e) => /\bpoint-tag\b/.test(e.className) && !hiddenUp(e)); assert.ok(t.length <= 1, 'one pointer'); return t.length ? t[0].textContent : ''; };
+  const pointBox = (p) => p.mock().find((e) => /\bpoint-box\b/.test(e.className) && !hiddenUp(e))[0];
+  const at = (rect, [tag, attrs, kids]) => [tag, { ...attrs, rect }, kids];
+  await check('pointer: it says what to do, on the thing to do it to, and moves on with each action', async () => {
+    const p = await openDemo('#mockup-helpers-2'); assert.strictEqual(pointer(p), '', 'nothing before the step is read');
+    const d = docOf([['div', { 'data-mark': 'helpers-face', 'data-label': 'Face painting', rect: [10, 20, 200, 30] }, [['input', { type: 'number' }]]], ['input', { type: 'text', 'data-mark': 'helpers-books', 'data-label': 'Book stall', rect: [10, 60, 200, 30] }], at([10, 100, 120, 40], b1('review', 'Check and share', 'helpers-3'))]);
+    arrive(p, d);
+    assert.deepStrictEqual([pointer(p), pointBox(p).style.left, pointBox(p).style.top], ['Type 12', '5px', '15px']);
+    d.type('helpers-face', '12'); assert.deepStrictEqual([pointer(p), pointBox(p).style.top], ['Type 4', '55px']);
+    d.type('helpers-books', '4'); assert.deepStrictEqual([pointer(p), pointBox(p).style.top], ['Click here', '95px']);
+    d.type('helpers-face', '1'); assert.strictEqual(pointer(p), 'Type 12', 'and back');
+  });
+  await check('pointer: a line joins its tag to the thing', async () => {
+    const p = await openDemo('#mockup-helpers-1'); arrive(p, docOf([at([300, 200, 80, 30], b1('open-list', 'List', 'helpers-2'))]));
+    const l = p.mock().find((e) => /\bpoint-line\b/.test(e.className)); assert.strictEqual(l.length, 1); assert.ok(parseFloat(l[0].style.width) > 0, l[0].style.width);
+  });
+  await check('pointer: choose, and none on the last step', async () => {
+    const p = await openDemo('#mockup-move-1'); arrive(p); assert.strictEqual(pointer(p), 'Choose South');
+    p.goTo('#mockup-move-3'); arrive(p); assert.ok(pointer(p) === '' && !pointBox(p)); p.goTo('#mockup-helpers-3'); arrive(p); assert.ok(pointer(p) === '' && !pointBox(p), 'though it has a mark');
+  });
+  await check('pointer: What\'s new on or off changes nothing about it, and its tag is not said twice', async () => {
+    const p = await openDemo('#mockup-helpers-1'); arrive(p, NEWS());
+    const was = [pointer(p), now(p)]; p.press(newSwitch(p.mock())); assert.deepStrictEqual([pointer(p), now(p)], was); p.press(newSwitch(p.mock())); assert.deepStrictEqual([pointer(p), now(p)], was);
+    for (let n = p.mock().find((e) => /\bpoint-tag\b/.test(e.className))[0]; ; n = n.parentNode) { assert.ok(n, 'the bar says it: the pointer is hidden from a screen reader'); if (n.attrs['aria-hidden'] === 'true') break; }
+  });
+  await check('the instruction is in a live region, and changes with each action', async () => {
+    const p = await openDemo('#mockup-helpers-2'), d = arrive(p), n = p.mock().find((e) => /\bmock-now\b/.test(e.className))[0];
+    assert.strictEqual(n.attrs.role, 'status');
+    const seen = [n.textContent]; d.type('helpers-face', '12'); seen.push(n.textContent); d.type('helpers-books', '4'); seen.push(n.textContent); d.click('cancel-x'); seen.push(n.textContent);
+    assert.strictEqual(new Set(seen).size, 4); assert.ok(seen[3].includes("That isn't part of this job."));
+  });
+  // Review Focus 1.
+  await check('a step taller than its frame says that part of it is hidden', async () => {
+    const tall = 'This step is taller than its frame, so part of it is hidden.', p = await openDemo('#mockup-helpers-2');
+    arrive(p, Object.assign(STEP['helpers-2'](), { documentElement: { scrollHeight: 1200 } })); assert.ok(says(p).includes(tall));
+    p.press(p.navBtn('prev')); assert.ok(!says(p).includes(tall), 'it goes with the step');
+    arrive(p); assert.ok(!says(p).includes(tall));
+    const q = await openDemo('#mockup-helpers-2'); arrive(q, Object.assign(STEP['helpers-2'](), { documentElement: { scrollHeight: 900 } })); assert.ok(!says(q).includes(tall), 'exactly as tall fits');
+  });
+  await check('what was typed, chosen and ticked on a step is there again after Back, and gone after Start the job again', async () => {
+    const p = await openDemo('#mockup-helpers-2'); let d = arrive(p);
+    d.type('helpers-face', '12'); d.type('helpers-books', 'four'); const note = d.body.find((e) => e.tagName === 'TEXTAREA')[0]; note.value = 'a note'; d.send('input', note);
+    p.press(p.navBtn('next')); arrive(p); p.press(p.navBtn('prev')); d = arrive(p);
+    const value = (m) => { const e = d.el(m); return (e.tagName === 'INPUT' ? e : e.find((x) => x.tagName === 'INPUT')[0]).value; };
+    assert.deepStrictEqual([value('helpers-face'), value('helpers-books'), d.body.find((e) => e.tagName === 'TEXTAREA')[0].value, now(p)], ['12', 'four', 'a note', 'Type 4 for Book stall']);
+    p.goTo('#mockup-helpers-3'); arrive(p); p.press(mockButton(p, 'Start the job again')); arrive(p); p.press(p.navBtn('next')); d = arrive(p);
+    assert.deepStrictEqual([value('helpers-face'), now(p)], ['', 'Type 12 for Face painting']);
+  });
+  await check('a choice, a radio group and a checkbox come back after Back, and the presses that were done', async () => {
+    const p = await openDemo('#mockup-move-1'); let d = arrive(p), s = d.el('from-place');
+    s.options = s.children; s.selectedIndex = 1; d.send('change', s); d.click('next-move'); d = arrive(p);
+    const set = (m, v) => { d.el(m).checked = v; d.send('change', d.el(m)); };
+    set('whole', true); d.click('whole'); d.el('whole').checked = false; set('half', true); d.el('half').checked = false; set('whole', true); set('sure', true); d.click('sure');
+    p.press(p.navBtn('prev')); d = STEP['move-1'](); s = d.el('from-place'); s.options = s.children; s.selectedIndex = 0; arrive(p, d);
+    assert.deepStrictEqual([s.selectedIndex, now(p)], [1, 'Press Next']);
+    p.press(p.navBtn('next')); d = arrive(p);
+    assert.deepStrictEqual([['half', 'whole', 'sure'].map((m) => d.el(m).checked), now(p)], [[false, true, true], 'Press Save the move']);
+  });
+  // Review Focus 2.
+  const hotOf = (data, ready) => { const h = { data, snapshot(f) { h.take = f; } }; if (ready) h.ready = (f) => { h.start = f; }; return h; };
+  const face = (d) => d.el('helpers-face').find((e) => e.tagName === 'INPUT')[0].value;
+  await check('a republish halfway through a job: the step, what was typed and what was ticked come back', async () => {
+    const p = await openDemo('', { load: { hot: hotOf({ step: 'helpers-2', values: { 'helpers-face': '12' }, pressed: [] }) } }), d = arrive(p);
+    assert.deepStrictEqual([p.selected(), p.frame().src, now(p), face(d)], ['mockup', 'demo/steps/helpers-2.html', 'Type 4 for Book stall', '12']);
+    const q = await openDemo('', { load: { hot: hotOf({ step: 'move-2', rev: 2, values: {}, pressed: ['whole'] }) } }); arrive(q);
+    assert.strictEqual(now(q), 'Press I asked them', 'a press that was done');
+  });
+  await check('a republish, where the viewer gives its data later', async () => {
+    const hot = hotOf(undefined, true), p = await openDemo('', { load: { hot } }); assert.strictEqual(p.selected(), 'decisions');
+    hot.start({ step: 'helpers-2', values: { 'helpers-face': '12' }, pressed: [] }); arrive(p);
+    assert.deepStrictEqual([p.selected(), now(p)], ['mockup', 'Type 4 for Book stall']);
+    const none = hotOf(undefined, true), q = await openDemo('#c1', { load: { hot: none } }); none.start({}); none.start(undefined); assert.strictEqual(q.selected(), 'decisions', 'a first load has no data');
+  });
+  await check('what the page hands the viewer before a republish is enough to come back', async () => {
+    const hot = hotOf(undefined), p = await openDemo('#mockup-helpers-2', { load: { hot } }), d = arrive(p); d.type('helpers-face', '12');
+    const snap = JSON.parse(JSON.stringify(hot.take()));
+    assert.deepStrictEqual([snap.step, snap.values, snap.pressed], ['helpers-2', { 'helpers-face': '12' }, []]);
+    const q = await openDemo('#mockup-helpers-2', { load: { hot: hotOf(snap) } }), e = arrive(q);
+    assert.deepStrictEqual([q.selected(), now(q), face(e)], ['mockup', 'Type 4 for Book stall', '12']);
+    p.press(p.navBtn('next')); arrive(p); const later = JSON.parse(JSON.stringify(hot.take()));
+    const r = await openDemo('#mockup-helpers-3', { load: { hot: hotOf(later) } }); arrive(r); r.press(r.navBtn('prev'));
+    assert.strictEqual(face(arrive(r)), '12', 'the steps before it too');
+  });
+  await check('a republish while another tab is open leaves that tab open', async () => {
+    const hot = hotOf(undefined), p = await openDemo('#mockup-helpers-2', { load: { hot } }); arrive(p).type('helpers-face', '12'); p.clickTab('decisions');
+    const q = await openDemo('#decisions', { load: { hot: hotOf(JSON.parse(JSON.stringify(hot.take()))) } });
+    assert.deepStrictEqual([q.selected(), q.frame()], ['decisions', undefined]);
+    q.clickTab('mockup'); assert.strictEqual(face(arrive(q)), '12');
+  });
+  await check('a republish with the step at another version opens it fresh, and one without it opens the list, and says so', async () => {
+    const p = await openDemo('', { load: { hot: hotOf({ step: 'helpers-2', rev: 2, values: { 'helpers-face': '12' }, pressed: [] }) } });
+    assert.deepStrictEqual([face(arrive(p)), now(p), p.selected()], ['', 'Type 12 for Face painting', 'mockup']);
+    const q = await openDemo('', { load: { hot: hotOf({ step: 'helpers-9', rev: 1, values: {}, pressed: [] }) } });
+    assert.ok(says(q).includes("That step isn't in this mock-up any more.") && mockButton(q, /Open this job/) && q.selected() === 'mockup');
+  });
+  await check('odd data from the viewer changes nothing', async () => {
+    for (const data of [null, 'x', 7, [], {}, { step: 7 }, { step: 'constructor', values: {}, pressed: [] }, { step: 'helpers-2', values: 'x', pressed: 'y' }, { step: 'helpers-2', values: { 'helpers-face': { a: 1 } }, pressed: [1], steps: 'x' }, { step: '', steps: { constructor: 1, 'helpers-1': null } }]) {
+      const p = await openDemo('#mockup-helpers-2', { load: { hot: hotOf(data) } });
+      if (p.frame()) assert.strictEqual(face(arrive(p)), '', JSON.stringify(data));
+    }
+  });
+  await check('a page with no update hook works', async () => { const p = await openDemo('#mockup-helpers-2', { load: { hot: undefined } }); arrive(p); assert.strictEqual(now(p), 'Type 12 for Face painting'); });
+  // Review Focus 3.
+  await check('an address to a step that is gone opens the list of jobs, and says so', async () => {
+    for (const h of ['#mockup-helpers-9', '#mockup-constructor']) {
+      const p = await openDemo(h); assert.ok(p.selected() === 'mockup' && says(p).includes("That step isn't in this mock-up any more.") && mockButton(p, /Open this job/), h);
+      assert.strictEqual(p.mock().find((e) => e.attrs.role === 'status' && !hiddenUp(e))[0].textContent, "That step isn't in this mock-up any more.");
+      p.press(mockButton(p, /Open this job/)); assert.ok(!says(p).includes("isn't in this mock-up"), 'it goes when something is opened');
+    }
+    const one = await openDemo('#mockup-helpers-9', { page: DEMOONE }); assert.ok(says(one).includes("That step isn't in this mock-up any more.") && mockButton(one, 'Start the job'));
+  });
+  await check('full window: the button turns it on and off, Esc leaves it, and Back and Skip are there', async () => {
+    const p = await openDemo('#mockup-helpers-2'); arrive(p); const full = () => p.mock().find((e) => /\bmock-full\b/.test(e.className)).length === 1;
+    assert.ok(!full() && !mockButton(p, 'Back') && !mockButton(p, 'Skip to next step'), 'off: they are in the bar');
+    const b = mockButton(p, 'Full window'); p.press(b);
+    assert.deepStrictEqual([full(), b.attrs['aria-pressed'], b.textContent], [true, 'true', 'Leave full window']);
+    p.press(mockButton(p, 'Skip to next step')); arrive(p); assert.deepStrictEqual([p.location.hash, full(), mockButton(p, 'Skip to next step').disabled], ['#mockup-helpers-3', true, true]);
+    p.press(mockButton(p, 'Back')); arrive(p); assert.strictEqual(p.location.hash, '#mockup-helpers-2');
+    p.docKey('Escape'); assert.deepStrictEqual([full(), b.attrs['aria-pressed'], b.textContent, p.active()], [false, 'false', 'Full window', b]);
+    p.press(b); p.frame().contentDocument.send('keydown', p.frame().contentDocument.body, { key: 'Escape' }); assert.ok(!full(), 'Esc in the frame too');
+    p.press(b); p.press(mockButton(p, 'About this job')); assert.ok(!full(), 'the job\'s page is not in full window');
+    p.press(mockButton(p, 'Go on with the job')); p.press(b); p.goTo('#decisions'); assert.ok(!full(), 'nor another tab');
+  });
+  await check('full window: what is behind it can not be reached, and can be again after', async () => {
+    const p = await openDemo('#mockup-helpers-2'); arrive(p); p.press(mockButton(p, 'Full window'));
+    const tablist = p.app.find((e) => e.attrs.role === 'tablist')[0], head = p.app.children.filter((e) => e.tagName === 'HEADER')[0];
+    assert.deepStrictEqual([p.bar.inert, tablist.inert, head.inert], [true, true, true]);
+    p.docKey('Escape'); assert.deepStrictEqual([p.bar.inert, tablist.inert, head.inert], [false, false, false]);
+  });
+  await check('the screen is scaled to the room there is, and full window under 700 px wide is actual size', async () => {
+    const at = async (innerWidth, full) => { const p = await openDemo('#mockup-helpers-2', { load: { innerWidth } }); p.mock().find((e) => /\bmock-holder\b/.test(e.className))[0].clientWidth = 640; arrive(p); if (full) p.press(mockButton(p, 'Full window')); return p.frame().style.transform; };
+    assert.deepStrictEqual([await at(1200, false), await at(1200, true), await at(690, false), await at(690, true), await at(700, true)], ['scale(0.5)', 'scale(0.5)', 'scale(0.5)', 'scale(1)', 'scale(0.5)']);
+  });
+  await check('full window: Actual size shows the screen at its own size at any width, and Fit the window goes back', async () => {
+    const p = await openDemo('#mockup-helpers-2', { load: { innerWidth: 720, innerHeight: 450 } }); p.mock().find((e) => /\bmock-holder\b/.test(e.className))[0].clientWidth = 640; arrive(p);
+    assert.ok(!mockButton(p, 'Actual size'), 'in full window only');
+    p.press(mockButton(p, 'Full window')); assert.strictEqual(p.frame().style.transform, 'scale(0.5)');
+    const b = mockButton(p, 'Actual size'); p.press(b); assert.deepStrictEqual([p.frame().style.transform, b.textContent], ['scale(1)', 'Fit the window']);
+    p.press(mockButton(p, 'Skip to next step')); arrive(p); assert.strictEqual(p.frame().style.transform, 'scale(1)', 'the next step too');
+    p.press(b); assert.deepStrictEqual([p.frame().style.transform, b.textContent], ['scale(0.5)', 'Actual size']);
+    p.press(b); p.docKey('Escape'); assert.deepStrictEqual([p.frame().style.transform, mockButton(p, 'Actual size')], ['scale(0.5)', undefined], 'and it ends with full window');
+    const q = await openDemo('#mockup-helpers-2', { load: { innerWidth: 690 } }); arrive(q); q.press(mockButton(q, 'Full window')); assert.ok(!mockButton(q, 'Actual size'), 'under 700 px it is that already');
+  });
+  await check('the arrow keys move between steps, but not from a field', async () => {
+    const p = await openDemo('#mockup-helpers-2'), d = arrive(p), key = (k, t, x) => d.send('keydown', t, { key: k, ...x });
+    const input = d.body.find((e) => e.tagName === 'INPUT')[0];
+    assert.strictEqual(key('ArrowRight', input).prevented, false); assert.strictEqual(key('ArrowLeft', d.body.find((e) => e.tagName === 'TEXTAREA')[0]).prevented, false);
+    assert.strictEqual(p.location.hash, '#mockup-helpers-2');
+    assert.strictEqual(key('ArrowRight', d.el('cancel-x'), { ctrlKey: true }).prevented, false);
+    assert.strictEqual(key('ArrowRight', d.el('cancel-x')).prevented, true); assert.strictEqual(p.location.hash, '#mockup-helpers-3'); arrive(p);
+    assert.strictEqual(p.docKey('ArrowLeft'), true); assert.strictEqual(p.location.hash, '#mockup-helpers-2'); arrive(p);
+    assert.strictEqual(p.docKey('ArrowLeft', newSwitch(p.mock()) || p.mock()), true); arrive(p);
+    assert.strictEqual(p.location.hash, '#mockup-helpers-1');
+    const field = new El('textarea'); field.type = 'textarea'; assert.strictEqual(p.docKey('ArrowRight', field), false);
+    const pick = new El('select'); assert.strictEqual(p.docKey('ArrowRight', pick), false);
+    p.press(mockButton(p, 'About this job')); assert.strictEqual(p.docKey('ArrowRight'), false, 'not on the job\'s page');
+    p.clickTab('decisions'); assert.strictEqual(p.docKey('ArrowRight'), false);
+  });
+  await check('the arrow keys on the tabs move between tabs, as before, and not between steps too', async () => {
+    const p = await openDemo('#mockup-helpers-2'); arrive(p); const t = p.app.find((e) => e.attrs.role === 'tab' && e.attrs['aria-selected'] === 'true')[0];
+    p.docKey('ArrowRight', t); assert.strictEqual(p.location.hash, '#mockup-helpers-2');
+  });
+  // Review Focus 5.
+  await check('a person asked for the screens only sees Start first, with the button to the mock-up, and after it the mock-up', async () => {
+    const store = asWho(DEMO, 'Robin'), p = await open(store, '', DEMO);
+    assert.deepStrictEqual([p.selected(), goOf(p).textContent], ['start', 'Go to the mock-up']);
+    p.press(goOf(p));
+    assert.deepStrictEqual([p.selected(), p.location.hash, p.active().id], ['mockup', '#mockup', 'tab-mockup']);
+    assert.ok(mockButton(p, /Open this job/), 'the list of jobs');
+    const q = await open(store, '', DEMO); assert.strictEqual(q.selected(), 'mockup', 'a later visit');
+    const sam = await open(asWho(DEMO, 'Sam'), '', DEMO); assert.strictEqual(goOf(sam).textContent, 'Go to the 2 decisions');
+    const next = await open(asWho(DEMO, 'Robin'), '', DEMO); next.press(next.navBtn('next')); assert.strictEqual(next.selected(), 'mockup', 'Next on Start leads there too');
+  });
+  await check('mock-up: no step is loaded while another tab is open', async () => {
+    const p = await openDemo('#decisions');
+    assert.strictEqual(p.frame(), undefined);
   });
 
   // M3: on a page with Google and GitHub, an answer sent on GitHub is not said to have gone to Google.

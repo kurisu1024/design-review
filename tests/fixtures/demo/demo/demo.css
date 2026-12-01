@@ -1,0 +1,3 @@
+@font-face { font-family: "Sample"; src: url("files/geist.woff2") format("woff2"); }
+body { font-family: "Sample", sans-serif; font-size: 18px; margin: 24px; }
+button, input, select, textarea { font: inherit; padding: 8px 12px; }

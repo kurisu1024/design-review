@@ -1,0 +1,318 @@
+#!/usr/bin/env bash
+# Tests the guided mock-up's files (skills/design-review/page/demo-check.mjs and build.mjs): the strict HTML reader,
+# every refusal of demo.json, a step, demo.css and a picture's new areas, and the files a build says to publish.
+# The fixture is a review with two jobs of three steps each and two pictures.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+b="$PWD/skills/design-review/page/build.mjs"; pg="$PWD/skills/design-review/page"; fx="$PWD/tests/fixtures/demo"
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+bad=0
+ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
+
+# ---- the fixture itself ----
+node "$b" build "$fx/review.json" -o "$tmp/d.html" >"$tmp/out" 2>&1
+ok "the fixture builds" '[ $? -eq 0 ]'
+ok "every demo file is in the files map" 'grep -qF "\"demo/demo.css\"" "$tmp/out" && grep -qF "\"demo/steps/helpers-1.html\"" "$tmp/out" && grep -qF "\"demo/files/geist.woff2\"" "$tmp/out"'
+ok "the map is one line, with the images, each at its path on disk" '[ "$(grep -c "^{" "$tmp/out")" = 1 ] && [ "$(grep "^{" "$tmp/out" | jq -r "length, .[\"screens/F1.png\"], .[\"demo/steps/move-3.html\"]" | tr "\n" " ")" = "10 $fx/screens/F1.png $fx/demo/steps/move-3.html " ]'
+ok "demo.json is not published: the page holds it" '! grep "^{" "$tmp/out" | grep -q "demo.json"'
+ok "an xmlns is allowed" 'grep -q xmlns "$fx/demo/steps/helpers-1.html"'
+ok "the page's data holds the jobs, with paths under demo/" 'grep -q "\"file\":\"demo/steps/helpers-1.html\"" "$tmp/d.html"'
+
+# ---- refusals: one change to a copy each ----
+n=0
+copy(){ n=$((n+1)); c="$tmp/c$n"; cp -R "$fx" "$c"; }
+refused(){ # what, the line it must hold
+  local want="$2"; rm -f "$c/o.html"; node "$b" build "$c/review.json" -o "$c/o.html" >"$c/err" 2>&1
+  ok "refused: $1" '[ $? -eq 1 ] && [ ! -e "$c/o.html" ] && grep -qF -- "$want" "$c/err"'
+  ok "refused as a fault, not a crash: $1" '! grep -q "^    at \|node:internal" "$c/err" && grep -q "breaks the page contract" "$c/err"'; }
+demo(){ copy; jq "$2" "$fx/demo/demo.json" >"$c/demo/demo.json"; refused "$1" "$3"; }
+review(){ copy; jq "$2" "$fx/review.json" >"$c/review.json"; refused "$1" "$3"; }
+html(){ # what, step, sed edit, line
+  copy; sed -E "$3" "$fx/demo/steps/$2.html" >"$c/demo/steps/$2.html"; cmp -s "$fx/demo/steps/$2.html" "$c/demo/steps/$2.html" && { echo "FAIL the edit changed nothing: $1"; bad=1; }; refused "$1" "$4"; }
+put(){ # what, step, markup before </body>, line
+  copy; MARKUP="$3" perl -0pe 's#</body>#$ENV{MARKUP}\n</body>#' "$fx/demo/steps/$2.html" >"$c/demo/steps/$2.html"; refused "$1" "$4"; }
+css(){ copy; printf '%s\n' "$2" >>"$c/demo/demo.css"; refused "$1" "$3"; }
+still(){ ok "allowed: $1" 'node "$b" build "$c/review.json" -o "$c/o.html" >"$c/err" 2>&1'; }
+put_ok(){ copy; MARKUP="$3" perl -0pe 's#</body>#$ENV{MARKUP}\n</body>#' "$fx/demo/steps/$2.html" >"$c/demo/steps/$2.html"; still "$1"; }
+
+S2='.jobs[0].steps[1]'
+html "an action's mark that the step does not have" helpers-2 's/data-mark="helpers-face"/data-mark="other"/' 'step helpers-2: action 1 names "helpers-face", which isn'"'"'t in the step'
+demo "a type action on a mark with no field" "$S2.actions[0].mark=\"cancel-x\"" 'is not a field'
+demo "a type action on a select" '.jobs[1].steps[0].actions[0] |= (.do="type")' 'is not a field'
+demo "a choose action on a text field" "$S2.actions[1] |= (.do=\"choose\")" 'is not a <select>'
+html "a type mark that holds two fields" helpers-2 's#(<input type="number" name="face">)#\1<input type="text" name="more">#' 'is not a field'
+demo "a choose text the select does not offer" '.jobs[1].steps[0].actions[0].text="North"' '"North" is not an option'
+html "a last press whose element has no data-go" helpers-2 's/ data-go="helpers-3"//' 'last action must lead to "helpers-3"'
+demo "a last action that is not a press" "$S2.actions |= .[0:2]" 'last action must lead to "helpers-3"'
+demo "a next that names no step" '.jobs[0].steps[1].next="helpers-9"' 'leads to "helpers-9", which isn'"'"'t a step'
+demo "a next that names a step of another job" '.jobs[0].steps[1].next="move-1"' 'leads to "move-1", which isn'"'"'t a step of this job'
+html "a data-go that names no step" helpers-2 's/data-go="helpers-1"/data-go="helpers-9"/' 'leads to "helpers-9", which isn'"'"'t a step'
+demo "a step that is not reached" '.jobs[0].steps[1].next="helpers-1"' 'step helpers-3 can'"'"'t be reached'
+html "a mark with no label" helpers-2 's/ data-label="Cancel"//' 'has no data-label'
+html "a new area with no label" helpers-1 's/data-mark="booths" data-label="Booths" //' 'has no data-label'
+html "a mark used twice" helpers-2 's/data-mark="cancel-x"/data-mark="review"/' '"review" is used twice'
+put "data-front on two elements" helpers-3 '<p data-front="">x</p>' 'data-front on more than one element'
+put "a script" helpers-1 '<script>alert(1)</script>' 'step helpers-1: <script> is not allowed'
+put "a script in other letters" helpers-1 '<SCRIPT>alert(1)</SCRIPT>' '<script> is not allowed'
+put "a script in an svg" helpers-1 '<svg><script>alert(1)</script></svg>' '<script> is not allowed'
+put "an on… attribute" helpers-1 '<p onclick="x()">x</p>' 'onclick is not allowed'
+put "an on… attribute in other letters" helpers-1 '<p ONCLICK="x()">x</p>' 'onclick is not allowed'
+put "an address outside" helpers-1 '<a href="https://example.test">x</a>' 'leaves the demo folder'
+put "an address written with entities" helpers-1 '<a href="&#104;ttps://example.test">x</a>' 'leaves the demo folder'
+put "an address with no scheme" helpers-1 '<img src="//example.test/x.png" alt="">' 'leaves the demo folder'
+put "an address above the folder" helpers-1 '<img src="../../screens/F1.png" alt="">' 'leaves the demo folder'
+put "an address above the folder, escaped" helpers-1 '<img src="%2e%2e/%2e%2e/screens/F1.png" alt="">' 'leaves the demo folder'
+put "an address from the root" helpers-1 '<img src="/x.png" alt="">' 'leaves the demo folder'
+put "a srcset outside" helpers-1 '<img src="../files/geist.woff2" srcset="../files/geist.woff2 1x, https://example.test/a.png 2x" alt="">' 'leaves the demo folder'
+put "a poster outside" helpers-1 '<video poster="https://example.test/p.png"></video>' 'leaves the demo folder'
+put "an svg address outside" helpers-1 '<svg><use xlink:href="https://example.test/s.svg"></use></svg>' '<use> is not allowed in an svg'
+for t in use image a text style script animate set foreignObject symbol; do put "<$t> in an svg" helpers-1 "<svg><$t></$t></svg>" "is not allowed"; done
+put "a link in an svg" helpers-1 '<svg><path href="#x" d="M0 0" /></svg>' 'href is not allowed in an svg'
+put "a link in an svg, the older way" helpers-1 '<svg><path xlink:href="#x" d="M0 0" /></svg>' 'xlink:href is not allowed in an svg'
+put "a style attribute outside" helpers-1 '<p style="background:url(https://example.test/p.png)">x</p>' 'leaves the demo folder'
+put "a style element outside" helpers-1 '<style>p{background:url("//example.test/p.png")}</style>' 'leaves the demo folder'
+put "a mail address" helpers-1 '<a href="mailto:x@example.test">x</a>' 'leaves the demo folder'
+put "a data: image in a link" helpers-1 '<a href="data:image/png;base64,AAAA">x</a>' 'leaves the demo folder'
+put "a data: image in a srcset" helpers-1 '<img src="../files/geist.woff2" srcset="data:image/png;base64,AAAA 1x" alt="">' 'leaves the demo folder'
+put "a data: image in a poster" helpers-1 '<video poster="data:image/png;base64,AAAA"></video>' 'leaves the demo folder'
+put "a data: image on something that is not an img" helpers-1 '<input type="image" src="data:image/png;base64,AAAA" alt="x">' 'leaves the demo folder'
+put "a data: page in an img" helpers-1 '<img src="data:text/html,x" alt="">' 'leaves the demo folder'
+css "a data: import" '@import url(data:text/css,p{});' 'demo.css: leaves the demo folder'
+css "a data: image as an import" '@import "data:image/svg+xml,x";' 'demo.css: leaves the demo folder'
+css "a data: image in an image-set's text" 'p{background:image-set("data:image/png;base64,AAAA" 1x)}' 'demo.css: leaves the demo folder'
+put "a data: page" helpers-1 '<a href="data:text/html,x">x</a>' 'leaves the demo folder'
+css "an import outside" '@import url(https://x);' 'demo.css: leaves the demo folder'
+css "an import outside, as text" '@import "https://x/y.css";' 'demo.css: leaves the demo folder'
+css "an import written with escapes" '@\69mport "https://x/y.css";' 'demo.css: leaves the demo folder'
+css "a url written with escapes" 'p{background:\75rl(https://x/y.png)}' 'demo.css: leaves the demo folder'
+css "a url in other letters" 'p{background:URL( "https://x/y.png" )}' 'demo.css: leaves the demo folder'
+css "an image-set outside" 'p{background:image-set("https://x/y.png" 1x)}' 'demo.css: leaves the demo folder'
+css "a url split by a comment in its name" 'p{background:url(/**/https://x/y.png)}' 'demo.css: leaves the demo folder'
+css "a url after text that holds a line break" $'p{content:"a\\\n";background:url(https://x/y.png)}' 'demo.css: leaves the demo folder'
+css "a url after an escaped slash and a star" 'a\/*{}p{background:url(https://x/y.png)}b{}/* */' 'demo.css: leaves the demo folder'
+css "a url after an escaped quote" 'p{content:"\22";background:url(https://x/y.png);color:red}' 'demo.css: leaves the demo folder'
+css "a url after a quote escaped in a name" 'a\"b{background:url(https://x/y.png)}' 'demo.css: leaves the demo folder'
+css "an address held in a variable" 'p{--u:"https://x/y.png";background:image-set(var(--u) 1x)}' 'demo.css: leaves the demo folder'
+css "an import in the folder of a stylesheet that leaves it" '@import "more.css";' 'more.css: no such file'
+copy; printf '@import "more.css";\n' >>"$c/demo/demo.css"; printf 'p{background:url(https://x)}' >"$c/demo/more.css"; refused "a second stylesheet that leaves the folder" 'more.css: leaves the demo folder'
+css "a file that is not there, in the stylesheet" 'p{background:url(files/none.png)}' 'no such file'
+css "a data: page in the stylesheet" 'p{background:url(data:text/html,x)}' 'demo.css: leaves the demo folder'
+put "an iframe" helpers-1 '<iframe src="helpers-2.html"></iframe>' '<iframe> is not allowed'
+put "an object" helpers-1 '<object data="x"></object>' '<object> is not allowed'
+put "an embed" helpers-1 '<embed src="x">' '<embed> is not allowed'
+put "a base" helpers-1 '<base href="x">' '<base> is not allowed'
+put "a meta refresh" helpers-1 '<meta http-equiv="refresh" content="0">' '<meta http-equiv> is not allowed'
+put "a form with an action" helpers-1 '<form action="x"></form>' '<form action> is not allowed'
+put "a button that sends elsewhere" helpers-1 '<button formaction="x">x</button>' 'formaction is not allowed'
+put "a javascript: address" helpers-1 '<a href="javascript:x()">x</a>' 'a javascript: address is not allowed'
+put "a javascript: address with a space and other letters" helpers-1 '<a href=" JavaScript:x()">x</a>' 'a javascript: address is not allowed'
+put "a javascript: address with a line break in it" helpers-1 '<a href="java&#10;script:x()">x</a>' 'a javascript: address is not allowed'
+for t in noscript template math xmp noembed noframes; do put "<$t>" helpers-1 "<$t>x</$t>" "<$t> is not allowed"; done
+put "foreign content in an svg" helpers-1 '<svg><foreignObject><p>x</p></foreignObject></svg>' '<foreignobject> is not allowed'
+put "html in an svg" helpers-1 '<svg><div>x</div></svg>' '<div> is not allowed in an svg'
+put "html in an svg title" helpers-1 '<svg><title><a href="#">x</a></title></svg>' 'is not allowed in <title> or <desc>'
+put "an address in an attribute of another name" helpers-1 '<p lowsrc="https://example.test/x.png">x</p>' 'leaves the demo folder: lowsrc'
+put "an svg that changes an address later" helpers-1 '<svg><set attributeName="href" to="https://example.test/x"></set></svg>' '<set> is not allowed'
+put "an unquoted value" helpers-1 '<table><tr><td class=x>x</td></tr></table>' "can't be read: line"
+put "a tag left open" helpers-1 '<div><p>x</p>' "can't be read: line"
+put "a tag closed out of order" helpers-1 '<b><i>x</b></i>' "can't be read: line"
+put "a stray end tag" helpers-1 '</div>' "can't be read: line"
+put "an attribute given twice" helpers-1 '<p id="a" id="b">x</p>' "can't be read: line"
+put "an entity it does not know" helpers-1 '<p>&notaname;</p>' "can't be read: line"
+put "an entity with no end" helpers-1 '<a href="x&colon">x</a>' "can't be read: line"
+put "a tag in a style" helpers-1 '<style>p{}<img src="x"></style>' "can't be read: line"
+put "a comment with an odd end" helpers-1 '<!-- x --!> <img src="https://x"> -->' "can't be read: line"
+put "a comment that closes at once" helpers-1 '<!--> <img src="https://x"> -->' "can't be read: line"
+put "a processing instruction" helpers-1 '<?x y?>' "can't be read: line"
+put "a lone <" helpers-1 '<p>1 < 2</p>' "can't be read: line"
+copy; rm "$c/demo/steps/helpers-2.html"; refused "a step file that is not there" 'step helpers-2: steps/helpers-2.html: no such file'
+copy; rm "$c/demo/demo.css"; refused "no demo.css" 'demo.css: no such file'
+copy; rm "$c/demo/demo.json"; refused "no demo.json" 'demo/demo.json: no such file'
+copy; printf '{' >"$c/demo/demo.json"; refused "a demo.json that is not JSON" 'demo/demo.json is not valid JSON'
+demo "a step file outside the folder" '.jobs[0].steps[0].file="../review.json"' 'steps/<id>.html'
+demo "a width over the limit" "$S2.width=1601" 'step helpers-2: width'
+demo "a width under it" "$S2.width=319" 'step helpers-2: width'
+demo "a width that is not whole" "$S2.width=400.5" 'step helpers-2: width'
+demo "a height under the limit" "$S2.height=299" 'step helpers-2: height'
+demo "a height over it" "$S2.height=4001" 'step helpers-2: height'
+demo "no judge questions" '.jobs[0].judge=[]' 'job helpers: judge'
+demo "six judge questions" '.jobs[0].judge=["a","b","c","d","e","f"]' 'job helpers: judge'
+demo "a who of 301 characters" '.jobs[0].who=("x"*301)' 'job helpers: who'
+for f in who what goal done title; do demo "no $f" ".jobs[0].$f=\" \"" "job helpers: $f"; done
+for f in situation ask title; do demo "a step with no $f" "del($S2.$f)" "step helpers-2: $f"; done
+demo "a situation of 301 characters" "$S2.situation=(\"x\"*301)" 'step helpers-2: situation'
+demo "a job id with a capital and a line" '.jobs[0].id="Helpers_1"' 'job Helpers_1: id'
+demo "a job id of 13 characters" '.jobs[0].id="abcdefghijklm"' 'job abcdefghijklm: id'
+demo "two jobs with one id" '.jobs[1].id="helpers"' 'job helpers: id used twice'
+demo "two steps with one id" '.jobs[0].steps[2].id="helpers-2"' 'step helpers-2: id used twice'
+demo "a step id of another shape" '.jobs[0].steps[1].id="two"' 'step two: id'
+demo "a step id of another job" '.jobs[0].steps[1].id="move-7"' 'step move-7: id'
+demo "nine facts" '.jobs[0].facts=[range(9)|{name:"n\(.)",text:"t"}]' 'job helpers: facts'
+demo "a fact with no text" '.jobs[0].facts[0]={name:"n"}' 'job helpers: facts'
+demo "a step fact with no text" "$S2.facts[0]={name:\"n\"}" 'step helpers-2: facts'
+demo "no jobs" '.jobs=[]' 'jobs: at least one'
+demo "no steps" '.jobs[0].steps=[]' 'job helpers: steps'
+demo "a step with no actions that is not the last" "$S2.actions=[]" 'step helpers-2: actions'
+demo "actions on the last step" '.jobs[0].steps[2].actions=[{say:"x",do:"press",mark:"state"}]' 'step helpers-3: actions'
+demo "a next on the last step" '.jobs[0].steps[2].next="helpers-1"' 'step helpers-3: next'
+demo "no next on another step" "del($S2.next)" 'step helpers-2: next'
+demo "an action of no known kind" "$S2.actions[0].do=\"drag\"" 'step helpers-2: action 1: do'
+demo "an action with no words" "del($S2.actions[0].say)" 'step helpers-2: action 1: say'
+demo "a type action with no text" "del($S2.actions[0].text)" 'step helpers-2: action 1: text'
+demo "a rev that is not a number" "$S2.rev=\"x\"" 'step helpers-2: rev'
+demo "a screen the review does not have" "$S2.screen=\"F9\"" 'step helpers-2: screen'
+html "a mark name with a capital" helpers-2 's/data-mark="cancel-x"/data-mark="Cancel"/' 'data-mark "Cancel"'
+html "a mark name of 31 characters" helpers-2 's/data-mark="cancel-x"/data-mark="abcdefghijabcdefghijabcdefghija"/' 'data-mark "abcdefghijabcdefghijabcdefghija"'
+html "an empty reason" helpers-1 's/data-new="The Booths section is new."/data-new=""/' 'data-new'
+review "a demo at another path" '.demo="other/demo.json"' 'demo: "demo/demo.json" is the one value allowed'
+review "a demo that is not text" '.demo={}' 'demo: "demo/demo.json" is the one value allowed'
+review "a box that goes past the edge" '.screens.items[0].new[0].box=[90,10,20,5]' 'F1: new box 1 is outside the picture'
+review "a box that starts before it" '.screens.items[0].new[1].box=[-1,10,20,5]' 'F1: new box 2 is outside the picture'
+review "a box with no size" '.screens.items[0].new[0].box=[10,10,0,5]' 'F1: new box 1 has no size'
+review "a changed box with no size" '.screens.items[1].changed[0].box=[10,10,5,0]' 'F2: changed box 1 has no size'
+review "a box that is not four numbers" '.screens.items[0].new[0].box=[10,10,"5",5]' 'F1: new box 1'
+review "a box with no label" 'del(.screens.items[0].new[0].label)' 'F1: new box 1: label'
+review "a box with no reason" '.screens.items[0].new[0].reason=" "' 'F1: new box 1: reason'
+review "new that is not a list" '.screens.items[0].new={}' 'F1: new'
+copy; jq '.jobs[0].who=("x"*301) | .jobs[1].judge=[]' "$fx/demo/demo.json" >"$c/demo/demo.json"; node "$b" build "$c/review.json" -o "$c/o.html" >"$c/err" 2>&1
+ok "every fault is listed" 'grep -qF "job helpers: who" "$c/err" && grep -qF "job move: judge" "$c/err"'
+
+# ---- what a browser reads differently from a plain look at the file ----
+css "a url after a comment in a word" 'p{background:red/**/url(https://x/y.png)}' 'demo.css: leaves the demo folder'
+css "an import after a comment" '@import/**/url(https://x/y.css);' 'demo.css: leaves the demo folder'
+css "an import after a comment, as text" '@import/**/"https://x/y.css";' 'demo.css: leaves the demo folder'
+put "a url in a style element after a comment" helpers-1 '<style>p{background:red/**/url(https://x/y.png)}</style>' 'leaves the demo folder'
+put "a url in an attribute of an svg shape, escaped" helpers-1 '<svg><rect mask="u\72l(https://x/y.svg)" width="1" height="1" /></svg>' 'leaves the demo folder'
+put "a url in a fill, escaped" helpers-1 '<svg><rect fill="u\72l(https://x/y.svg)" width="1" height="1" /></svg>' 'leaves the demo folder'
+copy; mkdir -p "$c/demo/__x.test"; printf x >"$c/demo/__x.test/a.png"; printf 'p{background:url(\\2f\\2f x.test/a.png)}\n' >>"$c/demo/demo.css"; refused "an address with a backslash, and a file that reads like it" 'demo.css: leaves the demo folder'
+css "an address with a backslash, as text" '@import "\68ttps://x/y.css";' 'demo.css: leaves the demo folder'
+css "a comment in an address is part of it" 'p{background:url(/*a*/files/geist.woff2)}' 'demo.css: leaves the demo folder'
+copy; printf 'p{}' >"$c/demo/other.txt"; perl -0pi -e 's#</head>#<link rel="stylesheet" href="../other.txt"></head>#' "$c/demo/steps/helpers-1.html"; refused "a stylesheet link to a file that is not .css" 'a stylesheet is a .css file'
+copy; printf 'p{}' >"$c/demo/other.txt"; printf '@import "other.txt";\n' >>"$c/demo/demo.css"; refused "an import of a file that is not .css" 'a stylesheet is a .css file'
+html "a step with no doctype" helpers-1 '1d' 'step helpers-1: steps/helpers-1.html can'"'"'t be read: line 1'
+for e in UTF-16LE UTF-16BE; do copy; { [ $e = UTF-16LE ] && printf '\377\376' || printf '\376\377'; printf 'p{background:url(https://x/y.png)}' | iconv -f UTF-8 -t $e; } >"$c/demo/demo.css"; refused "a stylesheet in $e" 'demo.css: is not UTF-8 text'; done
+copy; printf 'p{content:"\351"}' >>"$c/demo/demo.css"; refused "a stylesheet that is not valid UTF-8" 'demo.css: is not UTF-8 text'
+copy; printf '<p>\351</p>' >>"$c/demo/steps/helpers-1.html"; refused "a step that is not valid UTF-8" 'step helpers-1: steps/helpers-1.html: is not UTF-8 text'
+copy; printf 'p{content:"\033(J"}' >>"$c/demo/demo.css"; refused "a stylesheet with a control character" 'demo.css: is not UTF-8 text'
+put "a step with a control character" helpers-1 "$(printf '<p title="\033$B">x</p>')" 'is not UTF-8 text'
+css "another charset" '@charset "iso-2022-jp";' 'demo.css: @charset'
+html "another charset in a step" helpers-1 's/charset="utf-8"/charset="iso-2022-jp"/' 'step helpers-1: <meta charset>'
+html "a step with no charset" helpers-1 's/<meta charset="utf-8">//' 'step helpers-1: <meta charset>'
+
+# ---- a job that builds can be finished: what a browser would not do ----
+html "a type mark that holds a field and a select" helpers-2 's#(<input type="number" name="face">)#\1<select><option>a</option></select>#' 'is not a field'
+html "a choose mark that holds a select and a field" move-1 's#<label>From <select data-mark="from-place" data-label="From">(.*)</select></label>#<div data-mark="from-place" data-label="From"><select>\1</select><input type="date"></div>#' 'is not a <select>'
+demo "a choose action for the option that is chosen already" '.jobs[1].steps[0].actions[0].text="East"' '"East" is already chosen in "from-place"'
+html "the same, where another option is selected" move-1 's#<option value="s">South#<option value="s" selected>South#' '"South" is already chosen'
+html "a type action for what the field holds already" helpers-2 's#name="face"#name="face" value="12"#' '"12" is already in "helpers-face"'
+demo "a type text with a space at the end" "$S2.actions[0].text=\"12 \"" 'step helpers-2: action 1: text'
+demo "a type text with a space at the start" "$S2.actions[0].text=\" 12\"" 'step helpers-2: action 1: text'
+demo "a number field that is to hold words" "$S2.actions[0].text=\"a dozen\"" 'is a number field'
+demo "a press on a text field" "$S2.actions[0] |= {say:\"x\",do:\"press\",mark:\"helpers-books\"}" 'is a field, not something to press'
+demo "a press on a select" '.jobs[1].steps[0].actions[0] |= {say:"x",do:"press",mark:"from-place"}' 'is a field, not something to press'
+html "a field that is disabled" helpers-2 's#name="face"#name="face" disabled#' 'can'"'"'t be used'
+html "a field that is read-only" helpers-2 's#name="face"#name="face" readonly#' 'can'"'"'t be used'
+html "a button that is disabled" helpers-2 's#data-mark="review"#disabled data-mark="review"#' 'can'"'"'t be used'
+html "a button in what is hidden" helpers-2 's#(<button type="button" data-mark="review".*</button>)#<div hidden>\1</div>#' 'can'"'"'t be used'
+html "a button in a fieldset that is disabled" helpers-2 's#(<button type="button" data-mark="review".*</button>)#<fieldset disabled>\1</fieldset>#' 'can'"'"'t be used'
+html "an option that is disabled" move-1 's#<option value="s">South#<option value="s" disabled>South#' 'can'"'"'t be used'
+put "a block in a paragraph" helpers-1 '<p>x<div>y</div></p>' "can't be read: line"
+put "a paragraph in a paragraph" helpers-1 '<p>x<span><p>y</p></span></p>' "can't be read: line"
+put "a list in a paragraph" helpers-1 '<p><ul><li>x</li></ul></p>' "can't be read: line"
+put "a link in a link" helpers-1 '<a href="#"><b><a href="#">x</a></b></a>' "can't be read: line"
+put "a button in a button" helpers-1 '<button><span><button>x</button></span></button>' "can't be read: line"
+put "a form in a form" helpers-1 '<form><div><form></form></div></form>' "can't be read: line"
+put "an item straight in an item" helpers-1 '<ul><li>x<li>y</li></li></ul>' "can't be read: line"
+put "something in a table that is not a row" helpers-1 '<table><div>x</div></table>' "can't be read: line"
+put "a cell that is not in a row" helpers-1 '<table><tbody><td>x</td></tbody></table>' "can't be read: line"
+put "text straight in a table" helpers-1 '<table>x<tr><td>y</td></tr></table>' "can't be read: line"
+put "an element in a select" helpers-1 '<select><div>x</div></select>' "can't be read: line"
+put_ok "a paragraph in a button or a cell in a paragraph's way, lists in items, and whole tables" helpers-1 '<ul><li>x<ul><li>y</li></ul></li></ul><dl><dt>a</dt><dd><p>b</p></dd></dl><table><caption>c</caption><colgroup><col></colgroup><thead><tr><th>h</th></tr></thead><tbody><tr><td><p>x</p><table><tr><td>y</td></tr></table></td></tr></tbody></table><select><optgroup label="g"><option>a</option></optgroup></select><div><p>x <a href="#">y</a></p><p>z</p></div>'
+copy; printf '@charset "utf-8";p{}' | cat - "$c/demo/demo.css" >"$c/x" && mv "$c/x" "$c/demo/demo.css"; still "a stylesheet that says it is UTF-8"
+copy; printf '%s\n' '.x{content:"a \"quoted\" https://x";background:url("data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\"/>")}/* red/**/.y{color:red}' >>"$c/demo/demo.css"; still "escaped quotes in text, and in a data: picture"
+html2(){ copy; perl -0pi -e "$2" "$c/demo/steps/helpers-2.html"; still "$1"; }
+html2 "a marked row around a field with its own mark, named by the action" 's/<input type="number" name="face">/<input type="number" name="face" data-mark="face-field" data-label="Face field">/'
+
+# ---- the viewer's limits, only on a review with a demo ----
+many(){ i=0; while [ $i -lt "$1" ]; do printf 'x' >"$c/demo/files/f$i.png"; printf 'p{background:url(files/f%s.png)}\n' "$i" >>"$c/demo/demo.css"; i=$((i+1)); done; }
+copy; many 244; still "255 files, the page counted"
+copy; many 245; refused "256 files" 'over the limits of a published page: 256 files, and the most is 255'
+big(){ dd if=/dev/zero of="$c/demo/files/$1" bs=1 count=1 seek="$2" 2>/dev/null; printf 'p{background:url(files/%s)}\n' "$1" >>"$c/demo/demo.css"; }
+MB=1048576
+copy; big b.png $((15*MB-1)); still "a picture of 15 MB"
+copy; big b.png $((15*MB)); refused "a picture over 15 MB" 'demo/files/b.png: over 15 MB'
+copy; big b.svg $((16*MB-1)); still "a text file of 16 MB"
+copy; big b.svg $((16*MB)); refused "a text file over 16 MB" 'demo/files/b.svg: over 16 MB'
+copy; for k in 1 2 3 4 5; do big "b$k.png" $((13*MB)); done; refused "more than 64 MB in all" 'and the most is 64 MB'
+copy; jq --arg x "$(head -c 200000 /dev/zero | tr '\0' x)" '.how.sources=([range(85)|$x]|join(" "))' "$fx/review.json" >"$c/review.json"; refused "a page over 16 MB" 'the page: over 16 MB'
+copy; jq 'del(.demo)' "$c/review.json" >"$c/r2.json"; jq --arg x "$(head -c 200000 /dev/zero | tr '\0' x)" '.how.sources=([range(85)|$x]|join(" "))' "$c/r2.json" >"$c/review.json"; still "the same page with no demo: nothing changes there"
+
+# ---- what stays allowed ----
+put_ok "single quotes, a comment, an entity and an empty attribute" helpers-1 "<p class='a' hidden>a &nbsp;&hellip; &#8217; b</p><!-- a comment -->"
+put_ok "a link with no address of its own, and one within the step" helpers-1 '<a href="#">x</a><a href="#part">y</a>'
+put_ok "a file in the folder" helpers-1 '<img src="../files/geist.woff2?v=1" alt="">'
+put_ok "a data: image in an img and in a style" helpers-1 '<img src="data:image/svg+xml,%3Csvg/%3E" alt=""><p style="background:url(data:image/png;base64,AAAA)">x</p>'
+copy; printf '%s\n' '@font-face{font-family:x;src:url(data:font/woff2;base64,AAAA)}select{background:url("data:image/svg+xml,%%3Csvg%%3E")}' >>"$c/demo/demo.css"; still "a data: font and image in the stylesheet"
+put_ok "what an app's own HTML holds: attributes with no value, roles, and an svg with its drawing attributes" helpers-1 '<form><input type="checkbox" checked disabled required><input readonly><select multiple><option selected>a</option></select><p hidden>x</p></form><div role="button" tabindex="0" aria-label="x" data-x="y" style="color:red">x</div><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><defs><clipPath id="c"><rect width="1" height="1" /></clipPath><radialGradient id="r"><stop offset="0" /></radialGradient></defs><g clip-path="url(#c)" fill="url(#r)"><polyline points="0 0 1 1" /><polygon points="0 0" /><ellipse rx="1" /><line x1="0" /></g><desc>x</desc></svg><table><colgroup><col></colgroup><thead><tr><th>x</th></tr></thead></table>'
+put_ok "an svg's own shapes and title" helpers-1 '<svg viewBox="0 0 1 1"><title>x</title><g><linearGradient id="g"><stop offset="0" /></linearGradient><circle cx="1" cy="1" r="1" /></g></svg>'
+put_ok "words about an address" helpers-1 '<p title="https://example.test">See https://example.test, or use javascript: here.</p>'
+copy; printf '%s\n' '.a\:b{color:red}/* url(https://x) */p{content:"https://x";background:#fff}' >>"$c/demo/demo.css"; still "escapes, a comment and text in the stylesheet"
+copy; printf '%s\n' '.w-1\/2{width:50%}.\[a\]{color:red}p{background:image-set("files/geist.woff2" type("image/png") 1x),url("data:image/svg+xml,<svg xmlns=%%22http://www.w3.org/2000/svg%%22/>")}' >>"$c/demo/demo.css"; still "what a compiled stylesheet holds"
+copy; jq '.screens.items[0].new[0].box=[0,0,100,100] | .screens.items[1].new[0].box=[80,90.5,20,9.5]' "$fx/review.json" >"$c/review.json"; still "a box that fills the picture, and one that ends at its edge"
+copy; jq "$S2.width=1600 | $S2.height=4000 | .jobs[0].who=(\"x\"*300) | .jobs[0].facts=[range(8)|{name:\"n\(.)\",text:\"t\"}] | .jobs[0].judge=[\"a\",\"b\",\"c\",\"d\",\"e\"]" "$fx/demo/demo.json" >"$c/demo/demo.json"; still "the exact limits"
+copy; jq 'del(.demo) | del(.screens.items[].new) | del(.screens.items[].changed)' "$fx/review.json" >"$c/review.json"; rm -r "$c/demo"; still "a review with no demo, and no demo folder"
+copy; rm -r "$c/demo"; ok "round does not need the demo's files" 'mkdir -p "$c/a/reviewers"; node "$b" round "$c/review.json" "$c/a" >"$c/err" 2>&1'
+
+# ---- build --previous: what changed since the last publish ----
+prev(){ copy; mkdir "$c/published"; cp "$fx/review.json" "$c/published/"; cp -R "$fx/demo" "$c/published/demo"; }
+with_prev(){ node "$b" build "$c/review.json" -o "$c/o.html" --previous "$c/published" >"$c/err" 2>&1; }
+prev; with_prev; ok "nothing changed: nothing is said" '[ $? -eq 0 ] && [ -s "$c/o.html" ] && ! grep -q "UNTAGGED" "$c/err"'
+prev; sed -i.bak 's/<h1>Numbers</<h1>Numbers now</' "$c/demo/steps/helpers-2.html"; with_prev
+ok "a step whose words changed, with nothing tagged, is UNTAGGED, and builds" '[ $? -eq 0 ] && [ -s "$c/o.html" ] && [ "$(grep "^UNTAGGED" "$c/err")" = "UNTAGGED helpers-2" ]'
+prev; sed -i.bak 's/<h1>Numbers</<h1 data-label="Title" data-changed="Clearer.">Numbers now</' "$c/demo/steps/helpers-2.html"; with_prev
+ok "with data-changed it is not" '[ $? -eq 0 ] && ! grep -q "UNTAGGED" "$c/err"'
+prev; perl -0pi -e 's/<h1>Numbers<\/h1>/<h1 class="big">\n  Numbers\n<\/h1>/' "$c/demo/steps/helpers-2.html"; with_prev
+ok "nor where only the markup and the spaces changed" '[ $? -eq 0 ] && ! grep -q "UNTAGGED" "$c/err"'
+prev; perl -0pi -e 's/data-label="Check and share"/data-label="Share"/' "$c/demo/steps/helpers-2.html"; rm -f "$c/o.html"; with_prev
+ok "a mark that kept its name and changed its label needs a new rev" '[ $? -eq 1 ] && [ ! -e "$c/o.html" ] && grep -qF "helpers-2: \"review\" changed its label from \"Check and share\" to \"Share\"; raise rev" "$c/err"'
+jq '.jobs[0].steps[1].rev=2' "$fx/demo/demo.json" >"$c/demo/demo.json"; with_prev; ok "and with one it builds" '[ $? -eq 0 ] && [ -s "$c/o.html" ]'
+prev; jq 'del(.jobs[0].steps[1].rev)' "$fx/demo/demo.json" >"$c/demo/demo.json"; perl -0pi -e 's/data-label="Check and share"/data-label="Share"/' "$c/demo/steps/helpers-2.html"; with_prev; ok "a rev left out is 1" '[ $? -eq 1 ] && grep -qF "raise rev" "$c/err"'
+prev; perl -0pi -e 's/data-mark="cancel-x" data-label="Cancel"/data-mark="stop" data-label="Stop"/' "$c/demo/steps/helpers-2.html"; with_prev; ok "a mark with another name is another thing" '[ $? -eq 0 ]'
+prev; jq '.jobs |= .[0:1]' "$fx/demo/demo.json" >"$c/demo/demo.json"; with_prev; ok "a job that was taken out, and one that was added, say nothing" '[ $? -eq 0 ] && ! grep -q "UNTAGGED" "$c/err" && cp "$fx/demo/demo.json" "$c/demo/demo.json" && jq ".jobs |= .[0:1]" "$fx/demo/demo.json" >"$c/published/demo/demo.json" && with_prev && ! grep -q "UNTAGGED" "$c/err"'
+prev; mv "$c/published/demo/steps/helpers-2.html" "$c/published/demo/steps/old-name.html"; jq '.jobs[0].steps[1].file="steps/old-name.html"' "$fx/demo/demo.json" >"$c/published/demo/demo.json"; with_prev; ok "the last publish is read by its own demo.json" '[ $? -eq 0 ] && ! grep -q "UNTAGGED" "$c/err"'
+prev; jq 'del(.demo)' "$fx/review.json" >"$c/published/review.json"; rm -r "$c/published/demo"; with_prev; ok "a last publish with no demo says nothing" '[ $? -eq 0 ]'
+prev; rm -f "$c/o.html"; node "$b" build "$c/review.json" -o "$c/o.html" --previous "$c/none" >"$c/err" 2>&1; ok "a folder that is not there is refused" '[ $? -eq 1 ] && [ ! -e "$c/o.html" ] && grep -qF -- "--previous" "$c/err" && ! grep -q "^    at " "$c/err"'
+prev; rm "$c/published/demo/demo.json"; rm -f "$c/o.html"; with_prev; ok "a last publish that can not be read is refused" '[ $? -eq 1 ] && [ ! -e "$c/o.html" ] && grep -qF -- "--previous" "$c/err" && ! grep -q "^    at " "$c/err"'
+prev; printf '<p' >"$c/published/demo/steps/helpers-2.html"; rm -f "$c/o.html"; with_prev; ok "and so is one with a step that can not be read" '[ $? -eq 1 ] && grep -qF -- "--previous" "$c/err" && grep -qF "helpers-2" "$c/err"'
+review "parts with screens on a review with a demo and no screens" 'del(.screens)' 'parts.Robin.asks is "screens", but the review has no screens'
+
+# ---- the reader ----
+node --input-type=module - "$pg/demo-check.mjs" >"$tmp/node.out" 2>&1 <<'JS'
+import assert from 'node:assert';
+const { readHtml, visibleText } = await import(process.argv[2]);
+let failed = 0;
+const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message.split('\n')[0]); } };
+check('one element, its attribute, its text and a void element', () => {
+  const r = readHtml('<p a="1">x<br></p>');
+  assert.strictEqual(r.error, null); assert.strictEqual(r.nodes.length, 1);
+  const p = r.nodes[0]; assert.deepStrictEqual([p.tag, p.attrs.a, p.line], ['p', '1', 1]);
+  assert.deepStrictEqual(p.children.map((n) => [n.tag, n.text]), [['#text', 'x'], ['br', '']]);
+});
+check('visibleText makes runs of spaces one', () => assert.strictEqual(visibleText(readHtml('<p>A  <b>b</b>\n c</p>').nodes), 'A b c'));
+check('visibleText parts blocks, joins inline words, and leaves out what is not seen', () => assert.strictEqual(
+  visibleText(readHtml('<head><title>t</title></head><h1>A</h1><p>b<i>c</i></p><style>p{}</style><p hidden>no</p><ul><li>d</li><li>e</li></ul>').nodes), 'A bc d e'));
+check('entities are decoded in text and attributes', () => {
+  const r = readHtml('<p title="a &quot;b&quot; &#x41;">&lt;x&gt; &amp;amp;</p>');
+  assert.deepStrictEqual([r.nodes[0].attrs.title, r.nodes[0].children[0].text], ['a "b" A', '<x> &amp;']);
+});
+check('a bare & with a space after it is text', () => assert.strictEqual(visibleText(readHtml('<p>a & b</p>').nodes), 'a & b'));
+check('names are lower case', () => { const n = readHtml('<P CLASS="A">x</P>').nodes[0]; assert.deepStrictEqual([n.tag, n.attrs.class], ['p', 'A']); });
+check('an error names its line', () => assert.match(readHtml('<p>\n<b>x</i></p>').error, /^line 2/));
+check('a tag left open names the line it was opened on', () => assert.match(readHtml('<p>\n<div>\nx').error, /^line 2/));
+check('a name every object has is a plain attribute', () => { const r = readHtml('<p constructor="x" __proto__="y">z</p>'); assert.strictEqual(r.error, null); assert.ok(Object.hasOwn(r.nodes[0].attrs, 'constructor')); });
+process.exit(failed ? 1 : 0);
+JS
+ok "the reader" '[ $? -eq 0 ]'; cat "$tmp/node.out"
+
+[ "$bad" -eq 0 ] && echo "design-review demo ok"
+exit "$bad"
