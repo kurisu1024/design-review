@@ -382,12 +382,22 @@ export function checkAnswers(d, data, name) {
 const DATA_LINE = /^\s*DATA \([^)]*\):\s*(.*?)\s*$/; // a cut-off line still matches, so it is reported as damaged
 
 // The records saved on the page, by reviewer key, read from an ArtifactData out_dir (<dir>/reviewers/*.json or
-// <dir>/*.json). Empty without a folder.
+// <dir>/*.json), each unwrapped from "data" or "fields" as round reads them. Empty without --page. A folder that does
+// not exist, or a file that cannot be read as a record, stops the run before anything is written: read as no record,
+// the next write would replace that person's answers.
 function pageRecords(path) {
   const page = {};
   if (!path) return page;
+  if (!existsSync(path) || !statSync(path).isDirectory()) die(`The --page folder ${path} does not exist. Nothing was written.`);
   const dir = existsSync(join(path, 'reviewers')) ? join(path, 'reviewers') : path;
-  if (existsSync(dir)) for (const f of readdirSync(dir)) if (f.endsWith('.json')) { const v = JSON.parse(readFileSync(join(dir, f), 'utf8')); const r = v?.data || v; if (r?.name) page[slug(r.name)] = r; }
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith('.json')) continue;
+    let v = null;
+    try { v = JSON.parse(readFileSync(join(dir, f), 'utf8')); } catch { v = null; }
+    const r = v && typeof v === 'object' ? v.data || v.fields || v : null;
+    if (!r || typeof r.name !== 'string' || !r.answers || typeof r.answers !== 'object' || Array.isArray(r.answers)) die(`${join(dir, f)} cannot be read as a reviewer's record. Nothing was written.`);
+    page[slug(r.name)] = r;
+  }
   return page;
 }
 

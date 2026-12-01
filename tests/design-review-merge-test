@@ -203,6 +203,19 @@ paste "$tmp/paste.txt" "{\"SYS1\":$(sys bbbbbbb)}"
 enter_
 ok "SYS1 with no times and no answers holds no answers" '[ ! -e "$tmp/sam.json" ] && grep -q "holds no answers" "$tmp/out"'
 
+# --page: a record wrapped as ArtifactData may save it counts; a file that is not a record, or a missing folder, stops
+# enter before it writes, since read as no record the paste would replace that person's answers
+pagerec "$tmp/pg" "{\"SYS1\":$(sys aaaaaaa C1=2026-11-27T09:00:00Z),\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}"
+jq '{fields: ., version: 3}' "$tmp/pg/reviewers/sam.json" >"$tmp/w.json" && mv "$tmp/w.json" "$tmp/pg/reviewers/sam.json"
+paste "$tmp/paste.txt" "{\"SYS1\":$(sys bbbbbbb D1=2026-11-27T10:00:00Z),\"D1\":{\"pick\":\"A: quantities first\",\"note\":\"\",\"rev\":1}}"
+enter_ --page "$tmp/pg"
+ok "a page record wrapped in fields merges like a plain one" '[ "$(jq -c "[.answers.C1.pick,.answers.D1.pick]" "$tmp/sam.json")" = "[\"Accept\",\"A: quantities first\"]" ]'
+printf '{"version": 3}' >"$tmp/pg/reviewers/sam.json"
+enter_ --page "$tmp/pg"
+ok "a page file that is not a record stops enter, naming it" '[ ! -e "$tmp/sam.json" ] && grep -q "reviewers/sam.json cannot be read as a reviewer.s record. Nothing was written." "$tmp/out"'
+enter_ --page "$tmp/no-such-folder"
+ok "a --page folder that does not exist stops enter, naming it" '[ ! -e "$tmp/sam.json" ] && grep -q "The --page folder $tmp/no-such-folder does not exist" "$tmp/out"'
+
 # check: SYS ids are the page's, and the Google path keeps 200 answers
 built(){ jq "$1" "$ex" >"$tmp/r/review.json"; rm -f "$tmp/r/p.html"; node "$b" build "$tmp/r/review.json" -o "$tmp/r/p.html" >"$tmp/out" 2>&1; }
 mkdir -p "$tmp/r/screens"; printf 'png' >"$tmp/r/screens/F1.png"

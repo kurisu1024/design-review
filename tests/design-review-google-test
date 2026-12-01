@@ -270,6 +270,46 @@ try:
        len(lines) == 1 and lines[0].startswith("WRITE t-review alex ")
        and got["answers"]["C1"] == pick("Discuss") and got["answers"]["D1"] == pick("B") and times_of(got) == {"C1": 400, "D1": 550})
 
+    # the record this sync wrote before is a saved copy: a page time above the page's submittedAt (a slow clock's
+    # stamp) is not lowered when it is folded again, so a rerun with nothing new prints nothing
+    out, page = os.path.join(tmp, "slow"), os.path.join(tmp, "slow-page")
+    os.makedirs(os.path.join(page, "reviewers"))
+    json.dump({"name": "Alex", "submittedAt": iso(T + 500), "answers": timed("ccccccc", {"C1": 900}, C1=pick("Discuss"))},
+              open(os.path.join(page, "reviewers", "alex.json"), "w"))
+    later = row(600, timed("aaaaaaa", {"D1": 550}, D1=pick("B")))
+    lines = sync.run(path, out, everything=True, people=[later], page=page)
+    ok("a row after a page record stamped past its own time is written, keeping that time",
+       len(lines) == 1 and lines[0].startswith("WRITE ") and times_of(held(out)) == {"C1": 900, "D1": 550})
+    ok("and a watcher rerun with nothing new prints nothing", sync.run(path, out, people=[later]) == [])
+    ok("nor does a second one", sync.run(path, out, people=[later]) == [])
+
+    # --page: a record wrapped as ArtifactData may save it counts; one that can't be read, or a missing folder, stops
+    # the run before anything is written, since read as no record the next write would replace that person's answers
+    for wrap in ("data", "fields"):
+        out, page = os.path.join(tmp, "wrap-" + wrap), os.path.join(tmp, "wrap-%s-page" % wrap)
+        pasted = paste(page)
+        json.dump({wrap: pasted, "version": 3}, open(os.path.join(page, "reviewers", "alex.json"), "w"))
+        lines = sync.run(path, out, everything=True, people=[row(100, timed("aaaaaaa", {"C1": 100}, C1=pick("Accept")))], page=page)
+        ok("a page record wrapped in %s counts: the newer paste stays" % wrap,
+           lines == ["KEEP t-review alex: the page already has these answers"] and held(out)["answers"]["C1"] == pick("Discuss"))
+    for label, text in [("not a record", '{"version": 3}'), ("not JSON", "{"), ("answers not an object", '{"name": "Alex", "answers": []}')]:
+        out, page = os.path.join(tmp, "unread"), os.path.join(tmp, "unread-page")
+        shutil.rmtree(out, ignore_errors=True)
+        os.makedirs(os.path.join(page, "reviewers"), exist_ok=True)
+        open(os.path.join(page, "reviewers", "alex.json"), "w").write(text)
+        try:
+            sync.run(path, out, everything=True, people=[row(100, {"C1": pick("Accept")})], page=page); err = ""
+        except sync.PageError as e:
+            err = str(e)
+        ok("a page file that is %s stops the run, naming it, and writes nothing" % label,
+           "reviewers/alex.json cannot be read as a reviewer's record" in err and not os.path.exists(os.path.join(out, "alex.json")))
+    try:
+        sync.run(path, os.path.join(tmp, "nofolder"), people=[row(100, {"C1": pick("Accept")})], page=os.path.join(tmp, "no-such")); err = ""
+    except sync.PageError as e:
+        err = str(e)
+    ok("a --page folder that does not exist stops the run, naming it", "the --page folder %s does not exist" % os.path.join(tmp, "no-such") in err
+       and not os.path.exists(os.path.join(tmp, "nofolder", "alex.json")))
+
     # old watcher, new page: 0.3.0's sync refuses a SYS1 row without a crash, and the row waits in the Sheet
     out = os.path.join(tmp, "old-watcher")
     sys1_row = row(100, timed("aaaaaaa", {"C1": 100}, C1=pick("Accept")))
@@ -303,5 +343,8 @@ sys.exit(1 if failed else 0)
 PY
 ok "sync merges" '[ $? -eq 0 ]'
 cat "$tmp/py2"
+
+DESIGN_REVIEW_GOOGLE_DIR="$tmp/s" python3 "$g/sync.py" "$tmp/review.json" --page "$tmp/no-such" >"$tmp/out" 2>&1
+ok "the sync's --page names a folder that does not exist, and stops before asking Google" '[ $? -eq 1 ] && grep -q "^design-review google: the --page folder $tmp/no-such does not exist" "$tmp/out"'
 
 [ "$bad" = 0 ] && echo "design-review google ok" || exit 1

@@ -27,9 +27,11 @@ they get there.
 
 Usage: sync.py <review.json> [--out <dir>] [--all] [--page <answers dir>]
   --all    print a WRITE or KEEP line for every clean row, not only the ones that changed since the last run
-  --page   the page's records, as ArtifactData saved them: <dir>/reviewers/<name>.json or <dir>/<name>.json
+  --page   the page's records, as ArtifactData saved them: <dir>/reviewers/<name>.json or <dir>/<name>.json.
+           A folder that does not exist, or a record file that cannot be read as a record, stops the run before
+           anything is written: read as no record, the next write would replace that person's answers.
 """
-import hashlib, json, os, re, sys, urllib.parse, urllib.request
+import copy, hashlib, json, os, re, sys, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:  # python3 -I leaves the script's folder off the path
@@ -191,14 +193,44 @@ def fetch(review_id):
     return data["people"]
 
 
+class PageError(Exception):
+    """The --page folder or a record in it cannot be read. The text names the path, never its contents."""
+
+
 def page_record(page, key):
-    """The record the page holds for this reviewer, from <page>/reviewers/<key>.json or <page>/<key>.json, or None."""
+    """The record the page holds for this reviewer, from <page>/reviewers/<key>.json or <page>/<key>.json, or None
+    when neither file is there. The record may be wrapped in "data" or "fields", as ArtifactData saves it."""
     for path in (os.path.join(page, "reviewers", key + ".json"), os.path.join(page, key + ".json")):
         if os.path.exists(path):
-            v = json.load(open(path))
-            r = v.get("data") or v if isinstance(v, dict) else None
-            return r if isinstance(r, dict) else None
+            try:
+                v = json.load(open(path))
+            except ValueError:
+                v = None
+            r = (v.get("data") or v.get("fields") or v) if isinstance(v, dict) else None
+            if not isinstance(r, dict) or not isinstance(r.get("answers"), dict):
+                raise PageError("%s cannot be read as a reviewer's record. Nothing was written." % path)
+            return r
     return None
+
+
+def fold_held(saved, held):
+    """Folds the record this sync wrote before into the page's. It is a saved copy, so unlike a row its times are
+    never lowered to its submittedAt. Otherwise merge.merge_record's rule: held without SYS1 and older than the page's
+    record leaves that unchanged, and submittedAt and enteredBy come from the later record, held on a tie."""
+    if not isinstance(saved, dict):
+        return copy.deepcopy(held)
+    saved_at, held_at = merge.time_of(saved.get("submittedAt")), merge.time_of(held.get("submittedAt"))
+    if merge.read_times(held.get("answers")) is None and held_at < saved_at:
+        return copy.deepcopy(saved)
+    out = copy.deepcopy(held)
+    out["answers"] = merge.merge_answers(saved.get("answers"), held.get("answers"), 0)
+    if saved_at > held_at:
+        for field in ("submittedAt", "enteredBy"):
+            if field in saved:
+                out[field] = saved[field]
+            else:
+                out.pop(field, None)
+    return out
 
 
 def same_answers(x, y):
@@ -226,21 +258,24 @@ def run(review_path, out=None, everything=False, people=None, page=None):
     wrote before, then the row, at the time it was saved. Returns the lines to print."""
     review = json.load(open(review_path))
     review_id = review["id"]
+    if page and not os.path.isdir(page):
+        raise PageError("the --page folder %s does not exist. Nothing was written." % page)
     out = out or os.path.join(os.path.dirname(os.path.abspath(review_path)), "sync-" + review_id)
     os.makedirs(out, exist_ok=True)
     if people is None:
         people = fetch(review_id)
     records, problems, notes = check(review, people)
+    mine_of = dict((key, page_record(page, key) if page else None) for key in records)
     state_path = os.path.join(out, "state.json")
     state = json.load(open(state_path)) if os.path.exists(state_path) else {}
     lines = []
     row_of = {slug(p.get("name")): n for n, p in enumerate(people, 1)}
     for key in sorted(records):
         path = os.path.join(out, key + ".json")
-        mine = page_record(page, key) if page else None
+        mine = mine_of[key]
         record = mine
         if os.path.exists(path):
-            record = merge.merge_record(record, json.load(open(path)))
+            record = fold_held(record, json.load(open(path)))
         record = merge.merge_record(record, records[key])
         text = json.dumps(ordered(record), indent=2, ensure_ascii=False)
         mark = hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -278,7 +313,7 @@ if __name__ == "__main__":
     page = args[args.index("--page") + 1] if "--page" in args else None
     try:
         lines = run(args[0], out, "--all" in args, page=page)
-    except SettingsError as err:
+    except (SettingsError, PageError) as err:
         sys.exit("design-review google: %s" % err)
     for line in lines:
         print(line, flush=True)
