@@ -282,7 +282,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   var local=(function(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){return {}}})();
   local.drafts=local.drafts||{}; local.who=local.who||'';
   var seen=draftCopy(local.drafts); // the drafts as this tab last wrote or read them in browser storage
-  var current=slug(local.who); // whose draft the controls show; '' until a name is chosen
+  /*context{*/// local.begun: {<name key>: true} for each name that has left Start on this review. It decides whether a visit opens
+  // on Start (begunBy in state.js), stays in this browser, and is no answer. linked: the page was opened by an address
+  // with a part (#c1, #screens), which wins.
+  var linked=!!location.hash;
+  /*}context*/var current=slug(local.who); // whose draft the controls show; '' until a name is chosen
 /*google{*/  // When the review names a Google address (submitUrl), Submit opens it with the answers in the link, and Google saves them.
   var GOOGLE=D.submitUrl||'', MAX_LINK=7000, linkState='none', linkUrl='';
 /*}google*/
@@ -382,7 +386,10 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // A name not on the review is told at once, while it is typed.
   function askNote(){var n=ui.other.value.trim();ui.askNote.textContent=outsider();ui.askNote.hidden=!slug(n)||onReview(n)}
   // After a name, the page opens on that person's work, unless the address names a place.
-  function chooseName(n){delete local.reading;closeAsk();savedNote='';nameChanged(n);if(!location.hash)showTab(defaultTab(),false);refresh()}
+  function chooseName(n){delete local.reading;closeAsk();savedNote='';nameChanged(n);/*context{*/
+    // On their first visit that is Start, unless the page was opened by an address. An address the page wrote follows.
+    if(!linked&&current&&!begunBy(local.begun,current)){showTab('start',!!location.hash);if(tabList.scrollIntoView)tabList.scrollIntoView({block:'start'});refresh();return}
+    /*}context*/if(!location.hash)showTab(defaultTab(),false);refresh()}
   // A typed name that is a reviewer's, in other letters, is that reviewer.
   function useTyped(){var n=ui.other.value.trim(),r=n;if(!slug(n)){ui.other.focus();return}
     (D.reviewers||[]).forEach(function(x){if(slug(x)===slug(n))r=x});chooseName(r)}
@@ -396,15 +403,18 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     t.setAttribute('role','tab');t.setAttribute('aria-controls','panel-'+name);p.id='panel-'+name;p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby','tab-'+name);
     t.addEventListener('click',function(){showTab(name,true)});p.addEventListener('beforematch',function(){showTab(name,true)});
     tabs.push({name:name,label:label,tab:t,panel:p});tabList.appendChild(t);panels.appendChild(p);return p}
-  function showTab(name,follow){tab=name;
+  function showTab(name,follow){/*context{*/var left=tab==='start'&&name!=='start'&&current;/*}context*/tab=name;/*context{*/
+    // Leaving Start, by any way, marks the name.
+    if(left&&!begunBy(local.begun,current)){var mark={};mark[current]=true;local.begun=joinBegun(local.begun,mark);save()}
+    /*}context*/
     tabs.forEach(function(x){var on=x.name===name;x.tab.setAttribute('aria-selected',String(on));x.tab.tabIndex=on?0:-1;
       if(on)x.panel.hidden=false;else if(UNTIL)x.panel.setAttribute('hidden','until-found');else x.panel.hidden=true});
     if(follow)setAddress('#'+name);cardY=null;paintNav()}
   function setAddress(h){if(location.hash===h)return;try{history.replaceState(null,'',h)}catch(e){try{location.replace(h)}catch(e2){}}}
   function hasTab(name){return tabs.some(function(x){return x.name===name})}
   // Where a person lands with no address: their own work. Decisions, or Screens for one asked for the screens only.
-  // With no name yet, Start.
-  function defaultTab(){return local.who?ownTab():'start'}
+  // With no name yet, Start./*context{*/ So does a first visit: one whose name has not left Start in this browser./*}context*/
+  function defaultTab(){/*context{*/if(!begunBy(local.begun,current))return 'start';/*}context*/return local.who?ownTab():'start'}
   // Every element id on a tab, for route(). Walks the children, so it needs no selector support.
   function placeIds(n,name){for(var i=0;n.children&&i<n.children.length;i++){var c=n.children[i];if(c.id)known[c.id]=name;placeIds(c,name)}}
   // An address that names a tab shows the top of it, even where an element has that id (a group called decisions):
@@ -586,7 +596,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   var whoChosen=false;
   function save(){var st=null,kept=false,out=local,k;try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
     if(st&&st.drafts&&joinStored(st.drafts))syncControls();
-    if(!whoChosen&&st&&typeof st.who==='string'){out={};for(k in local)if(mergeHas(local,k))out[k]=local[k];out.who=st.who;if(st.reading===true)out.reading=true;else delete out.reading}
+    /*context{*/local.begun=joinBegun(local.begun,st&&st.begun);
+    /*}context*/if(!whoChosen&&st&&typeof st.who==='string'){out={};for(k in local)if(mergeHas(local,k))out[k]=local[k];out.who=st.who;if(st.reading===true)out.reading=true;else delete out.reading}
     try{var text=JSON.stringify(out);localStorage.setItem(KEY,text);kept=localStorage.getItem(KEY)===text;if(kept){seen=draftCopy(local.drafts);whoChosen=false}}catch(e){}
     noStore=!kept}
   function readControls(){var d=draft(),now=Date.now();cards.forEach(function(c){var u=ui[c.id],pick='',old=d[c.id]||{};u.radios.forEach(function(r){if(r.checked)pick=r.value});

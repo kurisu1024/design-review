@@ -432,7 +432,7 @@ ok "draft.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/draft.out"; [ -s "$tmp/dr
 ok "page/state.js exists" '[ -f "$pg/state.js" ]'
 node - "$pg/state.js" >"$tmp/state.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
-const S = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, submitState: submitState, tabCounts: tabCounts, whoLeft: whoLeft, route: typeof route === "function" ? route : undefined, barAway: typeof barAway === "function" ? barAway : undefined, startGo: typeof startGo === "function" ? startGo : undefined };')();
+const S = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, submitState: submitState, tabCounts: tabCounts, whoLeft: whoLeft, route: typeof route === "function" ? route : undefined, barAway: typeof barAway === "function" ? barAway : undefined, startGo: typeof startGo === "function" ? startGo : undefined, begunBy: typeof begunBy === "function" ? begunBy : undefined, joinBegun: typeof joinBegun === "function" ? joinBegun : undefined };')();
 let failed = 0;
 const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } };
 const d = { reviewers: ['Alex', 'Sam', 'Robin'], parts: { Robin: { asks: 'screens', line: 'Look at the screens only.' }, Sam: { asks: 'all' } } };
@@ -594,6 +594,17 @@ check('startGo says what is left', () => {
   assert.strictEqual(S.startGo('decisions', { decisions: 0, screens: 3 }, true), 'Go to Decisions');
   assert.strictEqual(S.startGo('screens', { decisions: 0, screens: 0 }, true), 'Go to Screens');
   assert.strictEqual(S.startGo('decisions', { decisions: 20, screens: 47 }, false), 'Go to Decisions');
+});
+check('begunBy is true only for an own mark that is exactly true', () => {
+  assert.deepStrictEqual([[{ sam: true }, 'sam'], [{}, 'constructor'], [{ constructor: true }, 'constructor'], [{ sam: 1 }, 'sam'], [{ sam: true }, 'alex'], [{ '': true }, ''], [null, 'sam'], [undefined, 'sam'], ['sam', 'sam'], [true, 'sam']]
+    .map(([b, k]) => S.begunBy(b, k)), [true, false, true, false, false, false, false, false, false, false]);
+});
+check('joinBegun keeps every mark that is true in either, as own properties', () => {
+  assert.deepStrictEqual(S.joinBegun({ sam: true }, { alex: true, x: 1 }), { sam: true, alex: true });
+  assert.ok(Object.hasOwn(S.joinBegun({}, { constructor: true }), 'constructor'));
+  [null, undefined, 'x', 7, true].forEach((v) => assert.deepStrictEqual([S.joinBegun(v, { sam: true }), S.joinBegun({ sam: true }, v)], [{ sam: true }, { sam: true }], String(v)));
+  const a = { sam: true }, b = { alex: true }; S.joinBegun(a, b);
+  assert.deepStrictEqual([a, b], [{ sam: true }, { alex: true }], 'neither is changed');
 });
 process.exit(failed ? 1 : 0);
 JS
@@ -874,7 +885,7 @@ for parts in "$google" "$github" "$screens" "$google | $github | $screens"; do
   node "$b" build "$tmp/r/review.json" -o "$tmp/r/page.html" >"$tmp/out" 2>&1
   ok "and with the problem and the proposal too, with no marker left" '[ $? -eq 0 ] && parses "$tmp/r/page.html" && ! grep -q "context{\|}context" "$tmp/r/page.html"'
 done
-ok "a page without the problem and the proposal carries none of their code" '! grep -q "context{\|}context\|startGo(ownTab\|\.go{\|\.about{\|What we propose\|The problem\|Part of the proposal" "$tmp/plain.html"'
+ok "a page without the problem and the proposal carries none of their code" '! grep -q "context{\|}context\|startGo(ownTab\|begunBy(local\|joinBegun(local\|local\.begun\|linked\|\.go{\|\.about{\|What we propose\|The problem\|Part of the proposal" "$tmp/plain.html"'
 node "$b" build "$full" -o "$tmp/ctx.html" >/dev/null 2>&1
 ok "and one with them carries it" 'grep -q "startGo(ownTab" "$tmp/ctx.html" && grep -q "^\.go{" "$tmp/ctx.html" && grep -q "What we propose" "$tmp/ctx.html"'
 

@@ -125,6 +125,20 @@ function startGo(own, counts, named) {
   return 'Go to the ' + submitPlural(n, own === 'screens' ? 'screen' : 'decision');
 }
 
+/** Whether this name has left Start on this review, in this browser: its own mark in begun, exactly true. */
+function begunBy(begun, key) {
+  return !!key && !!begun && typeof begun === 'object' && Object.prototype.hasOwnProperty.call(begun, key) && begun[key] === true;
+}
+
+/** Every mark that is true in either, as a new object. Two tabs of one browser keep each other's marks with it. */
+function joinBegun(a, b) {
+  var out = {};
+  [a, b].forEach(function (m) {
+    if (m && typeof m === 'object') Object.keys(m).forEach(function (k) { if (begunBy(m, k)) out[k] = true; });
+  });
+  return out;
+}
+
 /**
  * The names of the people who left a pick or a note on this id, in the order of people. SYS1 holds only times and is
  * never an answer, and a record with only a time for the id has nothing there. docs is each person's saved record by slug.
