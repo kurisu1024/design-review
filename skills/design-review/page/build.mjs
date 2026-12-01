@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Design review page tools. No dependencies. Every command reads the same review.json:
-//   node build.mjs build    <review.json> -o <page.html> [--addendum "Title=file.md"]... [--previous <folder of the last publish>] [--answers <answers dir>]
+//   node build.mjs build    <review.json> -o <page.html> [--addendum "Title=file.md"]... [--previous <folder of the last publish>] [--answers <answers dir>] [--aside <folder>]...
 //   node build.mjs markdown <review.json> -o <comment.md> [--mention @login] [--page-url <url>] [--addendum "Title=file.md"]...
 //   node build.mjs round    <review.json> <answers dir or .json> [-o <round.md>] [--round <n>]
 //   node build.mjs enter    <review.json> <pasted.txt> --name <First name> -o <reviewer.json> [--page <answers dir>]
@@ -42,7 +42,7 @@ export const loginOf = (d, name) => (d.github && Object.hasOwn(d.github, name) ?
 export const nameOfLogin = (d, login) => Object.entries(d.github || {}).find(([, l]) => String(l).toLowerCase() === String(login || '').toLowerCase())?.[0] ?? null;
 
 function args(argv) {
-  const out = { _: [], addendum: [] };
+  const out = { _: [], addendum: [], aside: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '-o') out.o = argv[++i];
@@ -50,6 +50,7 @@ function args(argv) {
     else if (a === '--mention') out.mention = argv[++i];
     else if (a === '--page-url') out.pageUrl = argv[++i];
     else if (a === '--previous') out.previous = argv[++i];
+    else if (a === '--aside') out.aside.push(argv[++i]);
     else if (a === '--answers') out.answers = argv[++i];
     else if (a === '--round') out.round = argv[++i];
     else if (a === '--name') out.name = argv[++i];
@@ -335,6 +336,18 @@ function seenOf(d, base, found) {
   return out;
 }
 
+// The pins that were set aside, by person, as sync.py, enter and github kept them in each folder's aside.json.
+function setAside(folders) {
+  const out = {};
+  for (const dir of folders) {
+    if (!dir || !existsSync(dir) || !statSync(dir).isDirectory()) die(`The --aside folder ${dir} does not exist. Nothing was written.`);
+    if (!existsSync(join(dir, ASIDE))) continue;
+    if (!isAside(dir, ASIDE)) die(`${join(dir, ASIDE)} cannot be read. Nothing was written.`);
+    for (const [who, ids] of Object.entries(JSON.parse(readFileSync(join(dir, ASIDE), 'utf8')))) if (ids.length) out[who] = [...new Set([...(Object.hasOwn(out, who) ? out[who] : []), ...ids])].sort();
+  }
+  return Object.fromEntries(Object.keys(out).sort().map((k) => [k, out[k]]));
+}
+
 function build(a) {
   const base = dirname(resolve(a._[1] || '.'));
   const d = load(a._[1]), found = {}; const ids = check(d, base, found);
@@ -348,6 +361,8 @@ function build(a) {
     if (d.demo) d.marks = found.marks;
     if (Object.keys(since.gone).length) d.wasMarks = since.gone;
   }
+  const aside = setAside(a.aside);
+  if (d.pins === true && Object.keys(aside).length) d.aside = aside;
   if (a.answers !== undefined) Object.assign(d, builtIn(d, a.answers));
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);
@@ -355,9 +370,10 @@ function build(a) {
   // Marked parts (see part()): google, the Google save path, kept with a submitUrl. github, the GitHub save path, kept
   // with an issueUrl. owner, words for a save path that counts only the listed reviewers, kept with either. designurl, the link to the full design. screens, the Screens section.
   // context, the problem and the proposal on Start and the line on each card. guide, the rules a demo, pins, and new or
-  // changed areas on a picture need. demo, the Mock-up tab. pins, spots and notes on steps and pictures.
+  // changed areas on a picture need. demo, the Mock-up tab. pins, spots and notes on steps and pictures. comments,
+  // the Comments tab. remarks, the list of every comment, in that tab or in All notes. built, other people's answers.
   let tpl2 = readFileSync(join(here, 'template.html'), 'utf8');
-  for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['owner', d.submitUrl || d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens], ['context', hasContext(d)], ['guide', d.demo || hasBoxes(d) || d.pins], ['demo', d.demo], ['pins', d.pins]]) tpl2 = part(tpl2, name, !!keep);
+  for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['owner', d.submitUrl || d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens], ['context', hasContext(d)], ['guide', d.demo || hasBoxes(d) || d.pins], ['demo', d.demo], ['pins', d.pins], ['comments', d.comments], ['remarks', d.pins || d.comments], ['built', d.built]]) tpl2 = part(tpl2, name, !!keep);
   tpl2 = tpl2.replace('/*__GITHUB_TEXT__*/', () => readFileSync(join(here, 'github-text.js'), 'utf8'));
   // Every page gets the merge rule, the draft (edit times, taking in the saved answers, joining tabs) and the tally.
   tpl2 = tpl2.replace('/*__MERGE_JS__*/', () => readFileSync(join(here, 'merge.js'), 'utf8'));

@@ -173,10 +173,16 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
 .pin-head{display:flex;gap:10px;align-items:center}
 .pin-head>b{min-width:0}
 .pin-go{flex:none;min-width:44px;padding:0 8px}
-.pin-words{white-space:pre-wrap}
+.pin-words{white-space:pre-wrap}.pin-also{overflow-wrap:anywhere}
 .pin-side{min-width:0;display:flex;flex-direction:column;gap:16px}
 @media screen and (min-width:1200px){.new-wrap.pin-wrap{grid-template-columns:minmax(0,1fr) 340px}}
-/*}pins*//*context{*//* The button on Start that leads to the work, and on a card the part of the proposal it is about. */
+.pin-aside{margin-top:4px}
+/*}pins*//*remarks{*//* Every comment, by what it is on: the Comments tab, and All notes under a screen. */
+.remarks{display:flex;flex-direction:column;gap:20px;overflow-wrap:anywhere}
+.remarks ul{list-style:none;padding:0;gap:12px}
+.remark p{white-space:pre-wrap}
+.remarks a{display:inline-flex;align-items:center;min-height:44px}
+/*}remarks*//*context{*//* The button on Start that leads to the work, and on a card the part of the proposal it is about. */
 .go{align-self:flex-start;min-height:44px}
 .about{font-size:17px;font-weight:700;color:var(--text-2)}
 /*}context*/textarea,input[type=text]{background:var(--bg);color:var(--text);border:2px solid var(--border-strong);border-radius:12px;padding:10px 12px;font:inherit;font-size:17px}
@@ -290,7 +296,7 @@ a.btn[aria-disabled="true"]{background:transparent;color:var(--text-2);border:2p
 .index.two>.index-toggle,.index.two .only{flex:none}
 .index.two>.index-body{flex:0 1 auto;min-height:0}
 .index.two ol{flex:0 1 auto;min-height:96px;max-height:none}}
-/* One screen at a time. The others are hidden until found where the browser has that, which keeps their box: it has
+/* One screen at a time. The others stay hidden until found where the browser has that, which keeps their box: it has
    no padding or border on screen, so it takes no room. */
 @media screen{.shot[hidden]{padding:0;border:0}}
 .shot:focus{outline:none}.shot:focus-visible{outline:3px solid var(--link);outline-offset:2px}
@@ -363,7 +369,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 /*}pins*/  var D=JSON.parse(document.getElementById('review-data').textContent);
   var KEY='design-review:'+D.id, BROWSER_KEY='design-review-browser', app=document.getElementById('app');
   var cards=[]; D.groups.forEach(function(g){g.cards.forEach(function(c){cards.push(c)})});
-  var IDS=cards.map(function(c){return c.id});/*screens{*/D.screens.items.forEach(function(x){IDS.push(x.id)});/*}screens*/
+  var IDS=cards.map(function(c){return c.id});/*screens{*/D.screens.items.forEach(function(x){IDS.push(x.id)});/*}screens*//*comments{*/IDS.push('GEN1');/*}comments*/
   var ui={}, shared={}, mode='connecting', slow=false, db=null, saving=false, savedNote='', browserMem='';
   // canAdopt: the last snapshot of the saved answers was confirmed by the store, so a change of name may take it in.
   // replacedNotes: per name, per id, an unsent note that lost to a newer one. Shown on its card until the page reloads.
@@ -393,7 +399,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // Once the comment is copied, the answers in it are sent: the page cannot see whether it was pasted.
   function submitGithub(e){var name=who(),id=current;if(ui.gh.off){e.preventDefault();return}
     if(!current||current!==slug(name)){e.preventDefault();savedNote='Choose your name first.';refresh();openAsk();return}
-    var text=githubComment(D.id,name,ui.out.value),sent=sentEntries(draft(),IDS,toSend());
+    var text=githubComment(D.id,name,ui.out.value),sent=sentEntries(draft(),ids(),toSend());
     if(text.length>65000){e.preventDefault();savedNote='Your notes are too long for one GitHub comment. Shorten them, or use Copy answers and split it.';refresh();return}
     function selectIt(){savedNote='Copying did not work. The comment is selected in Send your answers. Copy it, then paste it on the issue.';refresh();ui.out.value=text;showTab('start',true);ui.out.focus();ui.out.select()}
     if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){markSentAs(id,sent,'github');savedNote='Copied. Paste it as a comment on the issue that just opened, and press Comment.';refresh()},selectIt)}else selectIt()}
@@ -435,15 +441,15 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function foldIndex(L,on){L.open=on;L.nav.classList.toggle('open',on);L.toggle.setAttribute('aria-expanded',String(on))}
   function indexEntry(L,id,href,num,title){var E={id:id,a:el('a'),who:el('span','wholine'),unseen:el('span','unseen','Not seen by you'),key:null};
     E.a.href=href;add(E.a,el('span','num',num),el('span',null,title),E.who,E.unseen);E.li=add(el('li'),E.a);L.ol.appendChild(E.li);L.entries.push(E);return E}
-  function something(a){return !!(a&&((typeof a.pick==='string'&&a.pick)||(typeof a.note==='string'&&a.note)))}
+  function something(a){return !!(a&&((typeof a.pick==='string'&&a.pick)||(typeof a.note==='string'&&a.note)/*built{*/||a.picked===true/*}built*/))}
   function initial(n){return String(n).trim().charAt(0).toUpperCase()}
   // An entry is written again only when what it says changed, so typing a note does not rebuild every list.
   // A person asked for the screens only is asked nothing on the cards: their list has no Not seen by you and no filter.
   // ppl and asks: who takes part and what this reviewer is asked, when the caller has them already.
-  function showWho(ppl,asks){ppl=ppl||people();var d=draft(),mine=savedOf(current),color={},ro=(asks||partOf(D,reviewerName()).asks)==='screens';
+  function showWho(ppl,asks){ppl=ppl||people();var docs=docsNow(),d=draft(),mine=docs[current]&&docs[current].answers,color={},ro=(asks||partOf(D,reviewerName()).asks)==='screens';
     ppl.forEach(function(p,i){if(!Object.prototype.hasOwnProperty.call(color,p.name))color[p.name]=i%6+1});
     lists.forEach(function(L){var left=0,skip=!!L.cards&&ro;L.only.hidden=skip;
-      L.entries.forEach(function(E){var names=whoLeft(E.id,ppl,shared),seen=skip||something(d[E.id])||something(mine&&mine[E.id]);
+      L.entries.forEach(function(E){var names=whoLeft(E.id,ppl,docs),seen=skip||something(d[E.id])||something(mine&&mine[E.id]);
         var key=names.map(function(n){return color[n]+' '+n}).join('\n')+'|'+seen;
         if(E.key!==key){E.key=key;E.who.textContent='';
           names.forEach(function(n,k){var dot=el('span','dot person-'+color[n]);dot.textContent=initial(n);dot.setAttribute('aria-hidden','true');
@@ -454,8 +460,15 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 
   // ---- who is taking part, and where each card stands: cardState in state.js, the rule round uses too. A person
   // asked for the screens only does not count. Anyone else who submits does. ----
-  function people(){var seen={},out=[];(D.reviewers||[]).forEach(function(n){var s=slug(n);if(s&&!seen[s]){seen[s]=1;out.push({slug:s,name:n,counts:partOf(D,n).asks!=='screens'})}});
-    Object.keys(shared).forEach(function(s){if(!seen[s]){seen[s]=1;out.push({slug:s,name:shared[s].name||s,counts:true})}});return out}
+  // The saved answers to show. A person the page's store holds is shown from there/*built{*/, and the others as they were when the
+  // page was published (D.built). Those are for reading: nothing of them goes into a draft, or is sent/*}built*/.
+  function docsNow(){/*built{*/var m={},k;for(k in D.built)if(mergeHas(D.built,k))m[k]=D.built[k];for(k in shared)if(mergeHas(shared,k))m[k]=shared[k];return m;/*}built*/return shared}
+  // Whether this person's answers shown here are the reviewer's own, from another browser, and whether this browser holds
+  // its own copy of an id, a cleared one too: that one counts then.
+  function elsewhere(s){/*built{*/if(s&&s===current&&!mergeHas(shared,s)&&mergeHas(D.built,s))return true;/*}built*/return false}
+  function holds(id){var e=draft()[id];return !!e&&(mergeHas(e,'t')||mergeHasContent(e))}
+  function people(){var seen={},out=[],docs=docsNow();(D.reviewers||[]).forEach(function(n){var s=slug(n);if(s&&!seen[s]){seen[s]=1;out.push({slug:s,name:n,counts:partOf(D,n).asks!=='screens'})}});
+    Object.keys(docs).forEach(function(s){if(!seen[s]){seen[s]=1;out.push({slug:s,name:docs[s].name||s,counts:true})}});return out}
   // The reviewer the chosen name belongs to, for their part. '' when no name is chosen or it is not on the review.
   function reviewerName(){var n='';(D.reviewers||[]).forEach(function(r){if(current&&slug(r)===current)n=r});return n}
 
@@ -526,13 +539,13 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     e.preventDefault();showTab(tabs[j].name,true);tabs[j].tab.focus()}
   // Each tab but Start says what is left to do there, in words.
   function showCounts(d,asks){var c=tabCounts(cards,D.screens?D.screens.items:null,d,asks/*demo{*/,D.demo.jobs,local.jobsDone/*}demo*/);
-    tabs.forEach(function(x){var t=x.name==='start'?x.label:x.label+', '+(c[x.name]?c[x.name]+' to do':'none to do');if(x.tab.textContent!==t)x.tab.textContent=t})/*context{*/;
+    tabs.forEach(function(x){var t=x.name==='start'?x.label:x.label+', '+(c[x.name]?c[x.name]+' to do':'none to do');/*comments{*/if(x.name==='comments')t=x.label+', '+remarkCount;/*}comments*/if(x.tab.textContent!==t)x.tab.textContent=t})/*context{*/;
     var g=startGo(ownTab(),c,!!current);if(ui.go.textContent!==g)ui.go.textContent=g/*}context*/}
 
   // ---- build the page once ----
   function build(){
     app.appendChild(buildAsk());
-    var head=/*demo{*/ui.head=/*}demo*/el('header','stack');ui.part=el('p','partline');ui.part.hidden=true;add(head,el('p','meta',D.meta),el('h1',null,D.heading||D.title),ui.part);app.appendChild(head);
+    var head=/*demo{*/ui.head=/*}demo*/el('header','stack');ui.part=el('p','partline');ui.part.hidden=true;add(head,el('p','meta',D.meta),el('h1',null,D.heading||D.title),ui.part);/*pins{*/add(head,ui.aside=el('div','panel pin-aside'));ui.aside.hidden=true;/*}pins*/app.appendChild(head);
     tabList=el('div','tabs');tabList.setAttribute('role','tablist');tabList.setAttribute('aria-label','Parts of this review');tabList.addEventListener('keydown',moveTab);
     ui.top=el('div','bar-top');ui.top.hidden=true;panels=el('div');add(app,tabList,ui.top,panels);
     var start=addTab('start','Start'),decide=addTab('decisions','Decisions');/*demo{*/addTab('mockup','Mock-up').appendChild(buildMock());/*}demo*//*screens{*/var shotsTab=addTab('screens','Screens');/*}screens*/
@@ -573,7 +586,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       if(g.flow){var fl=el('div','flow');g.flow.forEach(function(l){var lane=el('div','lane');add(lane,el('h4',null,l.title));
         l.steps.forEach(function(st){add(lane,el('div','step'+(st.tone?' '+st.tone:''),st.text));if(st.then)add(lane,el('div','arrow','↓ '+st.then))});fl.appendChild(lane)});s.appendChild(fl)}
       g.cards.forEach(function(c){s.appendChild(buildCard(c,g))});cardCol.appendChild(s)});/*screens{*/
-    shotsTab.appendChild(buildScreens());/*}screens*/
+    shotsTab.appendChild(buildScreens());/*}screens*//*comments{*/addTab('comments','Comments').appendChild(buildComments());/*}comments*/
 
     var ro=section('rollout',D.rollout.title||'Proposed releases and pull requests',D.rollout.intro);add(ro,table(D.rollout));if(D.rollout.outro)add(ro,el('p','prose',D.rollout.outro));start.appendChild(ro);
 
@@ -681,7 +694,9 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     if(!browserMem){var r=new Uint32Array(7);try{crypto.getRandomValues(r)}catch(e){for(var i=0;i<7;i++)r[i]=Math.floor(Math.random()*36)}
       for(var j=0;j<7;j++)browserMem+=(r[j]%36).toString(36)}
     try{localStorage.setItem(BROWSER_KEY,browserMem)}catch(e){}return browserMem}
-  function toSend(){return draftAnswers(draft(),IDS,browserId())}
+  // Every id the answers may hold: the cards, the screens and the general comment, and then the pins.
+  function ids(){return IDS/*pins{*/.concat(pinIds(draft(),savedOf(current)))/*}pins*/}
+  function toSend(){return /*pins{*/pinsToSend(/*}pins*/draftAnswers(draft(),ids(),browserId())/*pins{*/,pinChanged(),PIN_ENTRIES)/*}pins*/}
   function keepReplaced(name,list){list.forEach(function(x){(replacedNotes[name]=replacedNotes[name]||{})[x.id]=x.note})}
   // The drafts in browser storage, st, as another tab of this browser may have written them, taken in by the rule in
   // draft.js (joinStoredDrafts): the later edit wins, and a draft the other tab moved to a name never comes back.
@@ -704,17 +719,17 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     try{var text=JSON.stringify(out);localStorage.setItem(KEY,text);kept=localStorage.getItem(KEY)===text;if(kept){seen=draftCopy(local.drafts);whoChosen=false/*guide{*/;newMine={}/*}guide*/}}catch(e){}
     noStore=!kept}
   function readControls(){var d=draft(),now=Date.now();cards.forEach(function(c){var u=ui[c.id],pick='',old=d[c.id]||{};u.radios.forEach(function(r){if(r.checked)pick=r.value});
-      var next={pick:pick,note:u.note.value.trim(),rev:(pick&&pick===old.pick&&old.rev)?old.rev:(c.rev||1)};if(old.stale&&!pick)next.stale=true;d[c.id]=editEntry(d[c.id],next,now)});/*screens{*/screenNotesRead(d,now);/*}screens*/save()}
+      var next={pick:pick,note:u.note.value.trim(),rev:(pick&&pick===old.pick&&old.rev)?old.rev:(c.rev||1)};if(old.stale&&!pick)next.stale=true;d[c.id]=editEntry(d[c.id],next,now)});/*screens{*/screenNotesRead(d,now);/*}screens*//*comments{*/d.GEN1=editEntry(d.GEN1,{pick:'',note:ui.gen.value.trim(),rev:1},now);/*}comments*/save()}
   // Draft -> controls. A pick made for an older version of a card, or for an option that is gone, is not shown:
   // the reviewer has to choose again. A control is written only when it differs from its entry, so a note being typed
   // keeps its cursor; it changes only when its entry changed somewhere else.
   function syncControls(){var d=draft();cards.forEach(function(c){var u=ui[c.id],a=d[c.id];
       draftHideOldPick(a,c.rev||1,c.options.map(function(o){return o.value||o.label}));
       u.radios.forEach(function(r){var on=!!(a&&a.pick)&&r.value===a.pick;if(r.checked!==on)r.checked=on});
-      var note=a?(a.note||''):'';if(u.note.value.trim()!==note)u.note.value=note});/*screens{*/screenNotesLoad(d);/*}screens*/}
+      var note=a?(a.note||''):'';if(u.note.value.trim()!==note)u.note.value=note});/*screens{*/screenNotesLoad(d);/*}screens*//*comments{*/var g=d.GEN1?d.GEN1.note||'':'';if(ui.gen.value.trim()!==g)ui.gen.value=g;/*}comments*/}
   function loadControls(){syncControls();save()}
   // The reviewer's saved answers (null: none) taken into their draft. Runs only on a snapshot the store confirmed.
-  function adoptSaved(saved){if(!current)return;var r=adopt(draft(),saved,IDS);local.drafts[current]=r.draft;keepReplaced(current,r.replaced);remark(current);loadControls()}
+  function adoptSaved(saved){if(!current)return;var r=adopt(draft(),saved,IDS/*pins{*/.concat(pinIds(draft(),saved))/*}pins*/);local.drafts[current]=r.draft;keepReplaced(current,r.replaced);remark(current);loadControls()}
   // ---- what was sent. An entry sent as it stands remembers it (markSent in draft.js), so Submit can say it waits to
   // appear, or that the saved copy came back different, rather than count it as a new change. Only the entries in that
   // link, comment or store write are marked, and only while unchanged since. An entry a later saved copy no longer
@@ -731,15 +746,15 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function nameChanged(name){var next=slug(name),lost=[];whoChosen=true;local=nameEvent(local,'change',name,lost);keepReplaced(next,lost);
     if(next===current){loadControls();return}
     current=next;if(canAdopt&&current)adoptSaved(savedOf(current));else loadControls()}
-  function anyUnsent(){return Object.keys(local.drafts).some(function(n){var d=local.drafts[n]||{};return IDS.some(function(id){return draftUnsent(d[id])})})}
+  function anyUnsent(){return Object.keys(local.drafts).some(function(n){var d=local.drafts[n]||{};return IDS/*pins{*/.concat(pinIds(d,null))/*}pins*/.some(function(id){return draftUnsent(d[id])})})}
 
-  function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={},ppl=people(),d=draft();
+  function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={},ppl=people(),docs=docsNow(),d=draft();
     var part=partOf(D,reviewerName()),line=part.line,ro=part.asks==='screens';ui.part.hidden=!line;
     // The name is one line in the bar on a phone, cut when long: its whole text is on hover, and screen readers read it all.
     ui.as.textContent='';ui.as.long=ui.as.short=null;ui.as.title=current?'Answering as '+who():'';
     if(current){var nm=el('b');nm.textContent=who();add(ui.as,el('span','long','Answering as '),nm)}else setTwo(ui.as,'No name chosen yet.','No name');
-    if(current)setTwo(ui.notYou,'Not you?','Not you?');else setTwo(ui.notYou,'Choose your name','Choose');var told=current&&!onReview(who())?outsider():'';if(ui.outsider.textContent!==told)ui.outsider.textContent=told;ui.outsider.hidden=!told;if(asking)askNote();ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));showCounts(d,part.asks);showWho(ppl,part.asks);
-    cards.forEach(function(c){var u=ui[c.id],st=cardState(c,ppl,shared),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
+    if(current)setTwo(ui.notYou,'Not you?','Not you?');else setTwo(ui.notYou,'Choose your name','Choose');var told=current&&!onReview(who())?outsider():'';if(ui.outsider.textContent!==told)ui.outsider.textContent=told;ui.outsider.hidden=!told;if(asking)askNote();ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));/*remarks{*/paintRemarks();/*}remarks*/showCounts(d,part.asks);showWho(ppl,part.asks);
+    cards.forEach(function(c){var u=ui[c.id],st=cardState(c,ppl,docs),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
       u.card.className='card'+(st.s==='waiting'?'':' '+st.s);u.chip.className='chip '+st.s;
       u.chip.textContent=st.s==='agreed'?'Agreed':st.s==='open'?'Not agreed':(st.waiting.length?'Waiting on '+st.waiting.join(', '):'Waiting');
       Object.keys(u.badges).forEach(function(v){var b=u.badges[v];b.textContent='';(st.picks[v]||[]).forEach(function(name){b.appendChild(el('span','who',name))})});
@@ -754,7 +769,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       // clear it.
       u.fs.disabled=ro&&!(draftUnsent(mine)&&mine.pick);u.note.readOnly=ro&&!(draftUnsent(mine)&&mine.note);u.readonly.hidden=!ro});
     var wn=Object.keys(waitNames);
-    ui.round.textContent=/*google{*/(GOOGLE&&mode==='local')?'Answers are saved to Google when you press Submit. Other people\'s picks appear here after the next sync. Use one browser for this review. A second one can replace these answers.':/*}google*/mode==='local'?'Shared answers are not available in this view. Your picks stay in this browser; use Copy answers to send them.':
+    ui.round.textContent=/*google{*/(GOOGLE&&mode==='local')?'Answers are saved to Google when you press Submit. Other people\'s picks appear here after the next sync. Use one browser for this review. A second one can replace these answers.':/*}google*//*built{*/mode==='local'?'Other people\'s answers here are from when this page was published. Your own stay in this browser until you send them.':/*}built*/mode==='local'?'Shared answers are not available in this view. Your picks stay in this browser; use Copy answers to send them.':
       mode==='connecting'?(slow?'Shared answers cannot be reached yet. Still trying.':'Loading everyone\'s answers.'):
       (n.agreed===cards.length?'All '+cards.length+' cards are agreed. Tell Claude the review is ready to finalize.':
         n.agreed+' of '+cards.length+' agreed. '+n.open+' not agreed. '+n.waiting+' waiting'+(wn.length?' on '+wn.join(', '):'')+'.');
@@ -764,7 +779,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     // The copied text: lines for people, then one data line for the importer (build.mjs enter), which reads only that line.
     var lines=[(D.heading||D.title)+': answers from '+(who()||'(no name)'),''];
     cards.forEach(function(c){var a=d[c.id]||{};lines.push(c.id+'. '+c.title);lines.push('   Answer: '+(a.pick||'(not answered)'));if(a.note)lines.push('   Notes: '+a.note.replace(/\n/g,'\n          '))});
-    /*screens{*/screenNotesShow(lines,d,ppl);/*}screens*/lines.push('','DATA (for import, leave this line as it is): '+JSON.stringify({review:D.id,name:who(),answers:toSend()}));
+    /*screens{*/screenNotesShow(lines,d,ppl);/*}screens*//*comments{*/if(d.GEN1&&d.GEN1.note){lines.push('GEN1. General comment');lines.push('   Notes: '+d.GEN1.note.replace(/\n/g,'\n          '))}showReplaced(ui.genOld,'GEN1');/*}comments*//*pins{*/pinLines(lines,d);pinAside();/*}pins*/lines.push('','DATA (for import, leave this line as it is): '+JSON.stringify({review:D.id,name:who(),answers:toSend()}));
     ui.out.value=lines.join('\n')}
   // ---- Submit says what it will do: submitState in state.js, from what is unsent (sendTally in draft.js) and where it
   // goes. Submit saves to the store or Google. On a GitHub page with no live store, the GitHub button takes its place,
@@ -775,16 +790,22 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function paintSend(){var path=sendPath(),see=mode==='live'&&canAdopt,link=null;
     // After a read of the saved copy, an answer sent to the store that the copy does not hold is different. One sent
     // by Google or GitHub may still be on its way. Saved only after this page sent, in this visit, and nothing is left.
-    var c=sendTally(draft(),IDS,see?(savedOf(current)||{}):null,path,mergeHas(sentHere,current));
-    /*google{*/if(GOOGLE)link=linkState==='long'?'longnote':(linkState==='ok'||linkState==='preparing'||linkState==='toolong')?linkState:null;/*}google*/
+    var c=sendTally(draft(),ids(),see?(savedOf(current)||{}):null,path,mergeHas(sentHere,current));
+    /*google{*/if(GOOGLE)link=linkState==='long'?'longnote':(linkState==='ok'||linkState==='preparing'||linkState==='toolong')?linkState:null;/*pins{*/if(GOOGLE&&linkState==='preparing'&&linkLen>MAX_LINK)link='toolong';/*}pins*//*}google*/
     var st=submitState({path:path,named:!!current&&current===slug(who()),changes:c.changes,waiting:c.waiting,different:c.different,via:c.via,busy:saving,link:link,storageOk:!noStore,canSee:see,altHint:ALT});
-    var main=path==='copy'?ui.copy:ui.submit;/*github{*/if(path==='github')main=ui.gh;/*}github*/
+    var submitOn=st.on,near='';/*google{*//*pins{*/
+    // Google takes a link of so many characters, and saves so many. The page says so before either is full. Over one,
+    // Submit is off and the other ways to send are named: nothing is dropped to fit.
+    if(GOOGLE&&current){var size=savedSize(see?savedOf(current):null,toSend());if(linkLen>MAX_LINK)submitOn=false;else if(linkLen>=6000)near='The Google link is '+Math.floor(linkLen/MAX_LINK*100)+'% full.';
+      if(size>45000){submitOn=false;link='toolong';st.line='Your answers are more than Google can save. '+ALT+(st.line&&st.line.indexOf('Too long')!==0?' '+st.line:'')}else if(size>=40000)near+=(near?' ':'')+'Your saved answers fill '+Math.floor(size/450)+'% of what Google can save.';
+      if(near)st.line+=(st.line?' ':'')+near}
+    /*}pins*//*}google*/var main=path==='copy'?ui.copy:ui.submit;/*github{*/if(path==='github')main=ui.gh;/*}github*/
     ui.submit.hidden=main!==ui.submit;
     // Copy is never off. As the way to send it has room for its whole name on a phone too.
     setTwo(ui.copy,'Copy answers',main===ui.copy?'Copy answers':'Copy');
     if(main===ui.submit&&main.textContent!==st.label)main.textContent=st.label;
     if(ui.submit.tagName==='BUTTON')ui.submit.disabled=!st.on;
-    /*google{*/if(GOOGLE)anchorOn(ui.submit,st.on,linkState==='ok'?linkUrl:'#');/*}google*/
+    /*google{*/if(GOOGLE)anchorOn(ui.submit,submitOn,linkState==='ok'?linkUrl:'#');/*}google*/
     // A second way to send, the GitHub button keeps its name, is on and off with Submit, and on a phone shows on Start.
     // As the way to send, a phone shows its label without "on GitHub", so the bar keeps two rows of controls.
     /*github{*/var ghLabel=main===ui.gh?st.label:'Submit on GitHub';setTwo(ui.gh,ghLabel,main===ui.gh?ghLabel.replace(/ on GitHub$/,''):ghLabel);ui.gh.classList.toggle('second',main!==ui.gh);ui.ghStart.hidden=main===ui.gh;
@@ -792,7 +813,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     // A warning always shows: different, a browser keeping nothing, a link too long. What the last press did shows
     // first. Only a plain success note gives way to a warning: a failure or a next step shows with it, never hidden.
     var warn=c.different>0||noStore||link==='toolong'||link==='longnote',line=st.line;
-    if(savedNote&&!(warn&&QUIET_NOTES[savedNote]))line=!warn?savedNote:st.line.indexOf(savedNote)===0?st.line:savedNote+' '+st.line;
+    if(savedNote&&!(warn&&QUIET_NOTES[savedNote]))line=!warn?savedNote+(near?' '+near:''):st.line.indexOf(savedNote)===0?st.line:savedNote+' '+st.line;
     // The line is a live region. When the move puts it in a new place, its text is set a moment later so the new place
     // is what gets announced; a later paint takes the pending text over.
     var moved=placeBar();clearTimeout(lineTimer);
@@ -809,7 +830,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function cardNow(){var c0=cards.length?ui[cards[0].id].card:null,h=window.innerHeight||0,at=-1;
     if(!c0||!c0.getBoundingClientRect||(cardY!==null&&Math.abs(scrollTop()-cardY)<2))return cardAt;
     cards.forEach(function(c,i){if(ui[c.id].card.getBoundingClientRect().top<=h/3)at=i});return at}
-  function navNow(){if(tab==='start')return [false,true];/*demo{*/if(tab==='mockup')return mockNav();/*}demo*//*screens{*/if(tab==='screens')return [shotAt>0,shotAt<shots.length-1];/*}screens*/
+  function navNow(){if(tab==='start')return [false,true];/*comments{*/if(tab==='comments')return [false,false];/*}comments*//*demo{*/if(tab==='mockup')return mockNav();/*}demo*//*screens{*/if(tab==='screens')return [shotAt>0,shotAt<shots.length-1];/*}screens*/
     var i=cardNow();return [i>0,i<cards.length-1]}
   function paintNav(){if(!ui.prev)return;var n=navNow();/*demo{*/setTwo(ui.prev,tab==='mockup'?'Back':'Previous','\u2190','bar-arrow');setTwo(ui.next,tab==='mockup'?'Skip to next step':'Next','\u2192','bar-arrow');/*}demo*/ui.prev.disabled=!n[0];ui.next.disabled=!n[1]}
   function stepNav(step){var b=step<0?ui.prev:ui.next,o=step<0?ui.next:ui.prev;
@@ -818,8 +839,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     else{var i=cardNow()+step;if(i>=0&&i<cards.length){var a=ui[cards[i].id].card;cardAt=i;setAddress('#'+a.id);if(a.scrollIntoView)a.scrollIntoView({block:'start'});cardY=scrollTop()}}
     paintNav();if(b.disabled&&!o.disabled)o.focus()}
   // Everyone else's note on a card or a screen, each with their name.
-  function showOthers(box,id,ppl){box.textContent='';ppl.forEach(function(p){var a=shared[p.slug]&&shared[p.slug].answers&&shared[p.slug].answers[id];
-      if(a&&a.note){var line=el('p');add(line,el('b',null,p.name+': '));line.appendChild(document.createTextNode(a.note));box.appendChild(line)}})}
+  function showOthers(box,id,ppl){var docs=docsNow();box.textContent='';ppl.forEach(function(p){var a=docs[p.slug]&&docs[p.slug].answers&&docs[p.slug].answers[id],far=elsewhere(p.slug);
+      if(a&&a.note&&!(far&&holds(id))){var line=el('p');add(line,el('b',null,(far?'Yours, from another browser':p.name)+': '));line.appendChild(document.createTextNode(a.note));box.appendChild(line)}})}
   // An unsent note that lost to a newer one from another browser or tab stays on its card, never dropped silently.
   function showReplaced(p,id){var old=(replacedNotes[current]||{})[id];p.hidden=!old;
     p.textContent=old?'Your note here was replaced by a newer one from another browser or tab. The older one: '+old:''}
@@ -827,11 +848,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function encode(obj){var json=JSON.stringify(obj);
     if(!window.CompressionStream)return Promise.resolve('z=0&d='+b64u(new TextEncoder().encode(json)));
     return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer().then(function(buf){return 'z=1&d='+b64u(new Uint8Array(buf))})}
-  var linkSeq=0,longIds=[],linkKey='';
+  var linkSeq=0,longIds=[],linkKey=''/*pins{*/,linkLen=0/*}pins*/;
   // The link is cleared while a new one is made, so it can never send older answers than the ones on screen. When the
   // answers are the ones last encoded, the link is left as it is: the blur of a note box when Submit is tapped must not
   // throw away a ready link.
-  function noLink(state){linkSeq++;linkState=state;linkKey='';linkUrl=''} // a pending encode is dropped too
+  function noLink(state){/*pins{*/linkLen=0;/*}pins*/linkSeq++;linkState=state;linkKey='';linkUrl=''} // a pending encode is dropped too
   function updateLink(){if(!GOOGLE)return;var name=who();
     if(!current||current!==slug(name)){noLink('noname');return}
     var answers=toSend();
@@ -841,7 +862,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     var seq=++linkSeq;linkKey=key;linkState='preparing';linkUrl='';
     encode(obj).then(function(q){if(seq!==linkSeq)return;
       var url=GOOGLE+(GOOGLE.indexOf('?')<0?'?':'&')+q;
-      if(url.length>MAX_LINK)linkState='toolong';else{linkState='ok';linkUrl=url}
+      /*pins{*/linkLen=url.length;/*}pins*/if(url.length>MAX_LINK)linkState='toolong';else{linkState='ok';linkUrl=url}
       ui.submit.setAttribute('data-link-length',String(url.length));refresh()},function(){if(seq===linkSeq)linkKey=''})} // a failed encode is tried again
   function submitGoogle(e){if(ui.submit.off){e.preventDefault();return}
     if(linkState==='noname'){e.preventDefault();savedNote='Choose your name first.';refresh();openAsk();return}
@@ -852,9 +873,9 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     if(linkState!=='ok'){e.preventDefault();savedNote='Still preparing. Press Submit again.';refresh();return}
     // The answers in the link are sent. Not refreshed in this click: that would clear the link before the browser
     // follows it.
-    savedNote='';markSentAs(current,sentEntries(draft(),IDS,JSON.parse(linkKey).answers),'google');setTimeout(refresh,0)}
+    savedNote='';markSentAs(current,sentEntries(draft(),ids(),JSON.parse(linkKey).answers),'google');setTimeout(refresh,0)}
 /*}google*/
-/*screens{*/  // ---- Screens: one at a time, large, with the list beside it. The others are hidden until found where the browser has
+/*screens{*/  // ---- Screens: one at a time, large, with the list beside it. The others stay hidden until found where the browser has
   // that, so Find in page still reaches them. A screen takes a note, never a pick: the note is kept in the reviewer's
   // answers under the screen's id (build.mjs refuses a screen id that is also a card id), like a card's note.
   var shots=[],shotAt=0,screenList=null,zoom=null,zoomTitle=null,zoomImg=null,zoomBody=null,zoomPrev=null,zoomNext=null,zoomClose=null;
@@ -885,7 +906,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     box.addEventListener('change',function(e){e.stopPropagation();showWho()});box.addEventListener('input',function(e){e.stopPropagation()})}
   function hasNote(a){return !!(a&&typeof a.note==='string'&&a.note.trim())}
   function noted(id,d){var e=d[id],mine=draftUnsent(e)||(!!e&&mergeHas(e,'t'));if(mine&&hasNote(e))return true;
-    return Object.keys(shared).some(function(s){var sv=savedOf(s);
+    /*pins{*/if(pinNoted(id))return true;
+    /*}pins*/var docs=docsNow();return Object.keys(docs).some(function(s){var sv=docs[s].answers;
       return !(mine&&s===current)&&!!sv&&mergeHas(sv,id)&&hasNote(sv[id])})}
   // No entry left: the list says why, in words for the filters that are ticked. Until shared answers can be read, it
   // does not say there are no notes. It decides alone whether the screens list's line shows, and the empty list takes
@@ -1166,7 +1188,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // was typed and pressed, and gives it back on the next load: at once (data), or later (ready). A step whose rev changed
   // opens fresh, and one that is gone opens the list. Nothing of it is kept in the browser or sent.
   function mockHand(){var all={};J.forEach(function(j){j.steps.forEach(function(s){if(mergeHas(typed,s.id)||mergeHas(pressed,s.id))all[s.id]={rev:s.rev||1,values:own(typed,s.id),pressed:own(pressed,s.id)}})});
-    var s=M.view==='step'?mockStep():null;return {tab:tab,step:s?s.id:'',rev:s?s.rev||1:0,values:s?own(typed,s.id):{},pressed:s?own(pressed,s.id):[],steps:all}}
+    var s=M.view==='step'?mockStep():null;return {tab:tab,step:s?s.id:'',rev:s?s.rev||1:0,values:s?own(typed,s.id):{},pressed:s?own(pressed,s.id):[],steps:all/*pins{*/,pin:pinHand()/*}pins*/}}
   function mockTake(id,d){if(!d||typeof d!=='object'||!mergeHas(stepOf,id))return false;var s=J[stepOf[id].job].steps[stepOf[id].at],v={},k;if(d.rev!==undefined&&d.rev!==(s.rev||1))return true;
     if(d.values&&typeof d.values==='object')for(k in d.values)if(mergeHas(d.values,k)&&(typeof d.values[k]==='string'||typeof d.values[k]==='boolean'))v[k]=d.values[k];
     typed[id]=v;pressed[id]=Array.isArray(d.pressed)?d.pressed.filter(function(x){return typeof x==='string'}):[];return true}
@@ -1174,7 +1196,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     for(var k in all)if(mergeHas(all,k))mockTake(k,all[k]);
     if(!id)return;if(mergeHas(stepOf,id)){mockTake(id,d);var s=stepOf[id];M.frame=null;if(here)showTab('mockup',false);mockGo(s.job,s.at)}else if(here){mockOpen(id);showTab('mockup',true)}}
   function mockBoot(){document.addEventListener('keydown',function(e){mockKey(e)});var hot=window.claude&&window.claude.hot;if(!hot)return;
-    if(typeof hot.snapshot==='function')hot.snapshot(mockHand);if(typeof hot.ready==='function')hot.ready(mockRestore);else mockRestore(hot.data)}
+    function take(d){mockRestore(d)/*pins{*/;pinTake(d)/*}pins*/}
+    if(typeof hot.snapshot==='function')hot.snapshot(mockHand);if(typeof hot.ready==='function')hot.ready(take);else take(hot.data)}
 /*}demo*//*pins{*/  // ---- spots and notes. A pin is one entry in the draft (pins.js): its note holds the words and where it is, and while
   // it has no words yet, at holds where. The browser keeps one counter for the review (local.pinN) and the ids it made
   // (local.pinsMade), shared by every name and tab, so a number is used once. P.V is what is on screen: a step or a
@@ -1186,6 +1209,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   P.whole=pinBtn('Note on the whole screen',pinWhole,'ghost pin-tool');P.say=el('p','pin-say');P.say.setAttribute('role','status');P.tools=add(el('div','pin-tools'),P.mark,P.whole,P.say);
   P.layer=el('div','pin-layer');P.catcher=el('div','pin-catch');P.marks=el('div','pin-marks');P.stops=el('div','pin-stops');P.rub=el('div','pin-box');P.rub.hidden=true;add(P.layer,P.catcher,P.stops,P.rub,P.marks);
   P.panel=el('section','panel pin-notes');P.ul=el('ul');P.none=el('p','meta','No notes on this screen yet.');P.more=el('div','pin-side');add(P.panel,el('h3',null,'Notes'),P.none,P.ul,P.more);
+  // In a review with no Comments tab, every note is listed under the screen, collapsed at first.
+  P.all=el('details');if(D.comments!==true){P.allBox=el('div','remarks');add(P.panel,add(P.all,el('summary',null,'All notes'),P.allBox))}
   function pinJoin(st){local.pinN=joinCounter(local.pinN,st&&st.pinN);local.pinsMade=joinBegun(local.pinsMade,st&&st.pinsMade)}
   function pinStored(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){return null}}
   // What a pin's entry says: {words, on, mark, box, rev, hash, to}, with no words while they aren't written. null when it
@@ -1264,7 +1289,30 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     var m=P.V&&P.V.S&&P.V.S.kind==='step'&&P.V.S.id===p.on?P.V.S.marks().filter(function(x){return x.name===p.mark})[0]:null;
     return m?m.label:mergeHas(now,p.mark)?now[p.mark]:mergeHas(was,p.mark)?was[p.mark]:'something that is not there any more'}
   function pinOrder(a,b){return a.slice(1,3)===b.slice(1,3)?Number(a.slice(3))-Number(b.slice(3)):a<b?-1:1}
-  function pinAll(){var out=[],d=draft();Object.keys(d).filter(isPin).sort(pinOrder).forEach(function(id){var p=pinOf(d[id]);if(p&&(p.words||mergeHas(P.mine,id)))out.push({key:id,id:id,own:true,who:'You',p:p})});return out}
+  function pinAll(){var out=[],d=draft();Object.keys(d).filter(isPin).sort(pinOrder).forEach(function(id){var p=pinOf(d[id]);if(p&&(p.words||mergeHas(P.mine,id)))out.push({key:id,id:id,own:true,mine:true,who:'You',p:p})});
+    // Then other people's, with the reviewer's own from another browser first. One that can't be read shows nothing.
+    var docs=docsNow(),mine=[],rest=[];people().forEach(function(x){var far=elsewhere(x.slug),ans=docs[x.slug]&&docs[x.slug].answers;if((x.slug===current&&!far)||!ans||typeof ans!=='object')return;
+      Object.keys(ans).filter(isPin).sort(pinOrder).forEach(function(id){var p=ans[id]?pinRead(ans[id].note):null;if(p&&!(far&&mergeHas(d,id)))(far?mine:rest).push({key:x.slug+'/'+id,id:id,own:false,mine:far,who:far?'Yours, from another browser':x.name,p:p})})});
+    return out.concat(mine,rest)}
+  function pinNoted(on){return pinAll().some(function(i){return i.p.on===on&&i.p.words})}
+  function pinChanged(){var d=draft();return ids().filter(function(id){return draftUnsent(d[id])&&(d[id].t>0||mergeHasContent(d[id]))})}
+  function pinTitle(on){var t=on;/*demo{*/if(mergeHas(stepOf,on))t=J[stepOf[on].job].steps[stepOf[on].at].title;/*}demo*/(D.screens?D.screens.items:[]).forEach(function(x){if(x.id===on)t=x.title});return t}
+  function pinLines(lines,d){Object.keys(d).filter(isPin).sort(pinOrder).forEach(function(id){var p=pinOf(d[id]);if(p&&p.words){lines.push(id+'. Spot on '+pinTitle(p.on)+': '+pinLabel(p));lines.push('   Notes: '+p.words.replace(/\n/g,'\n          '))}})}
+  // The pins of this person that were set aside when they were read: the words are shown, to be copied.
+  function pinAside(){var mine=mergeHas(D.aside,current)?D.aside[current]:[],d=draft(),list=mine.filter(function(id){return !!d[id]&&!!d[id].note}),sig=JSON.stringify([current,list.map(function(id){return [id,d[id].note]})]);
+    if(sig===P.asideSig)return;P.asideSig=sig;ui.aside.textContent='';ui.aside.hidden=!list.length;
+    list.forEach(function(id){var p=pinRead(d[id].note),w=el('p','pin-words');w.textContent=p?p.words:d[id].note.replace(/\n\[~[^\n]*$/,'');add(ui.aside,el('p','changed',"This note couldn't be saved. Copy it and mark the spot again."),w,add(el('div','pin-tools'),pinBtn('Delete it here',function(){pinDelete(id)},'ghost')))})}
+  // A republish: the pin whose note is open, its words and the cursor's place, given to the viewer's update hook.
+  function pinHand(){var R=P.open&&mergeHas(P.rows,P.open)?P.rows[P.open]:null,p=R&&R.box?pinOf(draft()[P.open]):null;if(!p)return null;
+    return {id:P.open,name:current,made:begunBy(local.pinsMade,P.open),at:pinAt(p),words:R.box.value,start:R.box.selectionStart||0,end:R.box.selectionEnd||0}}
+  function pinTake(all){var h=all&&typeof all==='object'?all.pin:null,at=h&&typeof h==='object'?h.at:null;if(!at||typeof at!=='object'||!isPin(h.id)||h.name!==current||typeof h.words!=='string'||!(at.box===null||Array.isArray(at.box)))return;
+    if(!pinRead(pinPack({words:'x',on:at.on,mark:at.mark,box:at.box,rev:at.rev,hash:at.hash,to:at.to})))return;
+    var d=draft(),id=h.id,w=h.words.slice(0,PIN_WORDS_MAX),e=d[id];if(e&&!pinOf(e))return;
+    if(!e){d[id]={pick:'',note:'',rev:1,at:pinAt(at)};if(w.trim()){var p=pinOf(d[id]);p.words=w.trim();pinEdit(id,p)}}
+    if(h.made===true){local.pinsMade[id]=true;local.pinN=joinCounter(local.pinN,Number(id.slice(3)))}P.mine[id]=true;save();/*screens{*/
+    if(all.tab==='screens'&&tab!=='screens')showTab('screens',true);if(tab==='screens')shots.forEach(function(s,i){if(s.x.id===at.on&&i!==shotAt)showScreen(i,'')});
+    /*}screens*/pinOpen(id);var R=mergeHas(P.rows,id)?P.rows[id]:null;if(!R||!R.box)return;if(R.box.value.trim()===w.trim())R.box.value=w;
+    R.box.selectionStart=h.start;R.box.selectionEnd=h.end}
   // Where this one may be drawn (pinPlace), against what is on screen now.
   function pinSpot(it,V){var p=it.p,S=V.S,step=V.step&&V.step.id===p.on,there=step||!!(V.picture&&V.picture.id===p.on),names=step?D.marks&&mergeHas(D.marks,p.on)?D.marks[p.on]:{}:{};
     var r=pinPlace(p,{there:there,rev:step?V.step.rev||1:1,hash:D.seen[p.on],marks:names});it.why=step&&V.broken?"This step can't be shown here.":r.why;it.draw='none';it.rect=null;
@@ -1283,19 +1331,20 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     pinMore(I.also,V);pinDraw()}
   function pinMore(list,V){var sig=JSON.stringify([V.key,list.map(function(i){return [i.key,i.who,i.p.words]})]);if(P.moreSig===sig)return;P.moreSig=sig;P.more.textContent='';if(!list.length)return;
     var a=el('a');a.textContent='Open the picture';a.href='#screen-'+V.picture.id;var ul=el('ul');add(P.more,el('h4',null,'On the picture of this step'),ul,a);
-    list.forEach(function(i){var li=el('li','pin-row'),b=el('b');b.textContent=i.who+', on '+pinLabel(i.p);var w=el('p','pin-words');w.textContent=i.p.words;add(ul,add(li,b,w))})}
+    list.forEach(function(i){var li=el('li','pin-also'),b=el('b');b.textContent=i.who+', on '+pinLabel(i.p);var w=el('p','pin-words');w.textContent=i.p.words;add(ul,add(li,b,w))})}
   // A note in the list. The reviewer's own has its box, and keeps the same one while it is typed in.
   function pinRow(it){var id=it.id,R={own:it.own,li:el('li','pin-row'),go:el('button','ghost pin-go'),head:el('b'),why:el('p','changed')};R.li.tabIndex=-1;R.go.type='button';
     R.go.addEventListener('click',function(){pinHold();P.open=it.key;P.sig='';pinDraw();var n=P.dots&&P.dots[it.key];if(n){if(n.scrollIntoView)n.scrollIntoView({block:'center'});n.focus()}});
     add(R.li,add(el('div','pin-head'),R.go,R.head),R.why);
     if(!it.own){R.words=el('p','pin-words');R.li.appendChild(R.words);return R}
-    R.box=document.createElement('textarea');R.box.maxLength=PIN_WORDS_MAX;R.left=el('p','meta');
+    R.old=el('p','replaced');R.old.hidden=true;R.box=document.createElement('textarea');R.box.maxLength=PIN_WORDS_MAX;R.left=el('p','meta');
     R.box.addEventListener('input',function(){pinTyped(id,R)});R.box.addEventListener('focus',function(){pinHold();if(P.open!==id){P.open=id;P.sig='';pinDraw()}});
     R.area=pinBtn('Make it an area',function(){pinHold();pinArea(id)},'ghost');R.del=pinBtn('Delete',function(){pinHold();pinDelete(id);P.mark.focus()},'ghost');
-    R.li.addEventListener('focusout',function(e){pinLeave(id,R,e.relatedTarget)});add(R.li,R.box,R.left,add(el('div','pin-tools'),R.area,R.del));return R}
+    R.li.addEventListener('focusout',function(e){pinLeave(id,R,e.relatedTarget)});add(R.li,R.old,R.box,R.left,add(el('div','pin-tools'),R.area,R.del));return R}
   function pinFill(R,it){var t=String(it.n);R.it=it;if(R.go.textContent!==t)R.go.textContent=t;R.go.disabled=it.draw==='none';R.go.setAttribute('aria-label',it.draw==='none'?'Note '+t+', not drawn':'Go to spot '+t);
     var h=it.who+', on '+pinLabel(it.p);if(R.head.textContent!==h)R.head.textContent=h;if(R.why.textContent!==it.why)R.why.textContent=it.why;R.why.hidden=!it.why;
     if(!R.box){if(R.words.textContent!==it.p.words)R.words.textContent=it.p.words;return}
+    var old=pinRead((replacedNotes[current]||{})[it.id]),was=old?'Your note here was replaced by a newer one from another browser or tab. The older one: '+old.words:'';R.old.textContent=was;R.old.hidden=!was;
     R.box.setAttribute('aria-label','Your note '+t+', on '+pinLabel(it.p));if(R.box.value.trim()!==it.p.words)R.box.value=it.p.words;pinCount2(R);R.area.hidden=it.draw!=='spot'||!it.p.box||it.p.box.length>2}
   function pinCount2(R){var n=PIN_WORDS_MAX-R.box.value.length,t=n<=100?n+(n===1?' character left.':' characters left.'):'';if(R.left.textContent!==t)R.left.textContent=t;R.left.hidden=!t}
   function pinTyped(id,R){var d=draft(),p=pinOf(d[id])||(R.it&&R.it.p);if(!p)return;if(!d[id]){d[id]={pick:'',note:'',rev:1,at:pinAt(p)}}P.mine[id]=true;p.words=R.box.value.trim();pinEdit(id,p);pinCount2(R)}
@@ -1313,7 +1362,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     P.marks.textContent='';P.areas=null;P.dots={};var pad=newPad(S.holder),B={x:-pad.left,y:-pad.top,w:z.w+pad.left+pad.right,h:z.h+pad.top+pad.bottom};
     var rects=list.map(function(i){var r=i.rect;return r.w||r.h?{x:r.x-4,y:r.y-4,w:r.w+8,h:r.h+8}:{x:r.x-8,y:r.y-8,w:16,h:16}}),taken=(V.news?V.news.taken:[]).slice();
     list.forEach(function(it,k){var r=rects[k],spot=el('div',it.rect.w||it.rect.h?'pin-box'+(it.draw==='mark'?' whole':''):'pin-spot');if(/pin-box/.test(spot.className))pinFit(spot,r);else{spot.style.left=r.x+'px';spot.style.top=r.y+'px'}
-      var b=document.createElement('button'),num=el('span','pin-num');b.type='button';b.className='pin-dot'+(P.open===it.key?' cur':'');num.textContent=it.n+(it.own?'':' '+initial(it.who));b.setAttribute('aria-label','Spot '+it.n+', '+it.who+', on '+pinLabel(it.p));b.appendChild(num);
+      var b=document.createElement('button'),num=el('span','pin-num');b.type='button';b.className='pin-dot'+(P.open===it.key?' cur':'');num.textContent=it.n+(it.mine?'':' '+initial(it.who));b.setAttribute('aria-label','Spot '+it.n+', '+it.who+', on '+pinLabel(it.p));b.appendChild(num);
       b.addEventListener('click',function(e){if(e.stopPropagation)e.stopPropagation();pinHold();pinOpen(it.key)});add(P.marks,spot,b);P.dots[it.key]=b;
       var size={w:b.offsetWidth||44,h:44},at=place(r,size,taken,rects.filter(function(q,j){return j!==k}),B,['right','above','left','below']);b.style.left=at.x+'px';b.style.top=at.y+'px';taken.push({x:at.x,y:at.y,w:size.w,h:size.h});
       var cx=at.x+size.w/2,cy=at.y+22,bx=Math.max(r.x,Math.min(cx,r.x+r.w)),by=Math.max(r.y,Math.min(cy,r.y+r.h)),l=el('div','pin-line');l.style.left=cx+'px';l.style.top=cy-1.5+'px';l.style.width=Math.hypot(bx-cx,by-cy)+'px';l.style.transform='rotate('+Math.atan2(by-cy,bx-cx)+'rad)';P.marks.insertBefore(l,b);
@@ -1334,11 +1383,36 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     if(P.on){if(e.key==='Escape'){e.preventDefault();pinStop();pinPaint();P.mark.focus()}else if(e.key==='ArrowLeft'||e.key==='ArrowRight')e.preventDefault();return}
     var t=e.target||{},tag=String(t.tagName||'').toUpperCase();if((e.key!=='h'&&e.key!=='H')||e.altKey||e.ctrlKey||e.metaKey||!P.V||tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||t.isContentEditable)return;
     pinHide(!P.hid);pinPaint()}
-  function pinBoot(){P.ready=true;document.addEventListener('keydown',pinKey);if(window.ResizeObserver)new ResizeObserver(function(){pinDraw()}).observe(P.layer);pinView()}
-/*}pins*/  function submit(){var name=who(),id=current;if(!id||id!==slug(name)){savedNote='Choose your name first.';refresh();openAsk();return}
+  function pinBoot(){P.ready=true;document.addEventListener('keydown',pinKey);if(window.ResizeObserver)new ResizeObserver(function(){pinDraw()}).observe(P.layer);pinView();
+    var hot=!D.demo&&window.claude&&window.claude.hot;if(!hot)return;
+    if(typeof hot.snapshot==='function')hot.snapshot(function(){return {tab:tab,pin:pinHand()}});if(typeof hot.ready==='function')hot.ready(pinTake);else pinTake(hot.data)}
+/*}pins*//*comments{*/  // ---- the Comments tab: the reviewer's general comment, kept as a card's note is under GEN1, then every other comment. ----
+  function buildComments(){var s=section('all-comments','Comments'),l=el('label','note','Your general comment');ui.gen=document.createElement('textarea');ui.gen.maxLength=DRAFT_NOTE_MAX;l.appendChild(ui.gen);
+    ui.genOld=el('p','replaced');ui.genOld.hidden=true;ui.remarks=el('div','remarks');return add(s,el('p','prose','For anything that isn\'t about one card or one screen.'),ui.genOld,l,ui.remarks)}
+/*}comments*//*remarks{*/  // ---- every comment, by what it is on, each with its author and, for a spot that can't be drawn, why. Read only. ----
+  var remarkCount=0,remarkSig='';
+  // The notes left under one id: the reviewer's from the draft, then everyone else's.
+  function notesOn(id,ppl,docs){var out=[],e=draft()[id];if(e&&typeof e.note==='string'&&e.note)out.push({who:'You',text:e.note});
+    ppl.forEach(function(p){var far=elsewhere(p.slug),a=docs[p.slug]&&docs[p.slug].answers&&docs[p.slug].answers[id];if((p.slug===current&&!far)||!a||typeof a.note!=='string'||!a.note||(far&&holds(id)))return;out.push({who:far?'Yours, from another browser':p.name,text:a.note})});return out}
+  function allRemarks(){var ppl=people(),docs=docsNow(),groups=[];function group(title,href,open,items){if(items.length)groups.push({title:title,href:href,open:open,items:items})}/*comments{*/
+    group('General comments','','',notesOn('GEN1',ppl,docs));/*}comments*/
+    cards.forEach(function(c){group(c.id+'. '+c.title,'#'+c.id.toLowerCase(),'Open '+c.id,notesOn(c.id,ppl,docs))});
+    var pins=[],left={};/*pins{*/pins=pinAll().filter(function(i){return !!i.p.words});
+    function on(id,now){return pins.filter(function(i){return i.p.on===id}).map(function(i){left[i.key]=1;var r=pinPlace(i.p,now);return {who:i.who+', on '+pinLabel(i.p),text:i.p.words,why:r.why}})}/*demo{*/
+    J.forEach(function(j){j.steps.forEach(function(s,k){group(j.title+', step '+(k+1)+': '+s.title,'#mockup-'+s.id,'Open this step',on(s.id,{there:true,rev:s.rev||1,hash:D.seen[s.id],marks:mergeHas(D.marks,s.id)?D.marks[s.id]:{}}))})});/*}demo*/
+    /*}pins*/(D.screens?D.screens.items:[]).forEach(function(x){var list=notesOn(x.id,ppl,docs);/*pins{*/list=list.concat(on(x.id,{there:true,rev:1,hash:D.seen[x.id],marks:{}}));/*}pins*/group(x.title,'#screen-'+x.id,'Open this picture',list)});/*pins{*/
+    group('Not in the review any more','','',pins.filter(function(i){return !left[i.key]}).map(function(i){return {who:i.who,text:i.p.words,why:pinPlace(i.p,{there:false}).why}}));/*}pins*/return groups}
+  function paintRemarks(){var g=allRemarks(),sig=JSON.stringify([current,g]),n=0;g.forEach(function(x){n+=x.items.length});remarkCount=n;if(sig===remarkSig)return;remarkSig=sig;
+    var boxes=[/*comments{*/ui.remarks/*}comments*/];/*pins{*/if(P.allBox)boxes.push(P.allBox);/*}pins*/
+    boxes.forEach(function(box){box.textContent='';g.forEach(function(x){var ul=el('ul'),h=el('h4');h.textContent=x.title;var s=add(el('div','stack'),h,ul);
+      // The reviewer's own general comment is in its box.
+      x.items.forEach(function(i){if(!x.href&&i.who==='You'&&x.title==='General comments')return;var li=el('li','remark'),b=el('b'),t=el('p');b.textContent=i.who;t.textContent=i.text;add(li,b,t);if(i.why)li.appendChild(el('p','changed',i.why));ul.appendChild(li)});
+      if(!ul.children.length)return;if(x.href){var a=el('a');a.textContent=x.open;a.href=x.href;s.appendChild(a)}box.appendChild(s)});
+      if(!n){box.appendChild(el('p','meta','No comments yet.'))}})}
+/*}remarks*/  function submit(){var name=who(),id=current;if(!id||id!==slug(name)){savedNote='Choose your name first.';refresh();openAsk();return}
     if(saving||!db)return;
     // Nothing touched, nothing sent: answers without save times would replace the whole saved record.
-    var answers=toSend(),sent=sentEntries(draft(),IDS,answers);if(!Object.keys(answers).length){savedNote='Nothing to send yet.';refresh();return}
+    var answers=toSend(),sent=sentEntries(draft(),ids(),answers);if(!Object.keys(answers).length){savedNote='Nothing to send yet.';refresh();return}
     saving=true;savedNote='';refresh();
     var ref=db.collection('reviewers').doc(id),tries=0;
     function failed(e){if(e&&e.code==='unavailable'&&tries++<1){setTimeout(go,800+Math.random()*800);return}

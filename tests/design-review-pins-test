@@ -541,4 +541,15 @@ console.log('ran');
 JS
 node "$tmp/place.js" "$pg" >"$tmp/place.out" 2>&1; ok "where a pin is drawn" '[ "$(cat "$tmp/place.out")" = ran ] || { cut -c1-300 "$tmp/place.out"; false; }'
 
+# ---- build --aside ----
+mkdir -p "$tmp/as1" "$tmp/as2"; printf '{"sam":["PQX3","PQX1"]}' >"$tmp/as1/aside.json"; printf '{"sam":["PQX3"],"alex":["PAB2"],"robin":[]}' >"$tmp/as2/aside.json"
+jq '.pins=true' "$fx/review.json" >"$tmp/d/review.json"; ans --aside "$tmp/as1" --aside "$tmp/as2"
+ok "build --aside takes what was set aside, from each folder" '[ "$(data | jq -c .aside)" = "{\"alex\":[\"PAB2\"],\"sam\":[\"PQX1\",\"PQX3\"]}" ]'
+ans --aside "$tmp/as3"; ok "a folder that does not exist stops it" '[ ! -e "$tmp/d/o.html" ] && grep -qF "The --aside folder $tmp/as3 does not exist. Nothing was written." "$tmp/out"'
+mkdir "$tmp/as3"; ans --aside "$tmp/as3"; ok "a folder where nothing was set aside adds nothing" '[ "$(data | jq -c "has(\"aside\")")" = false ]'
+for x in '{"sam":"PQX3"}' '[1]' '{"sam":["C1"]}' '{'; do printf '%s' "$x" >"$tmp/as3/aside.json"; ans --aside "$tmp/as3"; ok "an aside.json that can't be read stops it: $x" '[ ! -e "$tmp/d/o.html" ] && grep -qF "$tmp/as3/aside.json cannot be read. Nothing was written." "$tmp/out"'; done
+jq 'del(.pins)' "$tmp/d/review.json" >"$tmp/x" && mv "$tmp/x" "$tmp/d/review.json"; ans --aside "$tmp/as1"; ok "a review without pins takes none of it" '[ "$(data | jq -c "has(\"aside\")")" = false ]'
+for k in pins comments; do jq ".$k=true" "$fx/review.json" >"$tmp/d/review.json"; ans; o=comments; [ $k = comments ] && o=pins; ok "a page with $k alone carries no $o" '! grep -qE "$o\{|\}$o" "$tmp/d/o.html" && { [ $k = comments ] && ! grep -q "Mark a spot\|pinPack" "$tmp/d/o.html" || { [ $k = pins ] && ! grep -q "Your general comment" "$tmp/d/o.html"; }; }'; done
+jq '.' "$fx/review.json" >"$tmp/d/review.json"; ans; ok "a page with none carries none of them" '! grep -qE "blind\{|\}blind|are hidden until|comments\{|\}comments|Your general comment|built\{|\}built|remarks\{|\}remarks" "$tmp/d/o.html"'
+
 [ "$bad" = 0 ] && echo "design-review pins ok" || exit 1

@@ -51,16 +51,29 @@ ok "the page with new areas and no mock-up builds" '[ -s "$tmp/boxes.html" ]'
 jq '.pins=true' "$tmp/dm/review.json" >"$tmp/dm/pins.json"; node "$b" build "$tmp/dm/pins.json" -o "$tmp/pins.html" >/dev/null 2>&1
 jq '.pins=true | .submitUrl="https://example.test/macros/s/x/exec" | .issueUrl="https://github.com/o/r/issues/1"' "$tmp/dm/review.json" >"$tmp/dm/pinsboth.json"; node "$b" build "$tmp/dm/pinsboth.json" -o "$tmp/pinsboth.html" >/dev/null 2>&1
 jq '.pins=true | del(.demo)' "$tmp/dm/review.json" >"$tmp/dm/pinshots.json"; node "$b" build "$tmp/dm/pinshots.json" -o "$tmp/pinshots.html" >/dev/null 2>&1
+# With comments: with pins, on a review with neither screens nor a mock-up, and with other people's answers built in.
+jq '.pins=true | .comments=true' "$tmp/dm/review.json" >"$tmp/dm/comm.json"; node "$b" build "$tmp/dm/comm.json" -o "$tmp/comm.html" >/dev/null 2>&1
+jq '.comments=true' "$ex" >"$tmp/commplain.json"; node "$b" build "$tmp/commplain.json" -o "$tmp/commplain.html" >/dev/null 2>&1
+jq '.pins=true | .comments=true | .submitUrl="https://example.test/macros/s/x/exec" | .issueUrl="https://github.com/o/r/issues/1"' "$tmp/dm/review.json" >"$tmp/dm/built.json"
+cat >"$tmp/people.js" <<'JS'
+const fs = require('fs'), [rev, page, out] = process.argv.slice(2), seen = JSON.parse(/<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(fs.readFileSync(page, 'utf8'))[1]).seen;
+const note = (n) => ({ pick: '', note: n, rev: 1 }), pin = (w, on, mark, box) => note(w + '\n[~' + on + ' ' + mark + ' ' + box + ' r1 h' + seen[on] + ']'), put = (who, name, answers) => fs.writeFileSync(out + '/' + who + '.json', JSON.stringify({ name, submittedAt: '2026-12-01T10:00:00.000Z', answers }));
+put('alex', 'Alex', { SYS1: note('times1 ccccccc'), C1: { pick: 'Keep', note: 'alex on C1', rev: 1 }, F1: note('alex on F1'), GEN1: note('alex in general <b>'), PZZ1: pin('alex marked <img src=x onerror=1>', 'helpers-2', 'review', '50,50'), PZZ2: pin('alex on the picture', 'F2', '-', '10,20') });
+put('sam', 'Sam', { C1: { pick: 'Accept', note: 'sam elsewhere on C1', rev: 1 }, D1: note('sam elsewhere on D1'), GEN1: note('sam elsewhere in general'), PYY1: pin('sam marked elsewhere', 'helpers-2', 'cancel-x', '50,50') });
+put('jo-out', 'Jo Out', { C1: note('jo on C1') });
+JS
+mkdir -p "$tmp/pe"; node "$tmp/people.js" "$tmp/dm/built.json" "$tmp/pins.html" "$tmp/pe"; node "$b" build "$tmp/dm/built.json" -o "$tmp/built.html" --answers "$tmp/pe" >/dev/null 2>&1
+ok "the pages with comments build" '[ -s "$tmp/comm.html" ] && [ -s "$tmp/commplain.html" ] && [ -s "$tmp/built.html" ]'
 ok "the pages with pins build" '[ -s "$tmp/pins.html" ] && [ -s "$tmp/pinsboth.html" ] && [ -s "$tmp/pinshots.html" ]'
 ok "the pages with a mock-up build" '[ -s "$tmp/demo.html" ] && [ -s "$tmp/demoboth.html" ] && [ -s "$tmp/demoone.html" ]'
 
-node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" "$tmp/both.html" "$tmp/ctx.html" "$tmp/signs.html" "$tmp/ctxboth.html" "$tmp/demo.html" "$tmp/demoboth.html" "$tmp/demoone.html" "$tmp/boxes.html" "$tmp/pins.html" "$tmp/pinsboth.html" "$tmp/pinshots.html" >"$tmp/page.out" 2>&1 <<'JS'
+node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" "$tmp/both.html" "$tmp/ctx.html" "$tmp/signs.html" "$tmp/ctxboth.html" "$tmp/demo.html" "$tmp/demoboth.html" "$tmp/demoone.html" "$tmp/boxes.html" "$tmp/pins.html" "$tmp/pinsboth.html" "$tmp/pinshots.html" "$tmp/comm.html" "$tmp/commplain.html" "$tmp/built.html" >"$tmp/page.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
 function pageOf(file) {
   const html = fs.readFileSync(file, 'utf8'), parts = html.split('<script>');
   return { DATA: /<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(html)[1], CODE: parts[parts.length - 1].split('</script>')[0] };
 }
-const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]), BOTH = pageOf(process.argv[7]), CTX = pageOf(process.argv[8]), SIGNS = pageOf(process.argv[9]), CTXBOTH = pageOf(process.argv[10]), DEMO = pageOf(process.argv[11]), DEMOBOTH = pageOf(process.argv[12]), DEMOONE = pageOf(process.argv[13]), BOXES = pageOf(process.argv[14]), PINS = pageOf(process.argv[15]), PINSBOTH = pageOf(process.argv[16]), PINSHOTS = pageOf(process.argv[17]);
+const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]), BOTH = pageOf(process.argv[7]), CTX = pageOf(process.argv[8]), SIGNS = pageOf(process.argv[9]), CTXBOTH = pageOf(process.argv[10]), DEMO = pageOf(process.argv[11]), DEMOBOTH = pageOf(process.argv[12]), DEMOONE = pageOf(process.argv[13]), BOXES = pageOf(process.argv[14]), PINS = pageOf(process.argv[15]), PINSBOTH = pageOf(process.argv[16]), PINSHOTS = pageOf(process.argv[17]), COMM = pageOf(process.argv[18]), COMMPLAIN = pageOf(process.argv[19]), BUILT = pageOf(process.argv[20]);
 
 // ---- the fake page: elements as plain objects, events sent by hand ----
 function El(tag) {
@@ -138,7 +151,7 @@ function load(docs, storage, page, hash, noStore, opts) {
   const location = { hash: hash || '' }, history = { replaceState: (s, t, h) => { location.hash = h; } };
   const navigator = opts.clipboard ? { clipboard: { writeText: (t) => { if (Array.isArray(opts.clipboard)) opts.clipboard.push(t); return Promise.resolve(); } } } : {};
   new Function('window', 'document', 'localStorage', 'navigator', 'crypto', 'location', 'history', CODE)(
-    { claude, addEventListener(t, f) { (winL[t] = winL[t] || []).push(f); }, localStorage, fetch: opts.fetch, innerWidth: opts.innerWidth, innerHeight: opts.innerHeight, matchMedia: (q) => ({ matches: (!!opts.coarse && /coarse/.test(q)) || (!!opts.short && /max-height/.test(q)) }) }, document, localStorage, navigator, require('crypto').webcrypto, location, history);
+    { claude, addEventListener(t, f) { (winL[t] = winL[t] || []).push(f); }, localStorage, fetch: opts.fetch, CompressionStream: opts.gzip ? CompressionStream : undefined, innerWidth: opts.innerWidth, innerHeight: opts.innerHeight, matchMedia: (q) => ({ matches: (!!opts.coarse && /coarse/.test(q)) || (!!opts.short && /max-height/.test(q)) }) }, document, localStorage, navigator, require('crypto').webcrypto, location, history);
   const ev = (type, target) => (docL[type] || []).forEach((f) => f({ target }));
   // Who are you: the dialog at the top of the page, its buttons by name, its box for Someone else, and in the bar the
   // name answering and the button that reopens the dialog.
@@ -2025,7 +2038,7 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     const store = withPin(PINS, 'Sam', { PQX1: { on: 'F1', mark: '-', box: [50, 25], hash: SEEN.F1 } }), p = await openPins('#mockup-' + stepWith, { store }); arrive(p, docOf([b1('open-list', 'List', 'helpers-2'), b1('helpers-face', 'x'), b1('helpers-books', 'x'), b1('review', 'x'), b1('from-place', 'x'), b1('next-move', 'x')]));
     assert.strictEqual(seenBy(layer(p), 'pin-dot').length, 0);
     const box = seenBy(p.mock(), 'pin-notes')[0], text = shownText(box); assert.ok(/On the picture of this step/.test(text) && /w PQX1/.test(text), text);
-    assert.deepStrictEqual(box.find((e) => e.tagName === 'A').map((a) => a.href), ['#screen-F1']);
+    assert.deepStrictEqual(by(box, 'pin-side')[0].find((e) => e.tagName === 'A').map((a) => a.href), ['#screen-F1']);
     p.goTo('#screen-F1'); Object.assign(layer(p), { clientWidth: 1000, clientHeight: 500 }); p.hear(); await tick(); p.goTo('#screen-F2'); p.goTo('#screen-F1'); assert.strictEqual(seenBy(layer(p), 'pin-dot').length, 1, 'and drawn on the picture');
   });
   await check('pins: a step with no picture that can\'t be read takes only a note on the whole screen', async () => {
@@ -2102,6 +2115,220 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   });
   await check('pins: every text of a mark is set as text', async () => {
     const x = '<img src=x> **s** `c`', { p } = await marking({ doc: docOf([at([10, 20, 200, 30], b1('helpers-face', x)), b1('helpers-books', 'x'), b1('review', 'x')]) }); tap(p, 20, 30); assert.ok(shownText(rowsOf(p)[0]).includes(x));
+  });
+
+
+  // ---- spots and notes: the notes beside the screen, the Comments tab, and saving ----
+  const pinNote = (words, on, mark, box, o) => ({ pick: '', note: PR.pinPack({ words, on, mark, box, rev: 1, hash: SEEN[on] || '00000000', to: '', ...o }), rev: 1 });
+  const stamped = (answers, at) => ({ SYS1: { pick: '', note: 'times1 bbbbbbb' + Object.keys(answers).sort().map((id) => ' ' + id + ':' + t36(at || 100)).join(''), rev: 1 }, ...answers });
+  const crowd = () => ({
+    alex: { name: 'Alex', submittedAt: '2026-11-30T10:00:00.000Z', answers: stamped({ C1: a('Keep', 'alex on C1'), F1: a('', 'alex on F1'), GEN1: a('', 'alex in general'), PZZ1: pinNote('alex marked <img src=x onerror=1>', 'helpers-2', 'review', [50, 50]), PZZ2: pinNote('alex on the picture', 'F2', '-', [10, 20]), PZZ3: a('', 'broken'), PZZ4: pinNote('alex on an old one', 'helpers-2', 'gone-mark', [1, 1], { hash: '00000000' }), PZZ5: pinNote('alex on nothing', 'gone-9', '-', [1, 1]) }) },
+    sam: { name: 'Sam', submittedAt: '2026-11-30T10:00:00.000Z', answers: stamped({ PQX1: pinNote('sam marked', 'helpers-2', 'cancel-x', [50, 50]) }) }
+  });
+  const heads = (p) => rowsOf(p).map((r) => r.find((e) => e.tagName === 'B')[0].textContent), numbers = (p) => seenBy(layer(p), 'pin-dot').map((e) => e.textContent);
+  const rowOf = (p, re) => rowsOf(p).filter((r) => re.test(shownText(r)) || (boxOf(r) && re.test(boxOf(r).value)))[0];
+  const panelOf = (p, name) => p.app.find((e) => e.id === 'panel-' + name)[0], sayIn = (box) => box.children.map(shownText).concat(box._text).join(' ').replace(/\s+/g, ' ').trim();
+  const genBox = (p) => panelOf(p, 'comments').find((e) => e.tagName === 'TEXTAREA')[0], gen = (p, t) => { genBox(p).value = t; p.docEvent('input', genBox(p)); };
+  const open2 = async (hash, page, opts) => { const o = opts || {}, store = o.store || began(page, o.who || 'Sam'), p = load(o.docs || {}, store, page, hash, o.noStore, o.load); await tick(); await tick(); return { p, store }; };
+
+  await check('notes: this screen\'s, the reviewer\'s first, with the number, the author, what it is on and the words', async () => {
+    const docs = crowd(), { p } = await atStep({ docs }); await tick();
+    assert.deepStrictEqual(heads(p), ['You, on Cancel', 'Alex, on Check and share', 'Alex, on something that is not there any more']);
+    assert.deepStrictEqual(rowsOf(p).map((r) => r.find((e) => e.tagName === 'BUTTON')[0].textContent), ['1', '2', '3']);
+    assert.deepStrictEqual(rowsOf(p).map((r) => (boxOf(r) ? boxOf(r).value : by(r, 'pin-words')[0].textContent)), ['sam marked', 'alex marked <img src=x onerror=1>', 'alex on an old one']);
+    assert.deepStrictEqual(numbers(p), ['1', '2 A']); assert.ok(/This spot changed/.test(shownText(rowsOf(p)[2])));
+    assert.ok(rowsOf(p)[1].find((e) => e.tagName === 'IMG').length === 0 && !boxOf(rowsOf(p)[1]), 'another person\'s is text only');
+    assert.strictEqual(seenBy(layer(p), 'pin-dot')[1].attrs['aria-label'], 'Spot 2, Alex, on Check and share');
+  });
+  await check('notes: other people\'s change when the store does, and an unreadable one shows nothing', async () => {
+    const docs = crowd(), { p } = await atStep({ docs }); await tick();
+    docs.alex.answers.PZZ1 = pinNote('alex wrote again', 'helpers-2', 'cancel-x', [1, 1]); p.hear(); await tick(); assert.ok(rowOf(p, /alex wrote again/) && heads(p).includes('Alex, on Cancel')); assert.ok(!rowOf(p, /broken/));
+    delete docs.alex.answers.PZZ1; p.hear(); await tick(); assert.strictEqual(numbers(p).length, 1);
+    docs.alex = { name: 'Alex', answers: null }; p.hear(); await tick(); assert.strictEqual(rowsOf(p).length, 1);
+  });
+  await check('notes: pressing one goes to its spot, and pressing a spot goes to its note', async () => {
+    const { p } = await atStep({ docs: crowd() }); await tick(); const go = rowsOf(p).map((r) => r.find((e) => e.tagName === 'BUTTON')[0]);
+    p.press(go[1]); assert.strictEqual(p.active(), seenBy(layer(p), 'pin-dot')[1]); p.press(seenBy(layer(p), 'pin-dot')[0]); assert.strictEqual(p.active(), boxOf(rowsOf(p)[0]));
+    p.press(seenBy(layer(p), 'pin-dot')[1]); assert.strictEqual(p.active(), rowsOf(p)[1]); assert.ok(go[2].disabled, 'one that is not drawn has no spot to go to');
+  });
+  await check('notes: the characters left are said from 900, and no more than 1,000 can be typed', async () => {
+    const { p } = await atStep({ docs: crowd() }); await tick(); const r = rowsOf(p)[0], left = () => shownText(r).match(/[0-9]+ characters? left\./); assert.strictEqual(boxOf(r).maxLength, 1000);
+    for (const [n, want] of [[899, null], [900, '100 characters left.'], [999, '1 character left.'], [1000, '0 characters left.']]) { write(p, r, 'x'.repeat(n)); assert.deepStrictEqual(left() && left()[0], want, String(n)); }
+  });
+  await check('notes: Make it an area, its four handles by the arrow keys and by a drag, and Delete', async () => {
+    const docs = crowd(), { p, store } = await atStep({ docs }); await tick(); const r = rowsOf(p)[0], btn = (t) => r.find((e) => e.tagName === 'BUTTON' && e.textContent === t && !hiddenUp(e))[0], saved = () => PR.pinRead(draftOf(store, PINS, 'sam').PQX1.note).box;
+    p.press(btn('Make it an area')); assert.deepStrictEqual(saved(), [45, 45, 10, 10]); assert.ok(!btn('Make it an area'));
+    const H = () => seenBy(layer(p), 'pin-handle'); assert.deepStrictEqual(H().map((h) => h.attrs['aria-label']), ['top left', 'top right', 'bottom left', 'bottom right'].map((x) => 'Move the ' + x + ' corner. Use the arrow keys.'));
+    assert.strictEqual(p.active(), H()[3]); const e = fire(H()[3], 'keydown', { key: 'ArrowRight' }); assert.ok(e.defaultPrevented); assert.deepStrictEqual(saved(), [45, 45, 11, 10]); assert.strictEqual(p.active(), H()[3], 'the handle keeps the focus');
+    fire(H()[0], 'keydown', { key: 'ArrowUp' }); assert.deepStrictEqual(saved(), [45, 44, 11, 11]);
+    let h = H()[0]; fire(h, 'pointerdown', { clientX: 100, clientY: 100, pointerType: 'touch' }); fire(h, 'pointermove', { clientX: 88, clientY: 100, pointerType: 'touch' }); fire(h, 'pointerup', { clientX: 88, clientY: 100, pointerType: 'touch' }); assert.deepStrictEqual(saved(), [35, 44, 21, 11], '12 px of a mark of 120');
+    assert.strictEqual(p.location.hash, '#mockup-helpers-2'); assert.strictEqual(PR.pinRead(draftOf(store, PINS, 'sam').PQX1.note).words, 'sam marked');
+    p.press(btn('Delete')); assert.strictEqual(rowsOf(p).length, 2); assert.deepStrictEqual([draftOf(store, PINS, 'sam').PQX1.note, draftOf(store, PINS, 'sam').PQX1.u], ['', true]); p.submit(); await tick(); await tick();
+    assert.ok(!docs.sam.answers.PQX1 && / PQX1:/.test(docs.sam.answers.SYS1.note), 'a deleted one stays deleted');
+  });
+  await check('notes: an edit in another browser that is newer is taken, and the older unsent words are shown', async () => {
+    const docs = crowd(), { p } = await atStep({ docs }); await tick(); write(p, rowsOf(p)[0], 'typed here'); await tick(); const far = Date.now() + 60000;
+    docs.sam.answers.PQX1 = pinNote('typed there', 'helpers-2', 'cancel-x', [50, 50]); docs.sam.answers.SYS1.note = 'times1 ddddddd PQX1:' + far.toString(36); p.hear(); await tick();
+    assert.strictEqual(boxOf(rowsOf(p)[0]).value, 'typed there'); assert.ok(/The older one: typed here/.test(shownText(rowsOf(p)[0])) && !/\[~/.test(shownText(rowsOf(p)[0])), shownText(rowsOf(p)[0]));
+  });
+  await check('notes: What\'s new and spots can be on together', async () => {
+    const p = await openPins('#screen-F2', { docs: crowd() }); await tick(); Object.assign(layer(p), { clientWidth: 1000, clientHeight: 500 }); p.hear(); await tick(); const s = shot(p, 'F2'), pick = newPick(s);
+    assert.ok(outlines(s).length && numbers(p).length === 1); choose(pick, 'off'); assert.ok(!outlines(s).length && numbers(p).length === 1); choose(pick, 'new'); assert.ok(outlines(s).length && numbers(p).length === 1);
+  });
+  await check('notes: Only ones with notes counts pins, the reviewer\'s own and other people\'s', async () => {
+    const p = await openPins('#screen-F1', { docs: { alex: { name: 'Alex', answers: stamped({ PZZ2: pinNote('x', 'F2', '-', [1, 1]) }) } } }); await tick(); p.onlyNotes(true);
+    const listed = () => ['F1', 'F2'].filter((id) => p.entry('Screens', '#screen-' + id).shown); assert.deepStrictEqual(listed(), ['F2']);
+    p.onlyNotes(false); Object.assign(layer(p), { clientWidth: 1000, clientHeight: 500 }); p.press(markBtn(shot(p, 'F1'))); tap(p, 10, 10); p.onlyNotes(true); assert.deepStrictEqual(listed(), ['F2'], 'one with no words is none'); write(p, rowsOf(p)[0], 'mine'); await tick(); assert.deepStrictEqual(listed(), ['F1', 'F2']);
+  });
+  await check('notes: with no comments, All notes under the screen lists every one, collapsed at first', async () => {
+    const { p } = await atStep({ docs: crowd() }); await tick(); const d = p.mock().find((e) => e.tagName === 'DETAILS')[0]; assert.ok(d && !d.open && /All notes/.test(shownText(d)));
+    const t = sayIn(d); ['alex on C1', 'alex on F1', 'sam marked', 'alex marked <img src=x onerror=1>', 'alex on the picture', 'alex on an old one', 'This spot changed. Open the current step.', 'alex on nothing', "This screen isn't in the review any more."].forEach((x) => assert.ok(t.includes(x), x));
+    assert.ok(!/alex in general/.test(t)); const links = d.find((e) => e.tagName === 'A').map((x) => x.href); assert.deepStrictEqual(links, ['#c1', '#mockup-helpers-2', '#screen-F1', '#screen-F2']);
+    p.goTo('#screen-F1'); assert.ok(shot(p, 'F1').find((e) => e === d).length, 'and under a picture');
+    const q = await openDemo('#comments', { page: PINS }); assert.ok(!q.tabs().some((x) => /Comments/.test(x)));
+  });
+
+  // ---- the Comments tab ----
+  await check('comments: the last tab, with its address, its place in the tab order, and the count of everyone\'s comments', async () => {
+    const { p } = await open2('#comments', COMM, { docs: crowd() });
+    assert.deepStrictEqual([p.selected(), p.tabs()[4], p.focusable()], ['comments', 'Comments, 8', ['comments']]); p.key('ArrowRight'); assert.strictEqual(p.selected(), 'start'); p.key('End'); assert.deepStrictEqual([p.selected(), p.location.hash], ['comments', '#comments']);
+    assert.deepStrictEqual(p.nav(), [false, false]);
+    const q = (await open2('#comments', COMMPLAIN)).p; assert.deepStrictEqual([q.selected(), q.tabs()], ['comments', ['Start', 'Decisions, 2 to do', 'Comments, 0']]);
+    for (const page of [PLAIN, PINS, DEMO]) { const r = (await open2('#comments', page)).p; assert.ok(!r.tabs().some((x) => /Comments/.test(x)) && r.selected() !== 'comments'); }
+  });
+  await check('comments: the reviewer\'s box, then others\' general comments, then every one by card, by job and step, by picture', async () => {
+    const { p } = await open2('#comments', COMM, { docs: crowd() }), box = panelOf(p, 'comments'), t = sayIn(box);
+    const order = ['Your general comment', 'alex in general', 'alex on C1', 'sam marked', 'alex marked <img src=x onerror=1>', 'alex on an old one', 'alex on F1', 'alex on the picture', 'alex on nothing']; let at = -1;
+    order.forEach((x) => { const i = t.indexOf(x); assert.ok(i > at, x + ' at ' + i + ' after ' + at + ' in ' + t); at = i; });
+    ['Alex, on Check and share', 'You, on Cancel', 'Fill in the list for the first time, step 2', 'This spot changed. Open the current step.', "This screen isn't in the review any more."].forEach((x) => assert.ok(t.includes(x), x));
+    assert.deepStrictEqual(box.find((e) => e.tagName === 'A').map((x) => x.href), ['#c1', '#mockup-helpers-2', '#screen-F1', '#screen-F2']); assert.ok(!box.find((e) => e.tagName === 'IMG').length && !/broken|\[~/.test(t));
+    assert.ok(!p.mock().find((e) => e.tagName === 'DETAILS').length, 'it takes the place of All notes');
+    p.type('C1', 'mine on C1'); await tick(); assert.ok(sayIn(box).includes('mine on C1')); assert.strictEqual(p.tabs()[4], 'Comments, 9');
+  });
+  await check('comments: a general comment saves as a note does, counts in Submit, and is in Copy answers', async () => {
+    const docs = {}, copied = [], { p, store } = await open2('#comments', COMM, { docs, load: { clipboard: copied } });
+    assert.strictEqual(genBox(p).maxLength, 4000); gen(p, '  In general\nfine '); await tick();
+    assert.strictEqual(p.sendState().label, 'Submit 1 change'); assert.strictEqual(draftOf(store, COMM, 'sam').GEN1.note, 'In general\nfine'); p.copy(); await tick();
+    assert.ok(copied[0].includes('GEN1. General comment\n   Notes: In general\n          fine')); p.submit(); await tick(); await tick(); assert.deepStrictEqual(docs.sam.answers.GEN1, a('', 'In general\nfine')); assert.strictEqual(p.tabs()[4], 'Comments, 1');
+    const again = (await open2('#comments', COMM, { docs, store })).p; assert.strictEqual(genBox(again).value, 'In general\nfine'); gen(again, ''); again.submit(); await tick(); await tick(); assert.ok(!docs.sam.answers.GEN1 && / GEN1:/.test(docs.sam.answers.SYS1.note));
+  });
+  await check('comments: a person asked for the screens only can write one, and with no name it moves to the name chosen next', async () => {
+    const docs = {}, { p } = await open2('#comments', COMM, { who: 'Robin', docs }); assert.ok(!genBox(p).readOnly && !genBox(p).disabled); gen(p, 'from Robin'); p.submit(); await tick(); await tick(); assert.strictEqual(docs.robin.answers.GEN1.note, 'from Robin');
+    const s2 = {}, q = load({}, s2, COMM, '#comments'); await tick(); q.esc(); gen(q, 'before a name'); q.setName('Alex'); await tick(); assert.deepStrictEqual([draftOf(s2, COMM, 'alex').GEN1.note, genBox(q).value], ['before a name', 'before a name']); q.setName('Sam'); await tick(); assert.strictEqual(genBox(q).value, '');
+  });
+  await check('comments: a card\'s link and a step\'s open what they name', async () => {
+    const { p } = await open2('#comments', COMM, { docs: crowd() }); p.goTo('#mockup-helpers-2'); assert.strictEqual(p.selected(), 'mockup'); p.goTo('#screen-F2'); assert.deepStrictEqual([p.selected(), p.shownScreens()], ['screens', ['screen-F2']]); p.goTo('#c1'); assert.strictEqual(p.selected(), 'decisions'); p.goTo('#comments'); assert.strictEqual(p.selected(), 'comments');
+  });
+
+  // ---- other people's answers, built in ----
+  const linkOf = (p) => JSON.parse(Buffer.from(/[?&]d=([^&]+)/.exec(p.submitEl().attrs.href)[1], 'base64url').toString());
+  await check('built in: signed out, other people\'s notes on cards, screens and in general show, and their spots', async () => {
+    const { p } = await open2('#mockup-helpers-2', BUILT, { noStore: true }); arrive(p, PSTEP());
+    assert.deepStrictEqual(heads(p), ['Yours, from another browser, on Cancel', 'Alex, on Check and share']); assert.deepStrictEqual(numbers(p), ['1', '2 A']); assert.deepStrictEqual(numbers(p).length, 2);
+    const c1 = sayIn(p.card('c1')); assert.ok(c1.includes('Alex: alex on C1') && c1.includes('Jo Out: jo on C1') && c1.includes('Yours, from another browser: sam elsewhere on C1'), c1);
+    const t = sayIn(panelOf(p, 'comments')); ['alex in general <b>', 'alex on F1', 'jo on C1', 'alex marked <img src=x onerror=1>', 'alex on the picture', 'sam elsewhere in general', 'sam elsewhere on D1'].forEach((x) => assert.ok(t.includes(x), x + ' in ' + t));
+    assert.ok(sayIn(shot(p, 'F1')).includes('Alex: alex on F1')); assert.ok(!boxOf(rowOf(p, /sam marked elsewhere/)), 'read only'); assert.strictEqual(p.tabs()[4], 'Comments, 10');
+    assert.ok(p.entry('Cards', '#c1').who.includes('Alex'));
+  });
+  await check('built in: nothing of it is in the draft, the link, Copy answers or Submit\'s count', async () => {
+    const copied = [], { p, store } = await open2('#mockup-helpers-2', BUILT, { noStore: true, load: { clipboard: copied } }); arrive(p, PSTEP()); await tick();
+    assert.deepStrictEqual([p.sendState().label, p.sendState().on], ['Nothing to send yet', false]); assert.ok(!/elsewhere|alex|jo on/.test(store[keyOf(BUILT)]), store[keyOf(BUILT)]);
+    p.type('D1', 'from here'); await tick(); await tick(); const link = JSON.stringify(linkOf(p)); p.copy(); await tick(); assert.strictEqual(p.sendState().label, 'Submit 1 change');
+    [link, copied[0]].forEach((x) => assert.ok(/from here/.test(x) && !/elsewhere|alex|jo on/.test(x), x)); assert.deepStrictEqual(Object.keys(linkOf(p).answers), ['SYS1', 'D1']);
+  });
+  await check('built in: a person\'s own from another browser is never over what this browser holds', async () => {
+    const { p } = await open2('#decisions', BUILT, { noStore: true }); p.type('C1', 'held here'); await tick(); const c1 = sayIn(p.card('c1')); assert.ok(!/sam elsewhere on C1/.test(c1) && p.shown('C1').note === 'held here');
+    assert.ok(/sam elsewhere on D1/.test(sayIn(p.card('d1')))); p.type('C1', ''); await tick(); assert.ok(!/sam elsewhere on C1/.test(sayIn(p.card('c1'))), 'cleared here is held too');
+    gen(p, 'mine'); await tick(); assert.ok(!/sam elsewhere in general/.test(sayIn(panelOf(p, 'comments'))));
+    const q = (await open2('#decisions', BUILT, { noStore: true, who: 'Alex' })).p; assert.ok(/Yours, from another browser: alex on C1/.test(sayIn(q.card('c1'))) && /Sam: sam elsewhere on C1/.test(sayIn(q.card('c1'))));
+  });
+  await check('built in: signed in, the store\'s record of a person replaces the built one whole', async () => {
+    const docs = { alex: { name: 'Alex', answers: stamped({ C1: a('Accept', 'alex now') }) } }, { p } = await open2('#mockup-helpers-2', BUILT, { docs }); arrive(p, PSTEP()); await tick();
+    const t = sayIn(panelOf(p, 'comments')), c1 = sayIn(p.card('c1')); assert.ok(/Alex: alex now/.test(c1) && !/alex on C1/.test(c1)); ['alex in general', 'alex on F1', 'alex marked', 'alex on the picture'].forEach((x) => assert.ok(!t.includes(x), x)); assert.ok(t.includes('jo on C1') && /Yours, from another browser/.test(t), t);
+  });
+  await check('built in: it is text, whatever it holds', async () => {
+    const { p } = await open2('#comments', BUILT, { noStore: true }); assert.ok(!panelOf(p, 'comments').find((e) => e.tagName === 'IMG' || e.tagName === 'B' && e.textContent === '').length && sayIn(panelOf(p, 'comments')).includes('alex in general <b>'));
+  });
+
+  // ---- saving pins ----
+  await check('saving: Submit\'s count, the store, Copy answers, Submit on GitHub and the Google link carry pins', async () => {
+    const docs = {}, copied = [], { p, store } = await marking({ docs, load: { clipboard: copied } }); tap(p, 70, 120); assert.strictEqual(p.sendState().label, 'Nothing to send yet', 'one with no words is nothing to send');
+    write(p, rowsOf(p)[0], 'Is this a button?\nSays who'); await tick(); const id = pinsOf(store, PINS, 'sam')[0]; assert.strictEqual(p.sendState().label, 'Submit 1 change'); p.copy(); await tick();
+    const lines = copied[0].split('\n'), i = lines.indexOf(id + '. Spot on Enter the numbers: Check and share'); assert.ok(i > 0, copied[0]); assert.deepStrictEqual(lines.slice(i + 1, i + 3), ['   Notes: Is this a button?', '          Says who']);
+    assert.strictEqual(copied[0].split('[~').length, 2, 'the packed line is in the DATA line only'); assert.ok(/^DATA /.test(lines.filter((l) => l.includes('[~'))[0]));
+    p.submit(); await tick(); await tick(); assert.deepStrictEqual(docs.sam.answers[id], { pick: '', note: draftOf(store, PINS, 'sam')[id].note, rev: 1 }); assert.deepStrictEqual([p.sendState().label, p.sendState().line], ['Nothing to send yet', 'Saved']);
+    const both = [], s2 = began(PINSBOTH, 'Sam'), q = await openDemo('#mockup-helpers-2', { page: PINSBOTH, store: s2, noStore: true, load: { clipboard: both } }); arrive(q, PSTEP()); q.press(markBtn(q.mock())); tap(q, 70, 120); write(q, rowsOf(q)[0], 'by link'); await tick(); await tick();
+    const id2 = pinsOf(s2, PINSBOTH, 'sam')[0], sentNote = draftOf(s2, PINSBOTH, 'sam')[id2].note; assert.strictEqual(linkOf(q).answers[id2].note, sentNote); q.submitGh(); await tick(); assert.ok(both[0].includes(JSON.stringify(sentNote))); assert.ok(draftOf(s2, PINSBOTH, 'sam')[id2].s > 0, 'and it is marked sent');
+  });
+  await check('saving: the pins of a person\'s other browser are kept by a Submit from this one', async () => {
+    const docs = crowd(), { p, store } = await atStep({ docs }); await tick(); p.press(markBtn(p.mock())); tap(p, 70, 120); write(p, rowOf(p, /Check and share/), 'second'); await tick(); p.submit(); await tick(); await tick();
+    assert.strictEqual(Object.keys(docs.sam.answers).filter(PR.isPin).length, 2); assert.strictEqual(docs.sam.answers.PQX1.note, crowd().sam.answers.PQX1.note);
+  });
+  await check('saving: letters that the saved answers hold from another browser are not taken', async () => {
+    const x = await marking(); tap(x.p, 70, 120); write(x.p, rowsOf(x.p)[0], 'a'); await tick(); const id = pinsOf(x.store, PINS, 'sam')[0], b = x.store['design-review-browser'];
+    const docs = { sam: { name: 'Sam', submittedAt: '2026-11-30T10:00:00.000Z', answers: stamped({ [id]: pinNote('theirs', 'helpers-3', '-', [1, 1]) }) } }, store = { ...began(PINS, 'Sam'), 'design-review-browser': b }, y = await marking({ docs, store }); await tick(); y.p.docKey('Escape'); y.p.press(markBtn(y.p.mock())); tap(y.p, 70, 120);
+    const mine = pinsOf(store, PINS, 'sam').filter((i) => i !== id); assert.strictEqual(mine.length, 1); assert.notStrictEqual(mine[0].slice(0, 3), id.slice(0, 3));
+  });
+  await check('saving: two tabs of one browser placing a pin get two numbers', async () => {
+    const store = began(PINS, 'Sam'), x = await atStep({ store }), y = await atStep({ store }); x.p.press(markBtn(x.p.mock())); y.p.press(markBtn(y.p.mock())); tap(x.p, 70, 120); tap(y.p, 220, 110); write(x.p, rowsOf(x.p)[0], 'one'); write(y.p, rowOf(y.p, /Cancel/), 'two'); await tick();
+    const ids = pinsOf(store, PINS, 'sam'); assert.deepStrictEqual(ids.map((i) => Number(i.slice(3))).sort(), [1, 2]); assert.deepStrictEqual(ids.map((i) => PR.pinRead(draftOf(store, PINS, 'sam')[i].note).words).sort(), ['one', 'two']);
+  });
+  // 4 cards and pictures, and pins up to n entries from other browsers, all saved.
+  const many = (n) => { const ans = { C1: a('Accept', ''), D1: a('', 'n'), F1: a('', 'n'), F2: a('', 'n') }; for (let i = 1; Object.keys(ans).length < n; i++) ans['P' + (i % 2 ? 'AB' : 'CD') + (100 + i)] = pinNote('w' + i, 'helpers-3', '-', [1, 1]); return { sam: { name: 'Sam', submittedAt: '2026-11-30T10:00:00.000Z', answers: stamped(ans) } }; };
+  await check('saving: over 199 entries every path sends only what changed, and marks only that as sent', async () => {
+    for (const [n, want] of [[199, 199], [205, 2]]) {
+      const docs = many(n), copied = [], store = began(PINSBOTH, 'Sam'), p = await openDemo('#decisions', { page: PINSBOTH, docs, store, load: { clipboard: copied } }); await tick(); p.type('D1', 'edited'); p.type('C1', 'edited too'); await tick(); await tick();
+      const count = (x) => Object.keys(x).length - 1, data = () => JSON.parse(/DATA \([^)]*\): (.*)/.exec(copied[copied.length - 1])[1]).answers; p.copy(); await tick(); p.submitGh(); await tick();
+      assert.deepStrictEqual(copied.map((t) => count(JSON.parse(/DATA \([^)]*\): (.*)/.exec(t)[1]).answers)), [want, want], String(n)); if (n > 199) { assert.deepStrictEqual(Object.keys(data()), ['SYS1', 'C1', 'D1']); assert.deepStrictEqual(Object.keys(linkOf(p).answers), ['SYS1', 'C1', 'D1']); }
+      assert.deepStrictEqual(Object.entries(draftOf(store, PINSBOTH, 'sam')).filter(([, e]) => e.s !== undefined).map(([id]) => id).sort(), ['C1', 'D1']);
+    }
+    const docs = many(205), { p } = await atStep({ docs }); await tick(); p.type('D1', 'edited'); p.submit(); await tick(); await tick(); assert.strictEqual(Object.keys(docs.sam.answers).length, 206, 'and the store keeps all of them'); assert.strictEqual(docs.sam.answers.D1.note, 'edited');
+  });
+  const fill = (n, size) => { const pins = {}; for (let i = 1; i <= n; i++) pins['PQX' + i] = { on: 'helpers-3', mark: '-', box: [1, 1], hash: SEEN['helpers-3'], words: 'w'.repeat(size) }; return pins; };
+  const noisy = (n, size) => { let x = 7, out = fill(n, 1); Object.keys(out).forEach((k) => { let t = ''; while (t.length < size) { x = (x * 1103515245 + 12345) % 2147483648; t += String.fromCharCode(33 + (x >> 8) % 90); } out[k].words = t; }); return out; };
+  const gline = async (store, docs, noStore) => { const p = await openDemo('#decisions', { page: PINSBOTH, store, docs: docs || {}, noStore, load: { gzip: true } }); for (let i = 0; i < 8; i++) await tick(); return p; };
+  await check('saving: the page says how full the Google link is from 6,000 of 7,000 characters, and over it Submit to Google is off', async () => {
+    const at = {}; for (let size = 300; size <= 1000; size += 10) { const p = await gline(withPin(PINSBOTH, 'Sam', noisy(8, size)), {}, true), n = Number(p.submitEl().attrs['data-link-length']), s = p.sendState(); const zone = n > 7000 ? 'over' : n >= 6000 ? 'near' : 'under'; if (at[zone]) continue; at[zone] = 1;
+      if (zone === 'under') assert.ok(s.on && !/full/.test(s.line), n + s.line); if (zone === 'near') assert.ok(s.on && s.line.includes('The Google link is ' + Math.floor(n / 70) + '% full.'), n + s.line);
+      if (zone === 'over') { assert.ok(!s.on && /Too long to send this way\. Use Submit on GitHub, or Copy answers\./.test(s.line), n + s.line); assert.ok(p.gh.attrs['aria-disabled'] !== 'true', 'Submit on GitHub is on'); } }
+    assert.deepStrictEqual(Object.keys(at).sort(), ['near', 'over', 'under']);
+  });
+  await check('saving: the page says how full the saved answers are from 40,000 of 45,000 characters, and over it Submit to Google is off', async () => {
+    const docs = (n) => { const ans = {}; for (let i = 1; i <= n; i++) ans['PAB' + i] = pinNote('w'.repeat(960), 'helpers-3', '-', [1, 1]); return { sam: { name: 'Sam', submittedAt: '2026-11-30T10:00:00.000Z', answers: stamped(ans) } }; };
+    for (const [n, zone] of [[35, 'under'], [40, 'near'], [46, 'over']]) { const store = began(PINSBOTH, 'Sam'), d = docs(n), p = await gline(store, d); p.type('D1', 'one more'); await tick(); await tick(); await tick(); const s = p.sendState();
+      if (zone === 'under') assert.ok(s.on && !/%/.test(s.line), s.line); if (zone === 'near') assert.ok(s.on && /Your saved answers fill [0-9]+% of what Google can save\./.test(s.line), s.line);
+      if (zone === 'over') { assert.ok(!s.on && /more than Google can save\. Use Submit on GitHub, or Copy answers\./.test(s.line), s.line); assert.ok(p.gh.attrs['aria-disabled'] !== 'true'); assert.strictEqual(pinsOf(store, PINSBOTH, 'sam').length, n, 'nothing is dropped'); } }
+  });
+  await check('saving: a page without pins keeps Submit on at a link that is too long, as before', async () => {
+    const store = began(BOTH, 'Sam', { drafts: { sam: { C1: { pick: '', note: Object.values(noisy(1, 3900))[0].words, rev: 1, t: 1790000000000, u: true }, D1: { pick: '', note: Object.values(noisy(1, 3990))[0].words.split('').reverse().join(''), rev: 1, t: 1790000000000, u: true } } } }), p = load({}, store, BOTH, '#decisions', true); for (let i = 0; i < 8; i++) await tick();
+    if (Number(p.submitEl().attrs['data-link-length']) > 7000) assert.ok(p.sendState().on);
+  });
+  await check('saving: a pin that was set aside is said to its author, with the words to copy', async () => {
+    const d = JSON.parse(PINS.DATA); d.aside = { sam: ['PQX3', 'PQX4', 'PQX9'] }; const page = { DATA: JSON.stringify(d), CODE: PINS.CODE }, store = withPin(PINS, 'Sam', { PQX3: { on: 'helpers-2', mark: '-', box: [1, 1], hash: SEEN['helpers-2'], words: 'readable <b>' } }), st = kept(store, PINS); st.drafts.sam.PQX4 = { pick: '', note: 'broken words\n[~helpers-2 oops]', rev: 1, t: 1790000000000, u: true }; store[keyOf(PINS)] = JSON.stringify(st);
+    const p = await openDemo('#decisions', { page, store }), said_ = seenBy(p.app, 'pin-aside'); assert.strictEqual(said_.length, 1); const t = sayIn(said_[0]); assert.strictEqual(t.split("This note couldn't be saved. Copy it and mark the spot again.").length, 3, t); assert.ok(t.includes('readable <b>') && t.includes('broken words') && !/\[~/.test(t), t);
+    assert.ok(by(said_[0], 'pin-words').every((e) => e.tagName === 'P'), 'in text that can be selected');
+    p.press(said_[0].find((e) => e.tagName === 'BUTTON')[1]); assert.ok(!/broken words/.test(sayIn(p.app))); p.setName('Alex'); await tick(); assert.strictEqual(seenBy(p.app, 'pin-aside').length, 0);
+    const q = await openPins('#decisions', { store: withPin(PINS, 'Sam', { PQX3: { on: 'helpers-2', mark: '-', box: [1, 1], hash: SEEN['helpers-2'] } }) }); assert.strictEqual(seenBy(q.app, 'pin-aside').length, 0);
+  });
+  // The viewer's update hook, as the mock-up uses it: the page is given back what it handed over.
+  const hook = () => { const h = { snapshot: (f) => { h.take = f; } }; return h; };
+  await check('republish: the open pin, its words and the cursor come back, on a step and on a picture', async () => {
+    const store = began(PINS, 'Sam'), h1 = hook(), p = await openPins('#mockup-helpers-2', { store, load: { hot: h1 } }); arrive(p, PSTEP()); p.press(markBtn(p.mock())); tap(p, 70, 120); const box = boxOf(rowsOf(p)[0]); write(p, rowsOf(p)[0], 'half a sen '); Object.assign(box, { selectionStart: 4, selectionEnd: 6 }); await tick(); const hand = JSON.parse(JSON.stringify(h1.take()));
+    active = null; const q = await openPins('#mockup-helpers-2', { store, load: { hot: { snapshot() {}, data: hand } } }), b2 = boxOf(rowsOf(q)[0]); assert.deepStrictEqual([q.active() === b2, b2.value, b2.selectionStart, b2.selectionEnd, rowsOf(q).length], [true, 'half a sen ', 4, 6, 1]);
+    arrive(q, PSTEP()); assert.strictEqual(q.active(), b2, 'and the frame\'s load leaves the cursor there'); write(q, rowsOf(q)[0], 'half a sentence'); await tick(); assert.strictEqual(pinsOf(store, PINS, 'sam').length, 1);
+    for (const page of [PINS, PINSHOTS]) { const s2 = began(page, 'Sam'), h2 = hook(), x = await openDemo('#screen-F2', { page, store: s2, load: { hot: h2 } }); Object.assign(layer(x), { clientWidth: 1000, clientHeight: 500 }); x.press(markBtn(shot(x, 'F2'))); tap(x, 10, 10); const d2 = JSON.parse(JSON.stringify(h2.take())); active = null;
+      let ready; const y = await openDemo('#screen-F2', { page, store: s2, load: { hot: { snapshot() {}, ready: (f) => { ready = f; } } } }); ready(d2); assert.deepStrictEqual([y.selected(), y.shownScreens(), y.active() === boxOf(rowsOf(y)[0])], ['screens', ['screen-F2'], true], 'one with no words yet comes back too'); }
+  });
+  await check('republish: where browser storage keeps nothing, the words come back from the hand-over', async () => {
+    const h1 = hook(), p = await openPins('#mockup-helpers-2', { store: {}, load: { hot: h1, blockStorage: true } }); p.esc(); arrive(p, PSTEP()); p.press(markBtn(p.mock())); tap(p, 70, 120); write(p, rowsOf(p)[0], 'kept by hand'); const hand = JSON.parse(JSON.stringify(h1.take())); active = null;
+    const q = await openPins('#mockup-helpers-2', { store: {}, load: { hot: { snapshot() {}, data: hand }, blockStorage: true } }); assert.deepStrictEqual([rowsOf(q).length, boxOf(rowsOf(q)[0]).value], [1, 'kept by hand']);
+  });
+  await check('republish: a hand-over that is not one, or is another name\'s, changes nothing', async () => {
+    for (const pin of [null, 7, [], { id: 'C1' }, { id: 'PQX1' }, { id: 'PQX1', name: 'alex', at: { on: 'helpers-2', mark: '-', box: [1, 1], rev: 1, hash: '00000000', to: '' }, words: 'x' }, { id: 'PQX1', name: 'sam', at: { on: '<img>', mark: '-', box: [1, 1], rev: 1, hash: '00000000', to: '' }, words: 'x' }]) {
+      const store = began(PINS, 'Sam'), p = await openPins('#mockup-helpers-2', { store, load: { hot: { snapshot() {}, data: { tab: 'mockup', step: '', pin } } } }); assert.deepStrictEqual(pinsOf(store, PINS, 'sam'), [], JSON.stringify(pin)); assert.ok(!seenBy(p.app, 'pin-row').length); }
+  });
+  await check('pins: the spots, the counter and the ids made are in no answer', async () => {
+    const docs = {}, copied = [], { p } = await marking({ docs, load: { clipboard: copied } }); tap(p, 70, 120); write(p, rowsOf(p)[0], 'x'); await tick(); p.copy(); p.submit(); await tick(); await tick(); [JSON.stringify(docs), copied[0]].forEach((t) => assert.ok(!/pinN|pinsMade|"at"/.test(t), t));
   });
 
 

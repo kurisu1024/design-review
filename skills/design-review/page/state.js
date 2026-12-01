@@ -145,7 +145,8 @@ function joinBegun(a, b) {
 
 /**
  * The names of the people who left a pick or a note on this id, in the order of people. SYS1 holds only times and is
- * never an answer, and a record with only a time for the id has nothing there. docs is each person's saved record by slug.
+ * never an answer, and a record with only a time for the id has nothing there. An entry with picked has a pick that was
+ * left out of the page. docs is each person's saved record by slug.
  */
 function whoLeft(id, people, docs) {
   var names = [], has = Object.prototype.hasOwnProperty;
@@ -153,7 +154,7 @@ function whoLeft(id, people, docs) {
   for (var i = 0; i < people.length; i++) {
     var doc = docs && has.call(docs, people[i].slug) ? docs[people[i].slug] : null;
     var ans = doc && doc.answers && typeof doc.answers === 'object' && has.call(doc.answers, id) ? doc.answers[id] : null;
-    if (ans && ((typeof ans.pick === 'string' && ans.pick) || (typeof ans.note === 'string' && ans.note))) names.push(people[i].name);
+    if (ans && ((typeof ans.pick === 'string' && ans.pick) || (typeof ans.note === 'string' && ans.note) || ans.picked === true)) names.push(people[i].name);
   }
   return names;
 }
@@ -170,7 +171,7 @@ function route(hash, known, defaultTab) {
   try { id = decodeURIComponent(id); } catch (e) {}
   tabs[defaultTab] = true;
   for (var k in known) if (has.call(known, k)) tabs[known[k]] = true;
-  if ((id === 'start' || id === 'decisions' || id === 'screens' || id === 'mockup') && tabs[id] === true) return { tab: id, target: '' };
+  if ((id === 'start' || id === 'decisions' || id === 'screens' || id === 'mockup' || id === 'comments') && tabs[id] === true) return { tab: id, target: '' };
   if (id && known && has.call(known, id)) return { tab: known[id], target: id };
   // A step of the mock-up. Whether it is still there is the page's to say.
   var step = /^mockup(-(.+))$/.exec(id);
