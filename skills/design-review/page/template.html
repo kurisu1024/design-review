@@ -484,15 +484,15 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // Whether this person's answers shown here are the reviewer's own, from another browser, and whether this browser holds
   // its own copy of an id, a cleared one too: that one counts then.
   function elsewhere(s){/*built{*/if(s&&s===current&&!mergeHas(shared,s)&&mergeHas(D.built,s))return true;/*}built*/return false}
-  /*built{*/// local.knew: per name, the latest time of each note that this browser sent, or held with the same words as the one built
-  // in. One built in from then or before is this browser's own, and an edit of it here replaces nothing of another's.
-  function joinKnew(a,b){var out={};[a,b].forEach(function(k){if(k&&typeof k==='object')Object.keys(k).forEach(function(n){if(!k[n]||typeof k[n]!=='object')return;var to=mergeHas(out,n)?out[n]:(out[n]={});Object.keys(k[n]).forEach(function(id){var t=k[n][id];if(typeof t==='number'&&!(mergeHas(to,id)&&to[id]>=t))to[id]=t})})});return out}
-  function knewAt(n,id){return local.knew&&mergeHas(local.knew,n)&&mergeHas(local.knew[n],id)?local.knew[n][id]:0}
-  function know(n,id,t){if(!(t>knewAt(n,id)))return false;var k={};k[n]={};k[n][id]=t;local.knew=joinKnew(local.knew,k);return true}
+  /*built{*/// local.knew: per name, the times of each note that this browser sent, or held with the same words as the one built in
+  // (the last 40). One built in with such a time is this browser's own, and an edit of it here replaces nothing of another's.
+  function joinKnew(a,b){var out={};[a,b].forEach(function(k){if(k&&typeof k==='object')Object.keys(k).forEach(function(n){if(!k[n]||typeof k[n]!=='object')return;var to=mergeHas(out,n)?out[n]:(out[n]={});Object.keys(k[n]).forEach(function(id){if(!Array.isArray(k[n][id]))return;var l=mergeHas(to,id)?to[id]:[];k[n][id].forEach(function(t){if(typeof t==='number'&&t>0&&l.indexOf(t)<0)l.push(t)});l.sort(function(x,y){return x-y});if(l.length)to[id]=l.slice(-40)})})});return out}
+  function knew(n,id,t){return !!local.knew&&mergeHas(local.knew,n)&&mergeHas(local.knew[n],id)&&Array.isArray(local.knew[n][id])&&local.knew[n][id].indexOf(t)>=0}
+  function know(n,id,t){if(!(t>0)||knew(n,id,t))return false;var k={};k[n]={};k[n][id]=[t];local.knew=joinKnew(local.knew,k);return true}
   function knowBuilt(){if(!elsewhere(current))return;var ans=D.built[current].answers,d=draft(),any=false;Object.keys(ans).forEach(function(id){var e=mergeHas(d,id)?d[id]:null;if(e&&holds(id)&&ans[id].note&&e.note===ans[id].note&&know(current,id,ans[id].t))any=true});if(any)save()}
   /*}built*/// Whether a person's note shown here is left out: the reviewer's own from another browser, when this browser holds the same
   // words, or an edit of them.
-  function leftOut(far,id,a){var e=draft()[id];if(!far)return false;/*built{*/if(a.t>0&&knewAt(current,id)>=a.t)return true;/*}built*/return holds(id)&&!!e&&e.note===a.note}
+  function leftOut(far,id,a){var e=draft()[id];if(!far)return false;/*built{*/if(knew(current,id,a.t))return true;/*}built*/return holds(id)&&!!e&&e.note===a.note}
   function holds(id){var e=draft()[id];return !!e&&(mergeHas(e,'t')||mergeHasContent(e))}
   function people(){var seen={},out=[],docs=docsNow();(D.reviewers||[]).forEach(function(n){var s=slug(n);if(s&&!seen[s]){seen[s]=1;out.push({slug:s,name:n,counts:partOf(D,n).asks!=='screens'})}});
     Object.keys(docs).forEach(function(s){if(!seen[s]){seen[s]=1;out.push({slug:s,name:docs[s].name||s,counts:true})}});return out}

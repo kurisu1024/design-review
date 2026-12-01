@@ -307,6 +307,7 @@ node "$b" round "$tmp/bl.json" "$tmp/bl" -o "$tmp/bl.md" >"$tmp/bl.out" 2>&1
 ok "round hidden: RESULT has no counts" '[ "$(tail -1 "$tmp/bl.out")" = "RESULT: OPEN hidden=1 cards=2" ]'
 ok "round hidden: no pick, and no Not agreed" '! grep -qi "Keep as designed\|whatever\|Discuss\|agreed" "$tmp/bl.out" "$tmp/bl.md"'
 ok "round hidden: it says so, and who has submitted" 'grep -qF "Picks are hidden until Alex and Sam have both submitted, or the review'"'"'s owner shows them." "$tmp/bl.out" && grep -q "^Submitted: Alex (2026-01-01T10:00:00.000Z), Kim (no time recorded).$" "$tmp/bl.out" && grep -q "^Not submitted yet: Sam.$" "$tmp/bl.out"'
+ok "round hidden: a name in its table names nobody and holds no markup" 'jq -n "{name:\"@octo <b>x</b>\",answers:{D1:{pick:\"x\",note:\"n\",rev:1}}}" >"$tmp/bl/reviewers/octo.json"; node "$b" round "$tmp/bl.json" "$tmp/bl" >"$tmp/oc.out" 2>&1; rm "$tmp/bl/reviewers/octo.json"; grep -q "Waiting on .*@<!-- -->octo &lt;b>x&lt;/b>" "$tmp/oc.out" && ! sed "/^### /,\$d" "$tmp/oc.out" | grep "^|\|^Submitted" | grep -q "@octo\|<b>" && grep -q "^Submitted: .*@<!-- -->octo" "$tmp/oc.out"'
 ok "round hidden: each card says who has no pick on it" 'grep -q "^| C1 | .* | Waiting on Sam |$" "$tmp/bl.out"'
 ok "round hidden: the card notes are there" 'grep -qF -- "- **C1, Alex:** alex says" "$tmp/bl.out" && grep -qF -- "- **D1, Alex:** Behind a flag anyway." "$tmp/bl.out"'
 ok "round hidden: the file is the same" '[ "$(sed 1,2d "$tmp/bl.md")" = "$(sed "/^Wrote /d;/^RESULT/d" "$tmp/bl.out")" ]'

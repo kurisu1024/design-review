@@ -548,9 +548,9 @@ function round(a) {
   if (hidden) {
     const decide = counting.filter((p) => d.reviewers.includes(p.name)), has = (p) => hasSubmitted(cards, docs[p.slug]);
     out.push(`**Picks are hidden until ${waitsFor(decide.map((p) => p.name))}, or the review's owner shows them.**`, '');
-    out.push(`Submitted: ${people.filter(has).map((p) => `${p.name} (${docs[p.slug].submittedAt || 'no time recorded'}${docs[p.slug].enteredBy ? `, entered by ${docs[p.slug].enteredBy}` : ''})`).join(', ') || 'nobody yet'}.`);
+    out.push(`Submitted: ${people.filter(has).map((p) => `${oneLine(p.name)} (${docs[p.slug].submittedAt || 'no time recorded'}${docs[p.slug].enteredBy ? `, entered by ${docs[p.slug].enteredBy}` : ''})`).join(', ') || 'nobody yet'}.`);
     if (decide.some((p) => !has(p))) out.push(`Not submitted yet: ${decide.filter((p) => !has(p)).map((p) => p.name).join(', ')}.`);
-    out.push('', mdTable({ columns: ['Card', 'Title', 'Status'], rows: cards.map((c) => { const left = counting.filter((p) => !docs[p.slug]?.answers?.[c.id]?.pick).map((p) => p.name); return [c.id, c.title, left.length ? `Waiting on ${left.join(', ')}` : 'Answered']; }) }), '');
+    out.push('', mdTable({ columns: ['Card', 'Title', 'Status'], rows: cards.map((c) => { const left = counting.filter((p) => !docs[p.slug]?.answers?.[c.id]?.pick).map((p) => p.name); return [c.id, c.title, left.length ? `Waiting on ${left.map(oneLine).join(', ')}` : 'Answered']; }) }), '');
     open.length = 0;
   } else {
   out.push(done ? `**All ${cards.length} cards are agreed.**` : `**${n.agreed} of ${cards.length} agreed, ${n.open} not agreed, ${n.waiting} waiting${waitingOn.size ? ` on ${[...waitingOn].join(', ')}` : ''}.**`, '');
