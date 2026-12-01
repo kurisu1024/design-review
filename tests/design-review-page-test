@@ -1,0 +1,324 @@
+#!/usr/bin/env bash
+# Tests the page's draft (skills/design-review/page/draft.js): edit times, what the page sends, how a draft takes in
+# the saved answers and another tab's copy. Then that the built page carries draft.js and merge.js, and that its
+# script parses with and without each optional part.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+b="$PWD/skills/design-review/page/build.mjs"; ex="$PWD/skills/design-review/page/review.example.json"; pg="$PWD/skills/design-review/page"
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+bad=0
+ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
+script_of(){ node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8").match(/<script>([\s\S]*?)<\/script>/);if(!s)process.exit(1);process.stdout.write(s[1])' "$1"; }
+parses(){ script_of "$1" >"$tmp/page.js" && node --check "$tmp/page.js"; }
+
+ok "page/draft.js exists" '[ -f "$pg/draft.js" ]'
+
+# ---- draft.js, in node. Each miss prints FAIL <what>. ----
+node - "$pg/merge.js" "$pg/draft.js" >"$tmp/draft.out" 2>&1 <<'JS'
+const fs = require('fs'), assert = require('assert');
+const src = fs.readFileSync(process.argv[2], 'utf8') + '\n' + fs.readFileSync(process.argv[3], 'utf8');
+const L = new Function(src + '\nreturn { mergeAnswers: mergeAnswers, readTimes: readTimes, stamp: stamp, editEntry: editEntry, draftAnswers: draftAnswers, adopt: adopt, joinDrafts: joinDrafts, shouldAdopt: shouldAdopt, longNotes: longNotes, draftHideOldPick: draftHideOldPick, MERGE_TIME_MAX: MERGE_TIME_MAX, nameEvent: typeof nameEvent === "function" ? nameEvent : undefined, joinStoredDrafts: typeof joinStoredDrafts === "function" ? joinStoredDrafts : undefined };')();
+let failed = 0;
+const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } };
+const T = 1790000000000, IDS = ['C1', 'D1', 'F1'];
+
+check('stamp moves past the previous time', () => assert.strictEqual(L.stamp(5000, 1000), 5001));
+check('stamp takes now when it is later', () => assert.strictEqual(L.stamp(0, 1000), 1000));
+check('stamp is clamped to the largest time', () => assert.strictEqual(L.stamp(L.MERGE_TIME_MAX, 1000), L.MERGE_TIME_MAX));
+check('a cached snapshot is not adopted', () => assert.strictEqual(L.shouldAdopt({ fromCache: true, hasPendingWrites: false }), false));
+check('a snapshot with this page\'s own pending write is not adopted', () => assert.strictEqual(L.shouldAdopt({ fromCache: false, hasPendingWrites: true }), false));
+check('a confirmed snapshot is adopted', () => assert.strictEqual(L.shouldAdopt({ fromCache: false, hasPendingWrites: false }), true));
+
+// An untouched card gets no time: absent equals empty at the card's current version, and so does an empty entry for
+// an older version (R2). Only a real change gets a time and u.
+check('an untouched card gets no time', () => {
+  const e = L.editEntry(undefined, { pick: '', note: '', rev: 1 }, T);
+  assert.ok(!('t' in e) && !('u' in e), JSON.stringify(e));
+});
+check('a raised version alone is no edit while there is no pick', () => {
+  const old = { pick: '', note: '', rev: 1 };
+  assert.strictEqual(L.editEntry(old, { pick: '', note: '', rev: 2 }, T), old);
+  const noted = { pick: '', note: 'x', rev: 1, t: T - 5 };
+  assert.strictEqual(L.editEntry(noted, { pick: '', note: 'x', rev: 2 }, T), noted);
+});
+check('a pick is an edit, stamped past the old time, and unsent', () => {
+  const e = L.editEntry({ pick: '', note: '', rev: 1, t: T + 50 }, { pick: 'A', note: '', rev: 1 }, T);
+  assert.deepStrictEqual(e, { pick: 'A', note: '', rev: 1, t: T + 51, u: true });
+});
+check('an unchanged entry keeps its time', () => {
+  const old = { pick: 'A', note: 'n', rev: 1, t: T - 9 };
+  assert.strictEqual(L.editEntry(old, { pick: 'A', note: 'n', rev: 1 }, T), old);
+});
+
+// The second browser touched only D1. What it sends mentions only D1, and merging it into the first browser's saved
+// answers never clears C1. Before this, every card was written on any change.
+check('a second browser that touched only D1 sends only D1', () => {
+  const d = {};
+  d.C1 = L.editEntry(d.C1, { pick: '', note: '', rev: 1 }, T + 100);
+  d.D1 = L.editEntry(d.D1, { pick: 'B', note: '', rev: 1 }, T + 100);
+  d.F1 = L.editEntry(d.F1, { pick: '', note: '', rev: 1 }, T + 100);
+  const sent = L.draftAnswers(d, IDS, 'bbbbbbb');
+  assert.deepStrictEqual(Object.keys(sent), ['SYS1', 'D1']);
+  assert.deepStrictEqual(L.readTimes(sent).times, { D1: T + 100 });
+  const saved = { SYS1: { pick: '', note: 'times1 aaaaaaa C1:' + (T + 10).toString(36), rev: 1 }, C1: { pick: 'A', note: '', rev: 1 } };
+  const merged = L.mergeAnswers(saved, sent, 0);
+  assert.deepStrictEqual([merged.C1, merged.D1], [{ pick: 'A', note: '', rev: 1 }, { pick: 'B', note: '', rev: 1 }]);
+});
+check('draftAnswers puts SYS1 first and leaves out ids that are not on the review', () => {
+  const d = { X9: { pick: 'A', note: '', rev: 1, t: T + 1, u: true }, D1: { pick: 'B', note: '', rev: 1, t: T + 2, u: true }, C1: { pick: '', note: 'see', rev: 1, t: T + 3, u: true } };
+  const sent = L.draftAnswers(d, IDS, 'bbbbbbb');
+  assert.deepStrictEqual(Object.keys(sent), ['SYS1', 'C1', 'D1']);
+  assert.strictEqual(sent.SYS1.note, 'times1 bbbbbbb C1:' + (T + 3).toString(36) + ' D1:' + (T + 2).toString(36));
+  assert.deepStrictEqual(sent.C1, { pick: '', note: 'see', rev: 1 });
+});
+check('draftAnswers is {} when nothing has content or a time', () => {
+  assert.deepStrictEqual(L.draftAnswers({ C1: { pick: '', note: '', rev: 1 } }, IDS, 'bbbbbbb'), {});
+  assert.deepStrictEqual(L.draftAnswers({}, IDS, 'bbbbbbb'), {});
+});
+check('a cleared pick is sent as a time with no answer', () => {
+  const sent = L.draftAnswers({ C1: { pick: '', note: '', rev: 1, t: T + 7, u: true } }, IDS, 'bbbbbbb');
+  assert.deepStrictEqual(Object.keys(sent), ['SYS1']);
+  assert.deepStrictEqual(L.readTimes(sent).times, { C1: T + 7 });
+});
+
+// A hidden pick is not a clear: the card's version rose, so the pick is hidden and must be made again. It keeps its
+// time, gets no new one, and so ties with the saved pick, which wins as the side with content.
+check('a hidden pick gets no new time until the person picks again', () => {
+  const d = { C1: { pick: 'A', note: '', rev: 1, t: T + 100 } };
+  L.draftHideOldPick(d.C1, 2, ['A', 'B']);
+  assert.deepStrictEqual(d.C1, { pick: '', note: '', rev: 2, t: T + 100, stale: true });
+  const same = L.editEntry(d.C1, { pick: '', note: '', rev: 2, stale: true }, T + 500);
+  assert.strictEqual(same, d.C1);
+  const saved = { SYS1: { pick: '', note: 'times1 aaaaaaa C1:' + (T + 100).toString(36), rev: 1 }, C1: { pick: 'A', note: '', rev: 1 } };
+  assert.deepStrictEqual(L.mergeAnswers(saved, L.draftAnswers(d, IDS, 'bbbbbbb'), 0).C1, { pick: 'A', note: '', rev: 1 });
+  const picked = L.editEntry(d.C1, { pick: 'B', note: '', rev: 2 }, T + 500);
+  assert.deepStrictEqual(picked, { pick: 'B', note: '', rev: 2, t: T + 500, u: true });
+});
+check('a pick for an option that is gone is hidden too, and a current one is not', () => {
+  const gone = { pick: 'Z', note: '', rev: 1, t: T };
+  L.draftHideOldPick(gone, 1, ['A', 'B']);
+  assert.strictEqual(gone.pick, '');
+  const fine = { pick: 'A', note: '', rev: 1, t: T };
+  L.draftHideOldPick(fine, 1, ['A', 'B']);
+  assert.deepStrictEqual(fine, { pick: 'A', note: '', rev: 1, t: T });
+});
+
+// adopt: the saved answers meet this browser's draft.
+const sys = (times) => ({ pick: '', note: 'times1 aaaaaaa ' + Object.keys(times).sort().map((k) => k + ':' + times[k].toString(36)).join(' '), rev: 1 });
+check('adopt: a newer saved note beats an unsent local one, and the local text is kept to show', () => {
+  const draft = { C1: { pick: '', note: 'mine', rev: 1, t: T + 100, u: true } };
+  const saved = { SYS1: sys({ C1: T + 200 }), C1: { pick: '', note: 'theirs', rev: 1 } };
+  const r = L.adopt(draft, saved, IDS);
+  assert.deepStrictEqual(r.draft.C1, { pick: '', note: 'theirs', rev: 1, t: T + 200 });
+  assert.deepStrictEqual(r.replaced, [{ id: 'C1', note: 'mine' }]);
+  assert.deepStrictEqual(draft.C1, { pick: '', note: 'mine', rev: 1, t: T + 100, u: true }, 'the draft passed in is not changed');
+});
+check('adopt: a newer unsent entry stays unsent', () => {
+  const draft = { C1: { pick: 'B', note: '', rev: 1, t: T + 300, u: true } };
+  const r = L.adopt(draft, { SYS1: sys({ C1: T + 200 }), C1: { pick: 'A', note: '', rev: 1 } }, IDS);
+  assert.deepStrictEqual(r.draft.C1, draft.C1);
+  assert.deepStrictEqual(r.replaced, []);
+});
+// R15: an unsent entry equal to the saved one keeps its own later time and stays unsent. It takes the saved time only
+// when its own is not later.
+check('adopt: an unsent entry equal to the saved one keeps its later time and stays unsent (R15)', () => {
+  const later = { pick: 'A', note: '', rev: 1, t: T + 300, u: true };
+  const r = L.adopt({ C1: { ...later } }, { SYS1: sys({ C1: T + 200 }), C1: { pick: 'A', note: '', rev: 1 } }, IDS);
+  assert.deepStrictEqual(r.draft.C1, later);
+  assert.deepStrictEqual(r.replaced, []);
+});
+check('adopt: an unsent entry equal to the saved one and not later takes the saved time and is no longer unsent', () => {
+  for (const t of [T + 100, T + 200]) {
+    const r = L.adopt({ C1: { pick: 'A', note: '', rev: 1, t: t, u: true } }, { SYS1: sys({ C1: T + 200 }), C1: { pick: 'A', note: '', rev: 1 } }, IDS);
+    assert.deepStrictEqual(r.draft.C1, { pick: 'A', note: '', rev: 1, t: T + 200 }, 'own time ' + (t - T));
+  }
+});
+// The final review's sequence (I2): one person, a phone and a laptop on one store. The last edit is the laptop's B.
+check('phone and laptop: the last edit wins even when it lands on the saved answer (R15)', () => {
+  let saved = { SYS1: sys({ F1: T + 187 }), F1: { pick: 'B', note: '', rev: 1 } };
+  let phone = { F1: { pick: 'B', note: '', rev: 1, t: T + 187 } };                       // the phone saved B at 187
+  phone.F1 = L.editEntry(phone.F1, { pick: 'C', note: '', rev: 1 }, T + 204);              // then C at 204, not sent
+  let laptop = { F1: { pick: 'A', note: '', rev: 1, t: T + 100 } };                       // the laptop held an older state
+  laptop.F1 = L.editEntry(laptop.F1, { pick: 'B', note: '', rev: 1 }, T + 354);            // B at 354: the last edit
+  laptop = L.adopt(laptop, saved, IDS).draft;                                               // a snapshot reaches the laptop
+  assert.deepStrictEqual(laptop.F1, { pick: 'B', note: '', rev: 1, t: T + 354, u: true }, 'the laptop\'s B stays unsent');
+  saved = L.mergeAnswers(saved, L.draftAnswers(phone, IDS, 'ppppppp'), 0);                 // the phone submits C
+  assert.strictEqual(saved.F1.pick, 'C');
+  laptop = L.adopt(laptop, saved, IDS).draft;                                               // the laptop hears of it
+  saved = L.mergeAnswers(saved, L.draftAnswers(laptop, IDS, 'lllllll'), 0);                // and submits
+  assert.strictEqual(saved.F1.pick, 'B');
+});
+check('adopt: with no saved document every entry with content is kept and marked unsent', () => {
+  const draft = { C1: { pick: 'A', note: '', rev: 1, t: T }, D1: { pick: '', note: '', rev: 1 }, F1: { pick: '', note: 'old page', rev: 1 } };
+  const r = L.adopt(draft, null, IDS);
+  assert.deepStrictEqual(r.draft, { C1: { pick: 'A', note: '', rev: 1, t: T, u: true }, D1: { pick: '', note: '', rev: 1 }, F1: { pick: '', note: 'old page', rev: 1, u: true } });
+});
+check('adopt: an untimed saved answer is kept with t 0 and is not unsent (R3)', () => {
+  const r = L.adopt({}, { C1: { pick: 'A', note: '', rev: 1 } }, IDS);
+  assert.deepStrictEqual(r.draft.C1, { pick: 'A', note: '', rev: 1, t: 0 });
+});
+check('adopt: a 0.3.0 entry counts as unsent and wins over an untimed saved answer', () => {
+  const r = L.adopt({ C1: { pick: 'B', note: '', rev: 1 } }, { C1: { pick: 'A', note: '', rev: 1 } }, IDS);
+  assert.deepStrictEqual(r.draft.C1, { pick: 'B', note: '', rev: 1 });
+});
+check('adopt: a seen entry the saved record no longer mentions is kept and marked unsent (R4)', () => {
+  const r = L.adopt({ C1: { pick: 'A', note: '', rev: 1, t: T } }, { SYS1: sys({ D1: T }), D1: { pick: 'B', note: '', rev: 1 } }, IDS);
+  assert.deepStrictEqual(r.draft.C1, { pick: 'A', note: '', rev: 1, t: T, u: true });
+  assert.deepStrictEqual(r.draft.D1, { pick: 'B', note: '', rev: 1, t: T });
+});
+// R12: the store has no transactions. Two browsers of one reviewer both saw C1 X@100. A saved C1 Y@200; B then wrote
+// its merge, still holding C1 X@100, over A's write. A's seen Y@200 is later than the saved time, so it is kept and
+// marked unsent, never silently reverted.
+check('adopt: a seen entry later than the saved one is kept and marked unsent (R12)', () => {
+  const r = L.adopt({ C1: { pick: 'Y', note: '', rev: 1, t: T + 200 } }, { SYS1: sys({ C1: T + 100, D1: T + 150 }), C1: { pick: 'X', note: '', rev: 1 }, D1: { pick: 'B', note: '', rev: 1 } }, IDS);
+  assert.deepStrictEqual(r.draft.C1, { pick: 'Y', note: '', rev: 1, t: T + 200, u: true });
+  assert.deepStrictEqual(r.draft.D1, { pick: 'B', note: '', rev: 1, t: T + 150 });
+  const clear = L.adopt({ C1: { pick: '', note: '', rev: 1, t: T + 200 } }, { SYS1: sys({ C1: T + 100 }), C1: { pick: 'X', note: '', rev: 1 } }, IDS);
+  assert.deepStrictEqual(clear.draft.C1, { pick: '', note: '', rev: 1, t: T + 200, u: true }, 'a later seen clear is kept too');
+});
+check('adopt: saved answers without SYS1 replace seen entries, whatever their time (Decision 4)', () => {
+  const r = L.adopt({ C1: { pick: 'Y', note: '', rev: 1, t: T + 200 } }, { C1: { pick: 'X', note: '', rev: 1 } }, IDS);
+  assert.deepStrictEqual(r.draft.C1, { pick: 'X', note: '', rev: 1, t: 0 });
+});
+check('adopt: a saved clear replaces a seen pick', () => {
+  const r = L.adopt({ C1: { pick: 'A', note: '', rev: 1, t: T } }, { SYS1: sys({ C1: T + 5 }) }, IDS);
+  assert.deepStrictEqual(r.draft.C1, { pick: '', note: '', rev: 1, t: T + 5 });
+});
+
+// Two tabs of one browser (Review Focus 1): both start from one stored copy, A edits C1, B edits D1. Neither is lost.
+check('two tabs: joinDrafts keeps both edits', () => {
+  const stored = { C1: { pick: 'A', note: '', rev: 1, t: T }, D1: { pick: '', note: '', rev: 1 } };
+  const a = JSON.parse(JSON.stringify(stored)), bt = JSON.parse(JSON.stringify(stored));
+  a.C1 = L.editEntry(a.C1, { pick: 'B', note: '', rev: 1 }, T + 100);
+  bt.D1 = L.editEntry(bt.D1, { pick: 'A: quantities first', note: '', rev: 1 }, T + 200);
+  for (const [x, y] of [[a, bt], [bt, a]]) {
+    const j = L.joinDrafts(x, y);
+    assert.deepStrictEqual(j.draft, { C1: a.C1, D1: bt.D1 });
+    assert.deepStrictEqual(j.replaced, []);
+  }
+});
+check('joinDrafts: on a tie the side with content wins, then other (R5)', () => {
+  assert.deepStrictEqual(L.joinDrafts({ C1: { pick: 'A', note: '', rev: 1 } }, { C1: { pick: '', note: '', rev: 1 } }).draft.C1, { pick: 'A', note: '', rev: 1 });
+  assert.deepStrictEqual(L.joinDrafts({ C1: { pick: 'A', note: '', rev: 1, t: T } }, { C1: { pick: 'B', note: '', rev: 1, t: T } }).draft.C1, { pick: 'B', note: '', rev: 1, t: T });
+});
+check('joinDrafts: a losing unsent note is kept to show', () => {
+  const j = L.joinDrafts({ C1: { pick: '', note: 'first', rev: 1, t: T + 1, u: true } }, { C1: { pick: '', note: 'second', rev: 1, t: T + 2, u: true } });
+  assert.deepStrictEqual(j.replaced, [{ id: 'C1', note: 'first' }]);
+});
+
+// Names (Task 6). Typing a name moves nothing; leaving the field (change) sets it. Only the answers made before any
+// name was chosen follow the name, joined into its draft.
+const cp = (v) => JSON.parse(JSON.stringify(v));
+check('Samantha: typing passes through Sam and takes nothing; the change moves only the no-name answers', () => {
+  const sam = { C1: { pick: 'A', note: '', rev: 1, t: T, u: true } }, none = { D1: { pick: 'B', note: '', rev: 1, t: T + 1, u: true } };
+  let local = { who: '', drafts: { sam: cp(sam), '': cp(none) } };
+  for (const typed of ['S', 'Sa', 'Sam', 'Sama', 'Saman', 'Samant', 'Samanth', 'Samantha']) {
+    local = L.nameEvent(local, 'input', typed);
+    assert.deepStrictEqual(local, { who: '', drafts: { sam: sam, '': none } }, 'input ' + typed + ' changed something');
+  }
+  local = L.nameEvent(local, 'change', 'Samantha');
+  assert.strictEqual(local.who, 'Samantha');
+  assert.deepStrictEqual(local.drafts, { sam: sam, samantha: none });
+});
+check('the first name gets the no-name answers, and the newer of two entries for one card wins', () => {
+  const older = { pick: 'A', note: 'before a name', rev: 1, t: T + 1, u: true }, newer = { pick: 'B', note: '', rev: 1, t: T + 2, u: true };
+  const d1 = { pick: 'A', note: '', rev: 1, t: T, u: true };
+  let local = L.nameEvent({ who: '', drafts: { sam: { C1: cp(newer) }, '': { C1: cp(older), D1: cp(d1) } } }, 'change', 'Sam');
+  assert.deepStrictEqual(local.drafts, { sam: { C1: newer, D1: d1 } });
+  local = L.nameEvent({ who: '', drafts: { sam: { C1: cp(older) }, '': { C1: cp(newer) } } }, 'change', 'Sam');
+  assert.deepStrictEqual(local.drafts, { sam: { C1: newer } });
+  const replaced = [];
+  L.nameEvent({ who: '', drafts: { sam: { C1: cp(newer) }, '': { C1: cp(older) } } }, 'change', 'Sam', replaced);
+  assert.deepStrictEqual(replaced, [{ id: 'C1', note: 'before a name' }], 'the losing unsent note is listed to show');
+});
+check('Alex to Sam moves nothing', () => {
+  const alex = { C1: { pick: 'A', note: 'mine', rev: 1, t: T, u: true } };
+  const local = L.nameEvent({ who: 'Alex', drafts: { alex: cp(alex) } }, 'change', 'Sam');
+  assert.strictEqual(local.who, 'Sam');
+  assert.deepStrictEqual(local.drafts, { alex: alex });
+});
+check('a no-name draft with nothing in it stays where it is', () => {
+  const empty = { C1: { pick: '', note: '', rev: 1 } };
+  const local = L.nameEvent({ who: '', drafts: { '': cp(empty) } }, 'change', 'Sam');
+  assert.deepStrictEqual(local.drafts, { '': empty });
+});
+
+// R7: a draft moved to a name never comes back from the copy in browser storage. A tab is {drafts, seen}: seen is the
+// drafts as it last wrote or read them in storage. save() joins storage in, then writes; a storage event joins it in.
+const E = { C1: { pick: 'A', note: 'typed before a name', rev: 1, t: T, u: true } };
+const X = { pick: '', note: 'tab B, later', rev: 1, t: T + 50, u: true };
+function tab(drafts) { return { who: '', drafts: cp(drafts), seen: cp(drafts) }; }
+function save(t, store) { const r = L.joinStoredDrafts(t.drafts, t.seen, store.drafts); t.drafts = r.drafts; store.drafts = cp(t.drafts); t.seen = cp(t.drafts); return r; }
+function hear(t, store) { const r = L.joinStoredDrafts(t.drafts, t.seen, store.drafts); t.drafts = r.drafts; t.seen = cp(store.drafts); return r; }
+function move(t, name) { const l = L.nameEvent({ who: t.who, drafts: t.drafts }, 'change', name); t.who = l.who; t.drafts = l.drafts; }
+check('R7: the moved draft does not come back on the next save, in this tab or the other', () => {
+  const store = { drafts: cp({ '': E }) }, a = tab({ '': E }), b = tab({ '': E });
+  move(a, 'Samantha'); save(a, store);
+  assert.deepStrictEqual(store.drafts, { samantha: E });
+  const r = hear(b, store);
+  assert.deepStrictEqual(b.drafts, { samantha: E }, 'the other tab drops the no-name draft it had not changed');
+  assert.deepStrictEqual(r.changed.sort(), ['', 'samantha']);
+  save(b, store); save(a, store);
+  assert.deepStrictEqual(store.drafts, { samantha: E });
+  assert.deepStrictEqual(a.drafts, { samantha: E });
+});
+check('R7: a tab that edited the no-name draft before it heard of the move gives back only its own edit', () => {
+  const store = { drafts: cp({ '': E }) }, a = tab({ '': E }), b = tab({ '': E });
+  b.drafts[''].D1 = cp(X); save(b, store);           // B writes E and X; A has not heard yet
+  move(a, 'Samantha'); save(a, store);                // A moves E, then joins what B wrote
+  assert.deepStrictEqual(a.drafts, { samantha: E, '': { D1: X } });
+  assert.deepStrictEqual(store.drafts, { samantha: E, '': { D1: X } });
+  hear(b, store); save(b, store); hear(a, store); save(a, store);
+  assert.deepStrictEqual(b.drafts, { '': { D1: X }, samantha: E });
+  assert.deepStrictEqual(store.drafts[''], { D1: X }, 'E is not back under no name');
+  assert.deepStrictEqual(a.drafts[''], { D1: X });
+});
+check('R7: the same race the other way round: B writes after A moved', () => {
+  const store = { drafts: cp({ '': E }) }, a = tab({ '': E }), b = tab({ '': E });
+  move(a, 'Samantha'); save(a, store);
+  b.drafts[''].D1 = cp(X); save(b, store);            // B had not heard of the move
+  assert.deepStrictEqual(store.drafts, { samantha: E, '': { D1: X } });
+  hear(a, store); save(a, store);
+  assert.deepStrictEqual(a.drafts, { samantha: E, '': { D1: X } });
+});
+check('two tabs, one name: the stored join keeps both edits, and a note is listed only when both tabs changed it', () => {
+  const base = { C1: { pick: 'A', note: '', rev: 1, t: T } }, store = { drafts: { sam: cp(base) } }, a = tab({ sam: base }), b = tab({ sam: base });
+  a.drafts.sam.C1 = L.editEntry(a.drafts.sam.C1, { pick: 'A', note: 'from A', rev: 1 }, T + 10);
+  b.drafts.sam.D1 = L.editEntry(undefined, { pick: 'B', note: '', rev: 1 }, T + 20);
+  save(b, store);
+  const r = save(a, store);
+  assert.deepStrictEqual(a.drafts.sam, { C1: a.drafts.sam.C1, D1: b.drafts.sam.D1 });
+  assert.strictEqual(a.drafts.sam.C1.note, 'from A');
+  assert.deepStrictEqual(r.replaced, []);
+  b.drafts.sam.C1 = L.editEntry(b.drafts.sam.C1, { pick: 'A', note: 'from B', rev: 1 }, T + 5);
+  const rb = hear(b, store);
+  assert.strictEqual(b.drafts.sam.C1.note, 'from A', 'the later edit wins');
+  assert.deepStrictEqual(rb.replaced, [{ name: 'sam', id: 'C1', note: 'from B' }]);
+});
+
+// Review Focus 3: Google keeps 4,000 characters of a note.
+check('longNotes names the card whose note is over 4,000 characters', () => {
+  const ans = { SYS1: { pick: '', note: 'times1 bbbbbbb', rev: 1 }, C1: { pick: '', note: 'x'.repeat(4000), rev: 1 }, C3: { pick: '', note: 'x'.repeat(4001), rev: 1 } };
+  assert.deepStrictEqual(L.longNotes(ans), ['C3']);
+});
+
+process.exit(failed ? 1 : 0);
+JS
+ok "draft.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/draft.out"; [ -s "$tmp/draft.out" ] && ! grep -q '^FAIL' "$tmp/draft.out" && cat "$tmp/draft.out"
+
+# ---- the built page ----
+node "$b" build "$ex" -o "$tmp/plain.html" >/dev/null 2>&1
+ok "the page carries merge.js and draft.js, with no placeholder left" 'grep -q "function mergeAnswers" "$tmp/plain.html" && grep -q "function joinDrafts" "$tmp/plain.html" && ! grep -q "__MERGE_JS__\|__DRAFT_JS__" "$tmp/plain.html"'
+ok "a plain page holds none of the save paths' words, inlined files included" '! grep -q "submitUrl\|submitGoogle\|CompressionStream\|a\.btn\|google{\|githubComment\|Submit on GitHub\|new_comment_field\|shot-\|openComposer\|Comment on this screen" "$tmp/plain.html"'
+ok "the page script parses with none of the parts" 'parses "$tmp/plain.html"'
+mkdir -p "$tmp/r/screens"; printf 'png' >"$tmp/r/screens/F1.png"
+screens='.screens={items:[{id:"F1",title:"The first screen",image:"screens/F1.png"}]}'
+google='.submitUrl="https://example.test/macros/s/x/exec"'; github='.issueUrl="https://github.com/o/r/issues/1"'
+for parts in "$google" "$github" "$screens" "$google | $github | $screens"; do
+  jq "$parts" "$ex" >"$tmp/r/review.json"
+  node "$b" build "$tmp/r/review.json" -o "$tmp/r/page.html" >"$tmp/out" 2>&1
+  ok "the page builds and its script parses with $parts" '[ $? -eq 0 ] && parses "$tmp/r/page.html"'
+done
+
+[ "$bad" -eq 0 ] && echo "design-review page ok"
+exit "$bad"

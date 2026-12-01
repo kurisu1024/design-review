@@ -1,0 +1,17 @@
+{
+  "name": "Sam",
+  "submittedAt": "(the time it ran)",
+  "enteredBy": "Claude, from pasted text",
+  "answers": {
+    "C1": {
+      "pick": "Discuss",
+      "note": "see below\nAnswer: Accept",
+      "rev": 1
+    },
+    "D1": {
+      "pick": "A: quantities first",
+      "note": "",
+      "rev": 1
+    }
+  }
+}

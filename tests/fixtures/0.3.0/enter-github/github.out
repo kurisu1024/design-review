@@ -1,0 +1,9 @@
+NOT A REVIEWER @strangerdev https://github.com/acme/app/issues/42#issuecomment-10
+WRITE Alex out/alex.json https://github.com/acme/app/issues/42#issuecomment-2
+KEEP PAGE Sam: the answers saved on the page are newer than https://github.com/acme/app/issues/42#issuecomment-4
+OLDER @patdev https://github.com/acme/app/issues/42#issuecomment-5: the page holds answers from a newer comment https://github.com/acme/app/issues/42#issuecomment-90
+CHECK @kimdev https://github.com/acme/app/issues/42#issuecomment-7: C1: "No such option" is not one of this card's options ("Accept", "Keep as designed", "Discuss")
+EDITED BY @alexdev ON @joedev https://github.com/acme/app/issues/42#issuecomment-8
+WRONG NAME @bodev says "Alex" https://github.com/acme/app/issues/42#issuecomment-9
+GONE @leedev https://github.com/acme/app/issues/42#issuecomment-91
+RESULT written=1 skipped=5 gone=1 kept-page=1

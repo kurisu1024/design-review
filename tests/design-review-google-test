@@ -147,4 +147,390 @@ PY
 ok "sync checks" '[ $? -eq 0 ]'
 cat "$tmp/py"
 
+# the merge: each clean row is folded into the record the page holds (--page) and the one this sync wrote before, at
+# the time the row was saved, so a second browser's row or a newer paste is never replaced. A row without SYS1 comes
+# from a page built before 0.4.0 and replaces the record, unless the record is newer.
+DESIGN_REVIEW_GOOGLE_DIR="$tmp/s" python3 - "$g" "tests/fixtures/0.3.0/sync.py" >"$tmp/py2" 2>&1 <<'PY'
+import importlib.util, json, os, shutil, sys, tempfile
+from datetime import datetime, timezone
+sys.path.insert(0, sys.argv[1])
+import sync, merge
+
+spec = importlib.util.spec_from_file_location("sync030", sys.argv[2])
+sync030 = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sync030)
+
+REVIEW = {"id": "t-review", "reviewers": ["Alex", "Sam"], "groups": [{"cards": [
+    {"id": "C1", "rev": 1, "options": [{"value": "Accept"}, {"value": "Discuss"}]},
+    {"id": "D1", "rev": 1, "options": [{"value": "A"}, {"value": "B"}]},
+    {"id": "D7", "rev": 2, "options": [{"value": "A: every change"}, {"value": "C: first run"}]}]}],
+    "screens": {"items": [{"id": "F1", "title": "Checklist", "image": "screens/F1.png"}]}}
+T = 1790000000000
+failed = []
+
+
+def ok(label, cond):
+    if not cond:
+        failed.append(label)
+        print("FAIL " + label)
+
+
+def iso(ms):
+    return datetime.fromtimestamp(ms // 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.") + "%03dZ" % (ms % 1000)
+
+
+def pick(p, note=""):
+    return {"pick": p, "note": note, "rev": 1}
+
+
+def timed(browser, times, **answers):
+    """Answers from a 0.4.0 page: SYS1 first, with each id's save time as an offset from T."""
+    out = {"SYS1": {"pick": "", "note": merge.pack_times(browser, dict((i, T + t) for i, t in times.items())), "rev": 1}}
+    out.update(answers)
+    return out
+
+
+def row(at, answers, name="Alex"):
+    return {"name": name, "savedAt": iso(T + at), "answers": answers}
+
+
+def times_of(record):
+    got = merge.read_times(record["answers"])
+    return dict((i, t - T) for i, t in got["times"].items()) if got else None
+
+
+tmp = tempfile.mkdtemp()
+try:
+    path = os.path.join(tmp, "review.json")
+    json.dump(REVIEW, open(path, "w"))
+    held = lambda out, key="alex": json.load(open(os.path.join(out, key + ".json")))
+
+    # check: SYS1 as the page's checks treat it
+    rec, problems, _ = sync.check(REVIEW, [row(100, timed("aaaaaaa", {"C1": 50, "Z9": 60}, C1=pick("Accept")))])
+    ok("a SYS1 row is a clean row, keeping SYS1 first with the times of this review's ids only",
+       not problems and list(rec["alex"]["answers"]) == ["SYS1", "C1"] and times_of(rec["alex"]) == {"C1": 50})
+    bad_sys1 = {"SYS1": {"pick": "", "note": "times1 aaaaaaa C1:zz", "rev": 1}, "C1": pick("Accept")}
+    rec, problems, _ = sync.check(REVIEW, [row(100, bad_sys1)])
+    ok("an unreadable SYS1 is refused, never a record",
+       not rec and problems == {1: ["SYS1: the save times could not be read"]})
+    rec, problems, _ = sync.check(REVIEW, [row(100, timed("aaaaaaa", {"Z9": 60}))])
+    ok("a SYS1 row with no answers and no times of this review is refused", not rec and problems == {1: ["the row holds no answers"]})
+    rec, problems, _ = sync.check(REVIEW, [row(100, timed("aaaaaaa", {"C1": 60}))])
+    ok("a SYS1 row that only clears is a clean row", not problems and times_of(rec["alex"]) == {"C1": 60})
+
+    # two rows in turn, from two browsers: the record this sync holds keeps both
+    out = os.path.join(tmp, "two")
+    sync.run(path, out, people=[row(100, timed("aaaaaaa", {"C1": 100}, C1=pick("Accept")))])
+    lines = sync.run(path, out, people=[row(200, timed("bbbbbbb", {"D1": 200}, D1=pick("B")))])
+    got = held(out)
+    ok("a second browser's row is written beside the first's", len(lines) == 1 and lines[0].startswith("WRITE t-review alex "))
+    ok("and the record holds both answers, with both times",
+       got["answers"]["C1"] == pick("Accept") and got["answers"]["D1"] == pick("B") and times_of(got) == {"C1": 100, "D1": 200})
+    ok("SYS1 is the record file's first answer", list(got["answers"])[0] == "SYS1")
+    ok("an unchanged row after the merge prints nothing",
+       sync.run(path, out, people=[row(200, timed("bbbbbbb", {"D1": 200}, D1=pick("B")))]) == [])
+
+    # runbook 3: a newer paste reaches the page through enter, then the sync runs with --all over an older row
+    def paste(page, where="reviewers"):
+        folder = os.path.join(page, where) if where else page
+        os.makedirs(folder, exist_ok=True)
+        rec = {"name": "Alex", "submittedAt": iso(T + 500), "enteredBy": "Claude, from pasted text",
+               "answers": timed("ccccccc", {"C1": 400}, C1=pick("Discuss"))}
+        json.dump(rec, open(os.path.join(folder, "alex.json"), "w"))
+        return rec
+
+    out, page = os.path.join(tmp, "rb3"), os.path.join(tmp, "rb3-page")
+    older = row(100, timed("aaaaaaa", {"C1": 100}, C1=pick("Accept")))
+    sync.run(path, out, people=[older])
+    pasted = paste(page)
+    lines = sync.run(path, out, everything=True, people=[older], page=page)
+    ok("runbook 3: an older SYS1 row after a newer paste prints KEEP",
+       lines == ["KEEP t-review alex: the page already has these answers"])
+    ok("and the paste stays in the record this sync holds", held(out)["answers"]["C1"] == pick("Discuss") and times_of(held(out)) == {"C1": 400})
+
+    out, page = os.path.join(tmp, "rb3old"), os.path.join(tmp, "rb3old-page")
+    older = row(100, {"C1": pick("Accept")})
+    sync.run(path, out, people=[older])
+    paste(page, where=None)
+    lines = sync.run(path, out, everything=True, people=[older], page=page)
+    ok("an older row without SYS1 after a newer paste keeps the paste (page record at <page>/<key>.json)",
+       lines == ["KEEP t-review alex: the page already has these answers"] and held(out)["answers"]["C1"] == pick("Discuss"))
+
+    newer = row(600, {"C1": pick("Accept"), "D1": pick("A")})
+    lines = sync.run(path, out, everything=True, people=[newer], page=page)
+    ok("a newer row without SYS1 replaces the record",
+       len(lines) == 1 and lines[0].startswith("WRITE t-review alex ") and held(out)["answers"] == newer["answers"]
+       and held(out)["submittedAt"] == newer["savedAt"] and held(out)["enteredBy"] == sync.ENTERED_BY)
+
+    # runbook 3 the other way round (R14): the paste comes from a page built before 0.4.0, so it has no SYS1 and
+    # replaced the whole record. The older SYS1 row's times, and the record this sync wrote from it, must not undo it.
+    out, page = os.path.join(tmp, "rb3pre"), os.path.join(tmp, "rb3pre-page")
+    older = row(200, timed("aaaaaaa", {"C1": 100}, C1=pick("Accept")))
+    sync.run(path, out, people=[older])
+    os.makedirs(os.path.join(page, "reviewers"))
+    json.dump({"name": "Alex", "submittedAt": iso(T + 5000), "enteredBy": "Claude, from pasted text", "answers": {"C1": pick("Discuss")}},
+              open(os.path.join(page, "reviewers", "alex.json"), "w"))
+    lines = sync.run(path, out, everything=True, people=[older], page=page)
+    ok("an older SYS1 row after a newer paste without SYS1 keeps the paste: KEEP",
+       lines == ["KEEP t-review alex: the page already has these answers"] and held(out)["answers"] == {"C1": pick("Discuss")})
+
+    out, page = os.path.join(tmp, "two-pages"), os.path.join(tmp, "two-pages-page")
+    paste(page)
+    lines = sync.run(path, out, people=[row(600, timed("aaaaaaa", {"D1": 550}, D1=pick("B")))], page=page)
+    got = held(out)
+    ok("a newer SYS1 row merges into the page record: WRITE with both answers",
+       len(lines) == 1 and lines[0].startswith("WRITE t-review alex ")
+       and got["answers"]["C1"] == pick("Discuss") and got["answers"]["D1"] == pick("B") and times_of(got) == {"C1": 400, "D1": 550})
+
+    # the record this sync wrote before is a saved copy: a page time above the page's submittedAt (a slow clock's
+    # stamp) is not lowered when it is folded again, so a rerun with nothing new prints nothing
+    out, page = os.path.join(tmp, "slow"), os.path.join(tmp, "slow-page")
+    os.makedirs(os.path.join(page, "reviewers"))
+    json.dump({"name": "Alex", "submittedAt": iso(T + 500), "answers": timed("ccccccc", {"C1": 900}, C1=pick("Discuss"))},
+              open(os.path.join(page, "reviewers", "alex.json"), "w"))
+    later = row(600, timed("aaaaaaa", {"D1": 550}, D1=pick("B")))
+    lines = sync.run(path, out, everything=True, people=[later], page=page)
+    ok("a row after a page record stamped past its own time is written, keeping that time",
+       len(lines) == 1 and lines[0].startswith("WRITE ") and times_of(held(out)) == {"C1": 900, "D1": 550})
+    ok("and a watcher rerun with nothing new prints nothing", sync.run(path, out, people=[later]) == [])
+    ok("nor does a second one", sync.run(path, out, people=[later]) == [])
+
+    # --page: a record wrapped as ArtifactData may save it counts; one that can't be read, or a missing folder, stops
+    # the run before anything is written, since read as no record the next write would replace that person's answers
+    for wrap in ("data", "fields"):
+        out, page = os.path.join(tmp, "wrap-" + wrap), os.path.join(tmp, "wrap-%s-page" % wrap)
+        pasted = paste(page)
+        json.dump({wrap: pasted, "version": 3}, open(os.path.join(page, "reviewers", "alex.json"), "w"))
+        lines = sync.run(path, out, everything=True, people=[row(100, timed("aaaaaaa", {"C1": 100}, C1=pick("Accept")))], page=page)
+        ok("a page record wrapped in %s counts: the newer paste stays" % wrap,
+           lines == ["KEEP t-review alex: the page already has these answers"] and held(out)["answers"]["C1"] == pick("Discuss"))
+    for label, text in [("not a record", '{"version": 3}'), ("not JSON", "{"), ("answers not an object", '{"name": "Alex", "answers": []}')]:
+        out, page = os.path.join(tmp, "unread"), os.path.join(tmp, "unread-page")
+        shutil.rmtree(out, ignore_errors=True)
+        os.makedirs(os.path.join(page, "reviewers"), exist_ok=True)
+        open(os.path.join(page, "reviewers", "alex.json"), "w").write(text)
+        try:
+            sync.run(path, out, everything=True, people=[row(100, {"C1": pick("Accept")})], page=page); err = ""
+        except sync.PageError as e:
+            err = str(e)
+        ok("a page file that is %s stops the run, naming it, and writes nothing" % label,
+           "reviewers/alex.json cannot be read as a reviewer's record" in err and not os.path.exists(os.path.join(out, "alex.json")))
+    # a record copied under the wrong file name would be merged into another person's answers
+    out, page = os.path.join(tmp, "wrongname"), os.path.join(tmp, "wrongname-page")
+    os.makedirs(os.path.join(page, "reviewers"))
+    json.dump({"name": "Sam", "submittedAt": iso(T + 500), "answers": {"C1": pick("Discuss")}}, open(os.path.join(page, "reviewers", "alex.json"), "w"))
+    try:
+        sync.run(path, out, everything=True, people=[row(100, {"C1": pick("Accept")})], page=page); err = ""
+    except sync.PageError as e:
+        err = str(e)
+    ok("a page file holding another name's record stops the run, naming the file, and writes nothing",
+       "reviewers/alex.json holds another reviewer's record" in err and "Sam" not in err and not os.path.exists(os.path.join(out, "alex.json")))
+    try:
+        sync.run(path, os.path.join(tmp, "nofolder"), people=[row(100, {"C1": pick("Accept")})], page=os.path.join(tmp, "no-such")); err = ""
+    except sync.PageError as e:
+        err = str(e)
+    ok("a --page folder that does not exist stops the run, naming it", "the --page folder %s does not exist" % os.path.join(tmp, "no-such") in err
+       and not os.path.exists(os.path.join(tmp, "nofolder", "alex.json")))
+
+    # old watcher, new page: 0.3.0's sync refuses a SYS1 row without a crash, and the row waits in the Sheet
+    out = os.path.join(tmp, "old-watcher")
+    sys1_row = row(100, timed("aaaaaaa", {"C1": 100}, C1=pick("Accept")))
+    lines = sync030.run(path, out, people=[sys1_row])
+    ok("0.3.0's sync gives a SYS1 row a CHECK line and writes no record",
+       len(lines) == 1 and lines[0].startswith("CHECK t-review row 1 name=Alex: answers a card this review does not have (SYS1)")
+       and not os.path.exists(os.path.join(out, "alex.json"))
+       and json.load(open(os.path.join(out, "check-row-1.json"))) == sys1_row)
+
+    # new watcher, old page: rows without SYS1 give what 0.3.0 printed and wrote, run after run
+    def tree(out):
+        return dict((f, open(os.path.join(out, f), "rb").read()) for f in sorted(os.listdir(out)))
+
+    runs = [
+        ([row(100, {"C1": pick("Accept"), "F1": pick("", "needs a skip")}), row(100, {"D1": pick("B")}, "Sam"), row(100, {"C1": pick("Accept")}, "Nobody")], False),
+        ([row(100, {"C1": pick("Accept"), "F1": pick("", "needs a skip")}), row(100, {"D1": pick("B")}, "Sam"), row(100, {"C1": pick("Accept")}, "Nobody")], False),
+        ([row(100, {"C1": pick("Discuss"), "F1": pick("", "needs a skip")}), row(300, {"D1": pick("A")}, "Sam")], False),
+        ([row(400, {"C1": pick("", "later"), "D7": {"pick": "A: every change", "note": "", "rev": 1}}), row(300, {"D1": pick("A")}, "Sam")], False),
+        ([row(400, {"C1": pick("Maybe")}), row(300, {"D1": pick("A")}, "Sam")], False),
+        ([row(500, {"C1": pick("Accept")}), row(300, {"D1": pick("A")}, "Sam")], True),
+    ]
+    new_out, old_out = os.path.join(tmp, "new"), os.path.join(tmp, "old")
+    for n, (people, everything) in enumerate(runs, 1):
+        new = [l.replace(new_out, "<out>") for l in sync.run(path, new_out, everything, people)]
+        old = [l.replace(old_out, "<out>") for l in sync030.run(path, old_out, everything, people)]
+        ok("rows without SYS1, run %d: the lines are 0.3.0's" % n, new == old)
+        ok("rows without SYS1, run %d: the files are 0.3.0's" % n, tree(new_out) == tree(old_out))
+finally:
+    shutil.rmtree(tmp)
+sys.exit(1 if failed else 0)
+PY
+ok "sync merges" '[ $? -eq 0 ]'
+cat "$tmp/py2"
+
+DESIGN_REVIEW_GOOGLE_DIR="$tmp/s" python3 "$g/sync.py" "$tmp/review.json" --page "$tmp/no-such" >"$tmp/out" 2>&1
+ok "the sync's --page names a folder that does not exist, and stops before asking Google" '[ $? -eq 1 ] && grep -q "^design-review google: the --page folder $tmp/no-such does not exist" "$tmp/out"'
+
+# Code.gs, run in node: the Google services and the clock are stubs passed in as parameters, so nothing talks to Google.
+# It holds merge.js byte for byte, and under the lock joins a second browser's answers into the row of the same
+# account and name. Another name, a row it can't read, or answers without SYS1 replace the row, as in 0.3.0.
+mj=skills/design-review/page/merge.js
+sed -n '/^\/\/ ---- merge.js, copied: do not edit here ----$/,/^\/\/ ---- end of merge.js ----$/p' "$g/Code.gs" | sed '1d;$d' >"$tmp/copied.js"
+ok "Code.gs holds merge.js byte for byte between its two marker lines" '[ -s "$tmp/copied.js" ] && cmp -s "$tmp/copied.js" "$mj"'
+
+cat >"$tmp/gs.js" <<'JS'
+const fs = require('fs');
+const [codeGs, mergeFile] = process.argv.slice(2);
+const m = new Function(fs.readFileSync(mergeFile, 'utf8') + '\nreturn {readTimes: readTimes, packTimes: packTimes};')();
+const T = 1790000000000;
+const failed = [];
+const ok = (label, cond) => { if (!cond) { failed.push(label); console.log('FAIL ' + label); } };
+
+// The stubs: one Sheet book, the signed-in email, a lock that must be held while the Sheet is written, and a clock.
+let book, email, locked, now;
+function sheetOf(name, rows) {
+  return {
+    rows: rows,
+    getName: () => name,
+    getLastRow() { return this.rows.length; },
+    appendRow(row) { if (!locked) throw new Error('written without the lock'); this.rows.push(row.slice()); },
+    setFrozenRows() {},
+    getRange(r, c, nr, nc) {
+      const sheet = this;
+      return {
+        getValues: () => sheet.rows.slice(r - 1, r - 1 + nr).map((row) => row.slice(c - 1, c - 1 + nc)),
+        setValues(values) {
+          if (!locked) throw new Error('written without the lock');
+          values.forEach((v, i) => { for (let j = 0; j < nc; j++) sheet.rows[r - 1 + i][c - 1 + j] = v[j]; });
+        }
+      };
+    }
+  };
+}
+const SpreadsheetApp = { getActiveSpreadsheet: () => ({
+  getSheets: () => book.slice(),
+  getSheetByName: (name) => book.find((s) => s.getName() === name) || null,
+  insertSheet(name, i) { const s = sheetOf(name, []); book.splice(i, 0, s); return s; }
+}) };
+const Session = { getActiveUser: () => ({ getEmail: () => email }) };
+const LockService = { getScriptLock: () => ({ waitLock() { locked = true; }, releaseLock() { locked = false; } }) };
+const Utilities = {
+  base64DecodeWebSafe: (s) => Buffer.from(s, 'base64url'),
+  newBlob: (bytes) => ({ getDataAsString: () => Buffer.from(bytes).toString('utf8') })
+};
+const HtmlService = { createHtmlOutput: (html) => ({ html: html, setTitle(t) { this.title = t; return this; } }) };
+const ContentService = { createTextOutput: (text) => ({ text: text, setMimeType() { return this; } }), MimeType: { JSON: 'json' } };
+class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(now); } }
+const gs = new Function('SpreadsheetApp', 'Session', 'LockService', 'Utilities', 'HtmlService', 'ContentService', 'Date',
+  fs.readFileSync(codeGs, 'utf8') + '\nreturn {doGet: doGet, VERSION: typeof VERSION === "undefined" ? null : VERSION, MAX_CHARS: MAX_CHARS};')(
+  SpreadsheetApp, Session, LockService, Utilities, HtmlService, ContentService, FakeDate);
+
+function fresh() { book = []; email = 'alex@example.test'; locked = false; now = T + 1000; }
+function submit(data, at) {
+  now = T + at;
+  const d = Buffer.from(JSON.stringify(data), 'utf8').toString('base64url');
+  const out = gs.doGet({ parameter: { d: d } });
+  if (locked) ok('the lock is released after a submit', false);
+  return out;
+}
+const pick = (p, note) => ({ pick: p, note: note || '', rev: 1 });
+function timed(browser, times, answers) {
+  const t = {};
+  Object.keys(times).forEach((id) => { t[id] = T + times[id]; });
+  return Object.assign({ SYS1: { pick: '', note: m.packTimes(browser, t), rev: 1 } }, answers);
+}
+const tab = () => book.find((s) => s.getName() === 't-review');
+const rows = () => tab().rows.slice(1);
+const saved = () => JSON.parse(rows()[0][5]);
+const timesOf = (answers) => {
+  const got = m.readTimes(answers), out = {};
+  Object.keys(got.times).forEach((id) => { out[id] = got.times[id] - T; });
+  return out;
+};
+const sameJSON = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// With no d: says what it is and which version
+fresh();
+let page = gs.doGet({ parameter: {} });
+ok('VERSION is 0.4.0', gs.VERSION === '0.4.0');
+ok('with no d the page says Script version 0.4.0', page.html.includes('Script version 0.4.0') && page.html.includes('Nothing was sent just now.'));
+
+// One email, two browsers: the row holds both, with both times, and says they were joined
+fresh();
+page = submit({ review: 't-review', name: 'Alex', answers: timed('aaaaaaa', { C1: 100 }, { C1: pick('Accept') }) }, 1000);
+ok('a first submit appends one row and says Saved', rows().length === 1 && page.title === 'Saved · Design review' && !page.html.includes('Joined'));
+page = submit({ review: 't-review', name: 'alex', answers: timed('bbbbbbb', { D1: 200 }, { D1: pick('B', 'second browser') }) }, 2000);
+let got = saved();
+ok('one email, two browsers: still one row', rows().length === 1);
+ok('and it holds both answers', sameJSON(got.C1, pick('Accept')) && sameJSON(got.D1, pick('B', 'second browser')));
+ok('with both times, SYS1 first, under the second browser', Object.keys(got)[0] === 'SYS1' && sameJSON(timesOf(got), { C1: 100, D1: 200 })
+  && m.readTimes(got).browser === 'bbbbbbb');
+ok('the row has the new save time, name and count', rows()[0][0].getTime() === T + 2000 && rows()[0][3] === 'alex' && rows()[0][4] === 2);
+ok('the Saved page says the answers were joined', page.html.includes('Joined with the answers you sent before.') && !page.html.includes('This replaced'));
+ok('the Saved page counts the picks of real cards and lists no SYS1 row',
+  page.html.includes('Saved 2 answers') && !page.html.includes('SYS1') && !page.html.includes('times1')
+  && page.html.includes('<td>C1</td>') && page.html.includes('<td>D1</td>'));
+
+// An incoming time later than the save itself (a fast clock) is lowered to the save time
+fresh();
+submit({ review: 't-review', name: 'Alex', answers: timed('aaaaaaa', { C1: 9000 }, { C1: pick('Accept') }) }, 1000);
+ok('a time after the save is lowered to the save time', sameJSON(timesOf(saved()), { C1: 1000 }));
+
+// Another name under the same email: replaced, never two people merged (Review Focus 4)
+fresh();
+submit({ review: 't-review', name: 'Alex', answers: timed('aaaaaaa', { C1: 100 }, { C1: pick('Accept') }) }, 1000);
+page = submit({ review: 't-review', name: 'Sam', answers: timed('bbbbbbb', { D1: 200 }, { D1: pick('B') }) }, 2000);
+got = saved();
+ok('another name for the same email replaces the row', rows().length === 1 && rows()[0][3] === 'Sam' && !('C1' in got) && sameJSON(got.D1, pick('B')));
+ok('and says it replaced them', page.html.includes('This replaced the answers you sent before.') && !page.html.includes('Joined'));
+
+// No SYS1: replaced, as in 0.3.0
+fresh();
+submit({ review: 't-review', name: 'Alex', answers: timed('aaaaaaa', { C1: 100 }, { C1: pick('Accept') }) }, 1000);
+page = submit({ review: 't-review', name: 'Alex', answers: { D1: pick('B') } }, 2000);
+ok('answers without SYS1 replace the row, as in 0.3.0', rows().length === 1 && sameJSON(saved(), { D1: pick('B') }));
+ok('and say they replaced it', page.html.includes('This replaced the answers you sent before.'));
+
+// A saved row that can't be read is replaced; one whose SYS1 can't be read keeps its answers (R1)
+fresh();
+submit({ review: 't-review', name: 'Alex', answers: { C1: pick('Accept') } }, 1000);
+rows()[0][5] = '{not json';
+page = submit({ review: 't-review', name: 'Alex', answers: timed('bbbbbbb', { D1: 200 }, { D1: pick('B') }) }, 2000);
+ok('a saved row whose JSON is unreadable is replaced', page.title === 'Saved · Design review' && sameJSON(Object.keys(saved()), ['SYS1', 'D1']));
+tab().rows[1][5] = JSON.stringify({ SYS1: { pick: '', note: 'times1 broken', rev: 1 }, C1: pick('Accept') });
+submit({ review: 't-review', name: 'Alex', answers: timed('ccccccc', { D1: 300 }, { D1: pick('A') }) }, 3000);
+ok('a saved row with an unreadable SYS1 merges and keeps its answers', sameJSON(saved().C1, pick('Accept')) && sameJSON(saved().D1, pick('A')));
+
+// Incoming with an unreadable SYS1 is refused, and nothing is written
+fresh();
+submit({ review: 't-review', name: 'Alex', answers: timed('aaaaaaa', { C1: 100 }, { C1: pick('Accept') }) }, 1000);
+let before = JSON.stringify(tab().rows);
+page = submit({ review: 't-review', name: 'Alex', answers: { SYS1: { pick: '', note: 'times1 aaaaaaa C1:zz', rev: 1 }, D1: pick('B') } }, 2000);
+ok('an unreadable SYS1 in the link is Not saved, in plain words', page.title === 'Not saved · Design review'
+  && page.html.includes('could not be read') && !page.html.includes('SYS1') && JSON.stringify(tab().rows) === before);
+
+// Over 45,000 characters after joining is refused, and nothing is written
+fresh();
+const big = (ids, at) => {
+  const answers = {}, times = {};
+  ids.forEach((id) => { answers[id] = pick('A', 'x'.repeat(3900)); times[id] = at; });
+  return timed('aaaaaaa', times, answers);
+};
+submit({ review: 't-review', name: 'Alex', answers: big(['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8'], 100) }, 1000);
+before = JSON.stringify(tab().rows);
+ok('each part alone fits', rows()[0][5].length < gs.MAX_CHARS && JSON.stringify(big(['D1', 'D2', 'D3', 'D4'], 200)).length < gs.MAX_CHARS);
+page = submit({ review: 't-review', name: 'Alex', answers: big(['D1', 'D2', 'D3', 'D4'], 200) }, 2000);
+ok('joined answers over 45,000 characters are Not saved, and the row is unchanged',
+  page.title === 'Not saved · Design review' && page.html.includes('too long') && JSON.stringify(tab().rows) === before);
+
+// A first Submit to a new review that is over 45,000 characters on its own is refused before a tab is made
+fresh();
+page = submit({ review: 't-review', name: 'Alex', answers: big(['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12'], 100) }, 1000);
+ok('a first submit over 45,000 characters is Not saved, and no tab is made',
+  page.title === 'Not saved · Design review' && page.html.includes('too long') && book.length === 0);
+
+process.exit(failed.length ? 1 : 0);
+JS
+node "$tmp/gs.js" "$g/Code.gs" "$mj" >"$tmp/gs.out" 2>&1
+ok "Code.gs checks" '[ $? -eq 0 ]'
+cat "$tmp/gs.out"
+
 [ "$bad" = 0 ] && echo "design-review google ok" || exit 1

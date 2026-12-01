@@ -3,7 +3,7 @@
 //   node build.mjs build    <review.json> -o <page.html> [--addendum "Title=file.md"]...
 //   node build.mjs markdown <review.json> -o <comment.md> [--mention @login] [--page-url <url>] [--addendum "Title=file.md"]...
 //   node build.mjs round    <review.json> <answers dir or .json> [-o <round.md>] [--round <n>]
-//   node build.mjs enter    <review.json> <pasted.txt> --name <First name> -o <reviewer.json>
+//   node build.mjs enter    <review.json> <pasted.txt> --name <First name> -o <reviewer.json> [--page <answers dir>]
 //   node build.mjs github   <review.json> <comments.json> -o <dir> [--page <answers dir>]
 //   node build.mjs invite   <review.json> --name <First name> --login <GitHub login>
 //   node build.mjs revoke   <review.json> --login <GitHub login>
@@ -20,6 +20,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const die = (msg) => { console.error(msg); process.exit(1); };
 const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 const optValue = (o) => o.value || o.label;
+// The merge rule (merge.js), shared with the page and the Google script. SYS ids are kept for the page's own entries.
+const { readTimes, mergeRecord } = new Function(readFileSync(join(here, 'merge.js'), 'utf8') + '\nreturn { readTimes: readTimes, mergeRecord: mergeRecord };')();
+const SYS_ID = /^SYS[0-9]+$/;
+const ANSWERS_MAX = 199; // the Google script keeps 200 answers, and SYS1 is one of them
 const ISSUE_URL = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/[0-9]+$/;
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 // A reviewer's GitHub login, and the reviewer a login belongs to. Logins compare without regard to case.
@@ -97,6 +101,7 @@ function check(d, base) {
     for (const c of g.cards || []) {
       const w = `card ${c.id || '(no id)'}`;
       need(/^[A-Z]{1,3}[0-9]{1,3}$/.test(c.id || ''), `${w}: id like C1 or D10`);
+      need(!SYS_ID.test(c.id || ''), `${w}: SYS ids are kept for the page`);
       need(!ids.has(c.id), `${w}: id used twice`); ids.add(c.id);
       need(c.title, `${w}: title (a short statement; "heading" may hold the question form)`);
       need(c.design || c.found, `${w}: at least one of design, found`);
@@ -110,6 +115,8 @@ function check(d, base) {
     }
   }
   if (d.screens != null) checkScreens(d.screens, ids, base, need);
+  const answerable = (d.groups || []).reduce((n, g) => n + (Array.isArray(g?.cards) ? g.cards.length : 0), 0) + (Array.isArray(d.screens?.items) ? d.screens.items.length : 0);
+  need(answerable <= ANSWERS_MAX, `cards and screens: at most ${ANSWERS_MAX}, because the Google path keeps 200 answers`);
   walk(d, 'review');
   if (bad.length) die(`review.json breaks the page contract:\n- ${bad.join('\n- ')}`);
   return [...ids];
@@ -129,6 +136,7 @@ function checkScreens(s, cardIds, base, need) {
   for (const x of s.items) {
     const w = `screen ${x?.id || '(no id)'}`;
     need(SCREEN_ID.test(x?.id || ''), `${w}: an id like F1 or SC12 (one to three capital letters, then one to three digits)`);
+    need(!SYS_ID.test(x?.id || ''), `${w}: SYS ids are kept for the page`);
     need(!ids.has(x?.id), `${w}: id used twice`); ids.add(x?.id);
     need(!cardIds.has(x?.id), `${w}: ${x?.id} is also a card id; a screen's note is stored under its id, so the two must differ`);
     need(typeof x?.title === 'string' && x.title.trim(), `${w}: title`);
@@ -190,6 +198,9 @@ function build(a) {
   let tpl2 = readFileSync(join(here, 'template.html'), 'utf8');
   for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens]]) tpl2 = part(tpl2, name, !!keep);
   tpl2 = tpl2.replace('/*__GITHUB_TEXT__*/', () => readFileSync(join(here, 'github-text.js'), 'utf8'));
+  // Every page gets the merge rule and the draft (edit times, taking in the saved answers, joining tabs).
+  tpl2 = tpl2.replace('/*__MERGE_JS__*/', () => readFileSync(join(here, 'merge.js'), 'utf8'));
+  tpl2 = tpl2.replace('/*__DRAFT_JS__*/', () => readFileSync(join(here, 'draft.js'), 'utf8'));
   const html = tpl2.replace('__TITLE__', () => esc(d.title)).replace('__DATA__', () => json);
   writeFileSync(a.o, html);
   console.log(`Built ${a.o}: ${ids.length} cards, ${d.reviewers.length} reviewers (${d.reviewers.join(', ')}), ${d.addenda.length} addenda, ${(html.length / 1024).toFixed(0)} KB.`);
@@ -325,15 +336,30 @@ function round(a) {
 }
 
 // The checks a reviewer's answers pass before they are entered, from pasted text or a GitHub comment. `data` is the
-// parsed DATA line. Returns the answers to keep, the cards answered for an older version, and every reason to refuse.
+// parsed DATA line. Returns the answers to keep and every reason to refuse.
+// SYS1, the save times, is kept first with the times of this review's cards and screens only: a time for a card the
+// review no longer has refuses nothing. A SYS1 that cannot be read is refused. A time with no answer is a clear, so
+// answers hold something when they have an answer or a time.
 export function checkAnswers(d, data, name) {
   const cards = Object.fromEntries(d.groups.flatMap((g) => g.cards).map((c) => [c.id, c]));
   const screens = Object.fromEntries(screensOf(d).map((x) => [x.id, x]));
   const bad = [];
   if (data.review !== d.id) bad.push(`the answers are for review "${data.review}", not "${d.id}"`);
   if (slug(data.name) !== slug(name)) bad.push(`the text says it is from "${data.name || '(no name)'}", not ${name}`);
-  const answers = {}, stale = [];
-  for (const [id, x] of Object.entries(data.answers && typeof data.answers === 'object' ? data.answers : {})) {
+  const given = data.answers && typeof data.answers === 'object' ? data.answers : {};
+  const answers = {};
+  let times = 0;
+  if (Object.hasOwn(given, 'SYS1')) {
+    if (readTimes(given) === false) bad.push('SYS1: the save times could not be read');
+    else {
+      const ours = (part) => { const id = part.slice(0, part.indexOf(':')); return Object.hasOwn(cards, id) || Object.hasOwn(screens, id); };
+      const parts = given.SYS1.note.split(' ').filter((p, i) => i < 2 || ours(p));
+      answers.SYS1 = { pick: '', note: parts.join(' '), rev: 1 };
+      times = parts.length - 2;
+    }
+  }
+  for (const [id, x] of Object.entries(given)) {
+    if (id === 'SYS1') continue;
     if (screens[id]) { // a screen: a note, no pick, no versions
       const note = typeof x?.note === 'string' ? x.note : '';
       if (x?.pick) { bad.push(`${id} is a screen: it takes a note, not a pick`); continue; }
@@ -350,19 +376,49 @@ export function checkAnswers(d, data, name) {
     if (pick && rev === cur && !values.includes(pick)) { bad.push(`${id}: "${pick}" is not one of this card's options (${values.map((v) => `"${v}"`).join(', ')})`); continue; }
     if (!pick && !note) continue;
     answers[id] = { pick, note, rev };
-    if (pick && rev !== cur) stale.push(id);
   }
-  if (!bad.length && !Object.keys(answers).length) bad.push('the DATA line holds no answers');
-  return { answers, stale, bad };
+  if (!bad.length && !times && !Object.keys(answers).some((id) => id !== 'SYS1')) bad.push('the DATA line holds no answers');
+  return { answers, bad };
 }
 
 const DATA_LINE = /^\s*DATA \([^)]*\):\s*(.*?)\s*$/; // a cut-off line still matches, so it is reported as damaged
 
+// The records saved on the page, by reviewer key, read from an ArtifactData out_dir (<dir>/reviewers/*.json or
+// <dir>/*.json), each unwrapped from "data" or "fields" as round reads them. Empty without --page. A folder that does
+// not exist, or a file that cannot be read as a record, stops the run before anything is written: read as no record,
+// the next write would replace that person's answers.
+function pageRecords(path) {
+  const page = {};
+  if (!path) return page;
+  if (!existsSync(path) || !statSync(path).isDirectory()) die(`The --page folder ${path} does not exist. Nothing was written.`);
+  const dir = existsSync(join(path, 'reviewers')) ? join(path, 'reviewers') : path;
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith('.json')) continue;
+    let v = null;
+    try { v = JSON.parse(readFileSync(join(dir, f), 'utf8')); } catch { v = null; }
+    const r = v && typeof v === 'object' ? v.data || v.fields || v : null;
+    if (!r || typeof r.name !== 'string' || !r.answers || typeof r.answers !== 'object' || Array.isArray(r.answers)) die(`${join(dir, f)} cannot be read as a reviewer's record. Nothing was written.`);
+    page[slug(r.name)] = r;
+  }
+  return page;
+}
+
+// The same answers: every answer and every save time equal, whichever browser saved them last.
+function sameAnswers(x, y) {
+  const flat = (a) => {
+    const t = readTimes(a), rest = Object.keys(a || {}).filter((id) => id !== 'SYS1').sort();
+    return JSON.stringify([t ? Object.entries(t.times) : [], rest.map((id) => [id, a[id]?.pick || '', a[id]?.note || '', a[id]?.rev ?? null])]);
+  };
+  return flat(x) === flat(y);
+}
+
 // ---- github ----
 // The design issue's comments (gh api graphql --paginate --slurp with github-comments.graphql) become answer records.
 // A comment counts only when a listed reviewer wrote it, nobody else last edited it, it names that reviewer, it is
-// their newest comment for this review, and its answers pass checkAnswers. Each line printed names a login, a name
-// and a link, never a note.
+// their newest comment for this review, and its answers pass checkAnswers. When that newest comment carries SYS1,
+// the reviewer's older comments that carry SYS1 and pass the same checks fold in first, oldest first, each at its own
+// time, and the fold merges into the page record: a second browser's comment cannot erase the first's. Each line
+// printed names a login, a name and a link, never a note.
 function github(a) {
   const d = load(a._[1]); check(d);
   if (!a._[2] || !existsSync(a._[2])) die('github needs the comments file: github <review.json> <comments.json> -o <dir> [--page <answers dir>]');
@@ -372,7 +428,7 @@ function github(a) {
   const issues = [].concat(pages).map((p) => p?.data?.repository?.issue?.comments).filter(Boolean);
   if (!issues.length) die(`${a._[2]} holds no issue comments: the fetch failed or named the wrong issue. Nothing was read.`);
   const nodes = issues.flatMap((x) => x.nodes || []);
-  const lines = [], newest = {}, n = { written: 0, skipped: 0, gone: 0, keptPage: 0 };
+  const lines = [], newest = {}, all = {}, n = { written: 0, skipped: 0, gone: 0, keptPage: 0 };
   const skip = (line) => { lines.push(line); n.skipped++; };
   // Reviewer-typed text in a report line loses its line breaks and is cut short, so it cannot start a line of its own.
   const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').slice(0, 300);
@@ -387,32 +443,54 @@ function github(a) {
     if (!name) { if (data) skip(`NOT A REVIEWER @${login} ${c.url}`); continue; }
     // Each reviewer's newest comment decides. If it fails a check below, nothing from GitHub counts for them:
     // an older comment is never used in its place.
-    if (!newest[name] || String(c.updatedAt) > String(newest[name].c.updatedAt)) newest[name] = { c, data, login };
+    // One object in both, so the newest is left out when the older ones are folded.
+    const entry = { c, data, login };
+    (all[name] ||= []).push(entry);
+    if (!newest[name] || String(c.updatedAt) > String(newest[name].c.updatedAt)) newest[name] = entry;
   }
-  const page = {};
-  if (a.page) {
-    const dir = existsSync(join(a.page, 'reviewers')) ? join(a.page, 'reviewers') : a.page;
-    if (existsSync(dir)) for (const f of readdirSync(dir)) if (f.endsWith('.json')) { const v = JSON.parse(readFileSync(join(dir, f), 'utf8')); const r = v?.data || v; if (r?.name) page[slug(r.name)] = r; }
-  }
+  const page = pageRecords(a.page);
   const fromGithub = (r) => String(r?.enteredBy || '').startsWith('GitHub comment ');
+  // Every check a comment passes before its answers count: its answers, or the line saying why not.
+  const checked = (name, { c, data, login }) => {
+    if (!data) return { line: `CHECK @${login} ${c.url}: the DATA line is damaged (edited or cut off). Ask them to comment again.` };
+    if (c.editor?.login && c.editor.login.toLowerCase() !== login.toLowerCase()) return { line: `EDITED BY @${c.editor.login} ON @${login} ${c.url}` };
+    if (slug(data.name) !== slug(name)) return { line: `WRONG NAME @${login} says ${JSON.stringify(String(data.name || '').slice(0, 40))} ${c.url}` };
+    const { answers, bad } = checkAnswers(d, data, name);
+    if (bad.length) return { line: `CHECK @${login} ${c.url}: ${bad.map(clean).join('; ')}` };
+    return { answers };
+  };
+  const recordOf = (name, c, answers) => ({ name, submittedAt: c.updatedAt, enteredBy: `GitHub comment ${c.url}`, answers });
   const handled = new Set();
   mkdirSync(a.o, { recursive: true });
-  for (const [name, { c, data, login }] of Object.entries(newest)) {
+  for (const [name, { c, login }] of Object.entries(newest)) {
     handled.add(slug(name));
-    if (!data) { skip(`CHECK @${login} ${c.url}: the DATA line is damaged (edited or cut off). Ask them to comment again.`); continue; }
-    if (c.editor?.login && c.editor.login.toLowerCase() !== login.toLowerCase()) { skip(`EDITED BY @${c.editor.login} ON @${login} ${c.url}`); continue; }
-    if (slug(data.name) !== slug(name)) { skip(`WRONG NAME @${login} says ${JSON.stringify(String(data.name || '').slice(0, 40))} ${c.url}`); continue; }
-    const { answers, bad } = checkAnswers(d, data, name);
-    if (bad.length) { skip(`CHECK @${login} ${c.url}: ${bad.map(clean).join('; ')}`); continue; }
+    const got = checked(name, newest[name]);
+    if (got.line) { skip(got.line); continue; }
     const mine = page[slug(name)];
     if (mine && fromGithub(mine) && String(mine.submittedAt || '') > String(c.updatedAt)) {
       skip(`OLDER @${login} ${c.url}: the page holds answers from a newer comment ${String(mine.enteredBy).slice('GitHub comment '.length)}`); continue;
     }
-    if (mine && !fromGithub(mine) && String(mine.submittedAt || '') > String(c.updatedAt)) {
-      lines.push(`KEEP PAGE ${name}: the answers saved on the page are newer than ${c.url}`); n.keptPage++; continue;
+    let record;
+    if (readTimes(got.answers) === null) { // a page from before 0.4.0: the newest comment replaces the record, as it did
+      if (mine && !fromGithub(mine) && String(mine.submittedAt || '') > String(c.updatedAt)) {
+        lines.push(`KEEP PAGE ${name}: the answers saved on the page are newer than ${c.url}`); n.keptPage++; continue;
+      }
+      record = recordOf(name, c, got.answers);
+    } else {
+      const older = all[name].filter((o) => o !== newest[name]).sort((x, y) => (String(x.c.updatedAt) < String(y.c.updatedAt) ? -1 : String(x.c.updatedAt) > String(y.c.updatedAt) ? 1 : 0));
+      let fold = null;
+      for (const o of older) {
+        const r = checked(name, o);
+        if (r.answers && readTimes(r.answers)) fold = mergeRecord(fold, recordOf(name, o.c, r.answers));
+      }
+      fold = mergeRecord(fold, recordOf(name, c, got.answers));
+      record = mine ? mergeRecord(mine, fold) : fold;
+      if (mine && sameAnswers(record.answers, mine.answers)) {
+        lines.push(`KEEP PAGE ${name}: the page already has the answers in ${c.url}`); n.keptPage++; continue;
+      }
     }
     const file = join(a.o, `${slug(name)}.json`);
-    writeFileSync(file, JSON.stringify({ name, submittedAt: c.updatedAt, enteredBy: `GitHub comment ${c.url}`, answers }, null, 2));
+    writeFileSync(file, JSON.stringify(record, null, 2));
     lines.push(`WRITE ${name} ${file} ${c.url}`); n.written++;
   }
   for (const r of Object.values(page)) {
@@ -454,10 +532,11 @@ function revoke(a) {
 // The page's Copy answers text is lines for people, then one line for this command:
 //   DATA (for import, leave this line as it is): {"review":"<id>","name":"<name>","answers":{"C1":{"pick","note","rev"}}}
 // Only that line is read. The lines above it are free text (a note may quote "Answer: Accept" on a line of its own),
-// and they do not say which version of a card was answered. Each pick keeps the version it carries.
+// and they do not say which version of a card was answered. Each pick keeps the version it carries. With --page, the
+// answers merge into the person's record saved on the page, by the merge rule, at this computer's time.
 function enter(a) {
   const d = load(a._[1]); check(d);
-  if (!a._[2] || !existsSync(a._[2])) die('enter needs the pasted text saved to a file: enter <review.json> <pasted.txt> --name <First name> -o <reviewer.json>');
+  if (!a._[2] || !existsSync(a._[2])) die('enter needs the pasted text saved to a file: enter <review.json> <pasted.txt> --name <First name> -o <reviewer.json> [--page <answers dir>]');
   if (!a.name || !a.o) die('enter needs --name <First name> and -o <reviewer.json>');
   const stop = (why) => die(`Not entered. Nothing was written:\n- ${[].concat(why).join('\n- ')}`);
   const cards = Object.fromEntries(d.groups.flatMap((g) => g.cards).map((c) => [c.id, c]));
@@ -466,13 +545,22 @@ function enter(a) {
   if (found.length > 1) stop(`the text has ${found.length} DATA lines. Paste one reviewer's answers at a time.`);
   let data;
   try { data = JSON.parse(found[0][1]); } catch { stop('the DATA line is damaged (edited or cut off). Ask them to copy again.'); }
-  const { answers, stale, bad } = checkAnswers(d, data, a.name);
+  const { answers: given, bad } = checkAnswers(d, data, a.name);
   if (bad.length) stop(bad);
   if (!d.reviewers.some((r) => slug(r) === slug(a.name))) console.log(`Note: ${a.name} is not on the reviewer list (${d.reviewers.join(', ')}). Their answers will still count.`);
+  const mine = pageRecords(a.page)[slug(a.name)] || null;
+  const record = mergeRecord(mine, { name: a.name, submittedAt: new Date().toISOString(), enteredBy: 'Claude, from pasted text', answers: given });
+  const answers = record.answers;
   const blank = Object.keys(cards).filter((id) => !answers[id]?.pick);
-  writeFileSync(a.o, JSON.stringify({ name: a.name, submittedAt: new Date().toISOString(), enteredBy: 'Claude, from pasted text', answers }, null, 2));
+  const stale = Object.keys(answers).filter((id) => Object.hasOwn(cards, id) && answers[id]?.pick && answers[id].rev !== (cards[id].rev || 1));
+  writeFileSync(a.o, JSON.stringify(record, null, 2));
+  // The merge kept the page's record as it was: it is newer than this text, which is not used.
+  if (mine && JSON.stringify(record) === JSON.stringify(mine)) {
+    console.log(`The answers saved on the page for ${a.name} are newer than this text, so the text was not used. ${a.o} holds the page's answers unchanged.`);
+    return;
+  }
   const screenNotes = screensOf(d).filter((x) => answers[x.id]?.note).length;
-  console.log(`Wrote ${a.o}: ${Object.values(answers).filter((x) => x.pick).length} answers${screenNotes ? ` and ${screenNotes} screen ${screenNotes === 1 ? 'note' : 'notes'}` : ''} for ${a.name}.${blank.length ? ` Left blank: ${blank.join(', ')}.` : ''}`);
+  console.log(`Wrote ${a.o}: ${Object.keys(answers).filter((id) => Object.hasOwn(cards, id) && answers[id]?.pick).length} answers${screenNotes ? ` and ${screenNotes} screen ${screenNotes === 1 ? 'note' : 'notes'}` : ''} for ${a.name}.${blank.length ? ` Left blank: ${blank.join(', ')}.` : ''}`);
   if (stale.length) console.log(`Answered an older version of the card, so these still need a fresh answer: ${stale.join(', ')}.`);
   console.log(`Save it with ArtifactData: action "set", collection "reviewers", doc_id "${slug(a.name)}", file_path that file. If ${a.name} already has a document, read it first: set replaces the whole document.`);
 }

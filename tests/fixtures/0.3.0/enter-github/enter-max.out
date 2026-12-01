@@ -1,0 +1,3 @@
+Note: Max is not on the reviewer list (Alex, Sam, Pat, Kim, Lee, Joe, Bo). Their answers will still count.
+Wrote max.json: 1 answers for Max. Left blank: D1.
+Save it with ArtifactData: action "set", collection "reviewers", doc_id "max", file_path that file. If Max already has a document, read it first: set replaces the whole document.

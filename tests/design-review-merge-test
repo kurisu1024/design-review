@@ -1,0 +1,249 @@
+#!/usr/bin/env bash
+# Tests that output for reviews without the newer fields stays byte-identical to 0.3.0:
+# the issue comment (markdown), the round tally and the data block and title of a built page.
+# The fixtures in tests/fixtures/0.3.0 were recorded from 0.3.0 and are never edited.
+# Then the merge rule, in JavaScript and Python, over the shared cases in tests/merge-cases.json.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+b=skills/design-review/page/build.mjs; ex=skills/design-review/page/review.example.json; fx=tests/fixtures/0.3.0
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+bad=0
+ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
+
+node "$b" markdown "$ex" -o "$tmp/example.md" >/dev/null 2>&1
+ok "markdown for the example is the 0.3.0 comment" 'cmp -s "$tmp/example.md" "$fx/example.md"'
+node "$b" round "$ex" "$fx/round-answers" >"$tmp/round.txt" 2>/dev/null
+ok "round over two reviewers who disagree on D1 is the 0.3.0 tally" 'cmp -s "$tmp/round.txt" "$fx/round.txt"'
+node "$b" build "$ex" -o "$tmp/p.html" >/dev/null 2>&1
+sed -n 's|^<script type="application/json" id="review-data">\(.*\)</script>$|\1|p' "$tmp/p.html" >"$tmp/data.json"
+ok "the built page's data block is the 0.3.0 data block" 'cmp -s "$tmp/data.json" "$fx/example-data.json"'
+ok "the built page's title line is the 0.3.0 title line" '[ "$(head -1 "$tmp/p.html")" = "<title>Example Design Review</title>" ]'
+
+# enter and github for input without SYS1: the lines printed and the files written are 0.3.0's, times aside.
+# fixtures/0.3.0/enter-github holds the inputs and what 0.3.0's build.mjs printed and wrote for them, run from that
+# folder with relative paths. The comments cover WRITE, KEEP PAGE, OLDER, CHECK, EDITED BY, WRONG NAME, NOT A
+# REVIEWER and GONE. enter's submittedAt is the time it ran, so it is compared as a placeholder.
+eg=$fx/enter-github; bm="$PWD/$b"; mkdir "$tmp/e"
+cp -R "$eg/review.json" "$eg/paste-sam.txt" "$eg/paste-max.txt" "$eg/comments.json" "$eg/page" "$tmp/e/"
+norm(){ sed -E 's/"submittedAt": "[^"]*"/"submittedAt": "(the time it ran)"/' "$1"; }
+same_enter(){ # file key, name, [--page page]
+  (cd "$tmp/e" && rm -f "$1.json" && node "$bm" enter review.json "paste-$1.txt" --name "$2" -o "$1.json" "${@:3}" >"enter-$1.out" 2>&1)
+  cmp -s "$tmp/e/enter-$1.out" "$eg/enter-$1.out" && norm "$tmp/e/$1.json" | cmp -s - "$eg/enter-$1.json"
+}
+ok "enter without SYS1 prints and writes what 0.3.0 did" 'same_enter sam Sam'
+ok "enter without SYS1 for a name not on the list prints and writes what 0.3.0 did" 'same_enter max Max'
+ok "enter without SYS1 and an older page record prints and writes what 0.3.0 did" 'same_enter sam Sam --page page'
+(cd "$tmp/e" && node "$bm" github review.json comments.json -o out --page page >github.out 2>&1)
+ok "github without SYS1 prints what 0.3.0 printed" 'cmp -s "$tmp/e/github.out" "$eg/github.out"'
+ok "github without SYS1 writes what 0.3.0 wrote" '[ "$(ls "$tmp/e/out")" = "alex.json" ] && cmp -s "$tmp/e/out/alex.json" "$eg/github/alex.json"'
+
+# The merge rule: page/merge.js and google/merge.py run the same cases (tests/merge-cases.json). The cases are
+# expanded once into real records, with SYS1 notes encoded here and not by merge.js, then checked in node and again
+# in python3 -I. Every SYS1 in them must pass the deployed 0.3.0 script's check_ unchanged.
+mj=skills/design-review/page/merge.js; mp=skills/design-review/google/merge.py
+ok "page/merge.js exists" '[ -f "$mj" ]'
+ok "google/merge.py exists" '[ -f "$mp" ]'
+cat >"$tmp/expand.js" <<'JS'
+const fs = require('fs');
+const doc = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')), B = doc.base;
+function sys1(r) {
+  if (r.sys1) return r.sys1;
+  return 'times1 ' + r.browser + Object.keys(r.times).sort().map((id) => ' ' + id + ':' + (B + r.times[id]).toString(36)).join('');
+}
+function record(r) {
+  if (r === null) return null;
+  const answers = {};
+  if (r.times !== null || r.sys1) answers.SYS1 = { pick: '', note: sys1(r), rev: 1 };
+  for (const id of Object.keys(r.answers)) answers[id] = { pick: r.answers[id][0], note: r.answers[id][1], rev: r.answers[id][2] };
+  const out = { name: r.name || 'Sam', submittedAt: r.submittedAt !== undefined ? r.submittedAt : new Date(B + r.at).toISOString() };
+  if (r.by) out.enteredBy = r.by;
+  out.answers = answers;
+  return out;
+}
+const cases = doc.cases.map((c) => ({ name: c.name, saved: record(c.saved), incoming: record(c.incoming), result: record(c.result) }));
+const ids = [];
+for (let i = 0; i < 199; i++) ids.push('ABC' + (100 + i));
+fs.writeFileSync(process.argv[3], JSON.stringify({ cases, format: doc.format, pack: doc.pack, ids199: ids, max: Math.pow(36, 8) - 1 }));
+JS
+cat >"$tmp/run.js" <<'JS'
+const fs = require('fs'), assert = require('assert');
+const [mergeFile, codeGs, expanded] = process.argv.slice(2);
+const m = new Function(fs.readFileSync(mergeFile, 'utf8') +
+  '\nreturn {readTimes: readTimes, packTimes: packTimes, mergeAnswers: mergeAnswers, mergeRecord: mergeRecord, MERGE_TIME_MIN: MERGE_TIME_MIN, MERGE_TIME_MAX: MERGE_TIME_MAX};')();
+const check_ = new Function(fs.readFileSync(codeGs, 'utf8') + '\nreturn check_;')();
+const doc = JSON.parse(fs.readFileSync(expanded, 'utf8'));
+const same = (a, b) => { try { assert.deepStrictEqual(a, b); return true; } catch (e) { return false; } };
+const fail = (label) => console.log('FAIL node: ' + label);
+const inOrder = (answers) => ('SYS1' in answers ? ['SYS1'] : []).concat(Object.keys(answers).filter((id) => id !== 'SYS1').sort());
+if (m.MERGE_TIME_MIN !== Math.pow(36, 7) || m.MERGE_TIME_MAX !== Math.pow(36, 8) - 1) fail('the time range is 36^7 to 36^8 - 1');
+const sys1s = [];
+for (const c of doc.cases) {
+  const before = JSON.stringify([c.saved, c.incoming]);
+  const got = m.mergeRecord(c.saved, c.incoming);
+  if (JSON.stringify([c.saved, c.incoming]) !== before) fail(c.name + ': the inputs were changed');
+  if (!same(got, c.result)) { fail(c.name + ': got ' + JSON.stringify(got)); continue; }
+  if (JSON.stringify(Object.keys(got.answers)) !== JSON.stringify(inOrder(got.answers))) fail(c.name + ': SYS1 first, then ids in order');
+  for (const r of [c.saved, c.incoming, c.result]) if (r && r.answers.SYS1) sys1s.push(r.answers);
+}
+if (m.readTimes({ C1: { pick: 'A', note: '', rev: 1 } }) !== null) fail('answers without SYS1 read as null');
+if (m.readTimes({ SYS1: { pick: '', rev: 1 } }) !== false) fail('a SYS1 with no note is unreadable');
+for (const f of doc.format) {
+  const answers = { SYS1: { pick: '', note: f.note, rev: 1 } };
+  if (!same(m.readTimes(answers), f.result)) fail('format ' + f.name + ': got ' + JSON.stringify(m.readTimes(answers)));
+  if (f.result && m.packTimes(f.result.browser, f.result.times) !== f.note) fail('format ' + f.name + ': packs back to itself');
+  sys1s.push(answers);
+}
+for (const p of doc.pack) {
+  const note = m.packTimes(p.browser, p.times);
+  if (note !== p.note) fail('pack ' + p.name + ': got ' + note);
+  sys1s.push({ SYS1: { pick: '', note: note, rev: 1 } });
+}
+const times = {}, many = {};
+for (const id of doc.ids199) times[id] = doc.max;
+many.SYS1 = { pick: '', note: m.packTimes('k7fq2xm', times), rev: 1 };
+for (const id of doc.ids199) many[id] = { pick: 'A', note: '', rev: 1 };
+if (!(many.SYS1.note.length < 4000)) fail('199 six-character ids pack under 4,000 characters: ' + many.SYS1.note.length);
+if (!same(m.readTimes(many), { browser: 'k7fq2xm', times: times })) fail('199 ids read back');
+sys1s.push(many);
+for (const answers of sys1s) {
+  let kept;
+  try { kept = check_({ review: 'issue-0000-example', name: 'Sam', answers: answers }); } catch (e) { kept = e.message; }
+  if (!same(kept, answers)) fail("0.3.0's check_ changes " + answers.SYS1.note.slice(0, 60));
+}
+JS
+cat >"$tmp/run.py" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import merge
+
+doc = json.load(open(sys.argv[2]))
+
+
+def fail(label):
+    print("FAIL python: " + label)
+
+
+def in_order(answers):
+    return (["SYS1"] if "SYS1" in answers else []) + sorted(i for i in answers if i != "SYS1")
+
+
+if merge.MERGE_TIME_MIN != 36 ** 7 or merge.MERGE_TIME_MAX != 36 ** 8 - 1:
+    fail("the time range is 36^7 to 36^8 - 1")
+for c in doc["cases"]:
+    before = json.dumps([c["saved"], c["incoming"]])
+    got = merge.merge_record(c["saved"], c["incoming"])
+    if json.dumps([c["saved"], c["incoming"]]) != before:
+        fail(c["name"] + ": the inputs were changed")
+    if got != c["result"]:
+        fail(c["name"] + ": got " + json.dumps(got))
+        continue
+    if list(got["answers"]) != in_order(got["answers"]):
+        fail(c["name"] + ": SYS1 first, then ids in order")
+if merge.read_times({"C1": {"pick": "A", "note": "", "rev": 1}}) is not None:
+    fail("answers without SYS1 read as None")
+if merge.read_times({"SYS1": {"pick": "", "rev": 1}}) is not False:
+    fail("a SYS1 with no note is unreadable")
+for f in doc["format"]:
+    got = merge.read_times({"SYS1": {"pick": "", "note": f["note"], "rev": 1}})
+    if got != f["result"] or (f["result"] is False and got is not False):
+        fail("format " + f["name"] + ": got " + json.dumps(got))
+    if f["result"] and merge.pack_times(f["result"]["browser"], f["result"]["times"]) != f["note"]:
+        fail("format " + f["name"] + ": packs back to itself")
+for p in doc["pack"]:
+    note = merge.pack_times(p["browser"], p["times"])
+    if note != p["note"]:
+        fail("pack " + p["name"] + ": got " + note)
+times = dict((i, doc["max"]) for i in doc["ids199"])
+note = merge.pack_times("k7fq2xm", times)
+if not len(note) < 4000:
+    fail("199 six-character ids pack under 4,000 characters: %d" % len(note))
+if merge.read_times({"SYS1": {"pick": "", "note": note, "rev": 1}}) != {"browser": "k7fq2xm", "times": times}:
+    fail("199 ids read back")
+PY
+node "$tmp/expand.js" tests/merge-cases.json "$tmp/cases.json"
+if [ -f "$mj" ]; then
+  node "$tmp/run.js" "$mj" "$fx/Code.gs" "$tmp/cases.json" >"$tmp/node.out" 2>&1
+  ok "the merge cases pass in node" '[ $? -eq 0 ] && [ ! -s "$tmp/node.out" ]'
+  cat "$tmp/node.out"
+fi
+if [ -f "$mp" ]; then
+  python3 -I "$tmp/run.py" skills/design-review/google "$tmp/cases.json" >"$tmp/py.out" 2>&1
+  ok "the merge cases pass in python3 -I" '[ $? -eq 0 ] && [ ! -s "$tmp/py.out" ]'
+  cat "$tmp/py.out"
+fi
+
+# enter with SYS1: the paste merges into the person's page record (--page) by the merge rule
+t36(){ node -e 'process.stdout.write(Date.parse(process.argv[1]).toString(36))' "$1"; }
+note(){ printf 'times1 %s' "$1"; shift; for x in "$@"; do printf ' %s:%s' "${x%%=*}" "$(t36 "${x#*=}")"; done; }
+sys(){ printf '{"pick":"","note":"%s","rev":1}' "$(note "$@")"; } # browser [id=iso]..., ids in order
+paste(){ # file, answers-json
+  printf 'Example design review: answers from Sam\n\nC1. Post usage per visit\n   Answer: x\n\nDATA (for import, leave this line as it is): {"review":"issue-0000-example","name":"Sam","answers":%s}\n' "$2" >"$1"; }
+pagerec(){ # dir, answers-json
+  rm -rf "$1"; mkdir -p "$1/reviewers"
+  printf '{"name":"Sam","submittedAt":"2026-11-27T09:00:00.000Z","answers":%s}' "$2" >"$1/reviewers/sam.json"; }
+enter_(){ rm -f "$tmp/sam.json"; node "$b" enter "$ex" "$tmp/paste.txt" --name Sam -o "$tmp/sam.json" "$@" >"$tmp/out" 2>&1; }
+pagerec "$tmp/pg" "{\"SYS1\":$(sys aaaaaaa C1=2026-11-27T09:00:00Z),\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}"
+paste "$tmp/paste.txt" "{\"SYS1\":$(sys bbbbbbb D1=2026-11-27T10:00:00Z),\"D1\":{\"pick\":\"A: quantities first\",\"note\":\"\",\"rev\":1}}"
+enter_ --page "$tmp/pg"
+ok "enter with SYS1 and a page record from another browser writes both" '[ "$(jq -c "[(.answers|keys_unsorted),.answers.C1.pick,.answers.D1.pick,.answers.SYS1.note]" "$tmp/sam.json")" = "[[\"SYS1\",\"C1\",\"D1\"],\"Accept\",\"A: quantities first\",\"$(note bbbbbbb C1=2026-11-27T09:00:00Z D1=2026-11-27T10:00:00Z)\"]" ]'
+enter_
+ok "without --page it writes the paste alone, SYS1 first" '[ "$(jq -c "[(.answers|keys_unsorted),.answers.SYS1.note]" "$tmp/sam.json")" = "[[\"SYS1\",\"D1\"],\"$(note bbbbbbb D1=2026-11-27T10:00:00Z)\"]" ]'
+paste "$tmp/paste.txt" '{"SYS1":{"pick":"","note":"times2 bbbbbbb","rev":1},"D1":{"pick":"A: quantities first","note":"","rev":1}}'
+enter_ --page "$tmp/pg"
+ok "a damaged SYS1 is refused and nothing is written" '[ ! -e "$tmp/sam.json" ] && grep -q "^- SYS1: the save times could not be read$" "$tmp/out"'
+# Review Focus 2: a time for a card the review no longer has refuses nothing, and the page keeps that card's answer
+pagerec "$tmp/pg" "{\"SYS1\":$(sys aaaaaaa X9=2026-11-27T08:00:00Z),\"X9\":{\"pick\":\"Old\",\"note\":\"\",\"rev\":1}}"
+paste "$tmp/paste.txt" "{\"SYS1\":$(sys bbbbbbb C1=2026-11-27T10:00:00Z X9=2026-11-27T10:00:00Z),\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}"
+enter_
+ok "a time for a card not in the review refuses nothing, and is not kept" '[ "$(jq -r .answers.SYS1.note "$tmp/sam.json")" = "$(note bbbbbbb C1=2026-11-27T10:00:00Z)" ]'
+enter_ --page "$tmp/pg"
+ok "so the page's answer to that card stays" '[ "$(jq -c "[.answers.X9.pick,.answers.C1.pick]" "$tmp/sam.json")" = "[\"Old\",\"Accept\"]" ]'
+paste "$tmp/paste.txt" "{\"SYS1\":$(sys bbbbbbb C1=2026-11-27T10:00:00Z)}"
+enter_
+ok "SYS1 with a time and no answer is entered: it clears the card" '[ -e "$tmp/sam.json" ] && [ "$(jq -c ".answers|keys" "$tmp/sam.json")" = "[\"SYS1\"]" ]'
+paste "$tmp/paste.txt" "{\"SYS1\":$(sys bbbbbbb)}"
+enter_
+ok "SYS1 with no times and no answers holds no answers" '[ ! -e "$tmp/sam.json" ] && grep -q "holds no answers" "$tmp/out"'
+
+# --page: a record wrapped as ArtifactData may save it counts; a file that is not a record, or a missing folder, stops
+# enter before it writes, since read as no record the paste would replace that person's answers
+pagerec "$tmp/pg" "{\"SYS1\":$(sys aaaaaaa C1=2026-11-27T09:00:00Z),\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}"
+jq '{fields: ., version: 3}' "$tmp/pg/reviewers/sam.json" >"$tmp/w.json" && mv "$tmp/w.json" "$tmp/pg/reviewers/sam.json"
+paste "$tmp/paste.txt" "{\"SYS1\":$(sys bbbbbbb D1=2026-11-27T10:00:00Z),\"D1\":{\"pick\":\"A: quantities first\",\"note\":\"\",\"rev\":1}}"
+enter_ --page "$tmp/pg"
+ok "a page record wrapped in fields merges like a plain one" '[ "$(jq -c "[.answers.C1.pick,.answers.D1.pick]" "$tmp/sam.json")" = "[\"Accept\",\"A: quantities first\"]" ]'
+printf '{"version": 3}' >"$tmp/pg/reviewers/sam.json"
+enter_ --page "$tmp/pg"
+ok "a page file that is not a record stops enter, naming it" '[ ! -e "$tmp/sam.json" ] && grep -q "reviewers/sam.json cannot be read as a reviewer.s record. Nothing was written." "$tmp/out"'
+enter_ --page "$tmp/no-such-folder"
+ok "a --page folder that does not exist stops enter, naming it" '[ ! -e "$tmp/sam.json" ] && grep -q "The --page folder $tmp/no-such-folder does not exist" "$tmp/out"'
+
+# A page record newer than this computer's time (a fast clock) keeps the page's answers. enter says the text was not
+# used, never that it wrote the paste's answers.
+newerrec(){ # answers-json
+  rm -rf "$tmp/pg"; mkdir -p "$tmp/pg/reviewers"
+  printf '{"name":"Sam","submittedAt":"2099-01-01T00:00:00.000Z","answers":%s}' "$1" >"$tmp/pg/reviewers/sam.json"; }
+notused="^The answers saved on the page for Sam are newer than this text, so the text was not used. "
+newerrec "{\"SYS1\":$(sys aaaaaaa C1=2026-11-27T09:00:00Z),\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}"
+paste "$tmp/paste.txt" '{"D1":{"pick":"A: quantities first","note":"","rev":1}}'
+enter_ --page "$tmp/pg"
+ok "a paste without SYS1, older than the page record: enter says it was not used" 'grep -q "$notused" "$tmp/out" && ! grep -q "^Wrote .*answers for Sam" "$tmp/out" && [ "$(jq -c ".answers|keys" "$tmp/sam.json")" = "[\"C1\",\"SYS1\"]" ]'
+newerrec '{"C1":{"pick":"Accept","note":"","rev":1}}'
+paste "$tmp/paste.txt" "{\"SYS1\":$(sys bbbbbbb D1=2026-11-27T10:00:00Z),\"D1\":{\"pick\":\"A: quantities first\",\"note\":\"\",\"rev\":1}}"
+enter_ --page "$tmp/pg"
+ok "a paste with SYS1, older than a page record without SYS1 (R14): enter says it was not used" 'grep -q "$notused" "$tmp/out" && [ "$(jq -c ".answers|keys" "$tmp/sam.json")" = "[\"C1\"]" ]'
+pagerec "$tmp/pg" '{"C1":{"pick":"Accept","note":"","rev":1}}'
+enter_ --page "$tmp/pg"
+ok "the same paste after an older page record is used" 'grep -q "^Wrote .*: 2 answers for Sam" "$tmp/out" && ! grep -q "not used" "$tmp/out"'
+
+# check: SYS ids are the page's, and the Google path keeps 200 answers
+built(){ jq "$1" "$ex" >"$tmp/r/review.json"; rm -f "$tmp/r/p.html"; node "$b" build "$tmp/r/review.json" -o "$tmp/r/p.html" >"$tmp/out" 2>&1; }
+mkdir -p "$tmp/r/screens"; printf 'png' >"$tmp/r/screens/F1.png"
+F1='{id:"F1",title:"A screen",image:"screens/F1.png"}'
+ok "build refuses a card SYS1" '! built ".groups[1].cards[0].id=\"SYS1\"" && grep -q "card SYS1: SYS ids are kept for the page" "$tmp/out"'
+ok "build refuses a screen SYS12" '! built ".screens={items:[$F1 | .id=\"SYS12\"]}" && grep -q "screen SYS12: SYS ids are kept for the page" "$tmp/out"'
+many(){ printf '.groups[1].cards = [range(1; %s) as $i | (.groups[1].cards[0] | .id = "D\\($i)")] | .screens={items:[%s]}' "$(($1 + 1))" "$F1"; }
+ok "build refuses 200 cards and screens" '! built "$(many 198)" && grep -q "cards and screens: at most 199, because the Google path keeps 200 answers" "$tmp/out"'
+ok "and builds 199" 'built "$(many 197)" && [ -s "$tmp/r/p.html" ]'
+
+[ "$bad" = 0 ] && echo "design-review-merge ok" || exit 1

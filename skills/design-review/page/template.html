@@ -70,6 +70,7 @@ legend{padding:0;margin-bottom:8px;font-size:13px;letter-spacing:.07em;text-tran
 .others{display:flex;flex-direction:column;gap:8px}
 .others p{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:8px;padding:10px 14px}
 .changed{color:var(--warn);font-weight:700;font-size:15px}
+.replaced{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:8px;padding:10px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
 textarea,select,input[type=text]{background:var(--bg);color:var(--text);border:2px solid var(--border);border-radius:12px;padding:10px 12px;font:inherit;font-size:16px}
 textarea{width:100%;min-height:52px;resize:vertical}
 textarea:focus-visible,select:focus-visible,input:focus-visible,button:focus-visible,.opt:has(input:focus-visible),summary:focus-visible{outline:3px solid var(--link);outline-offset:2px}
@@ -148,12 +149,21 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
 <script>
 (function(){
+/*__MERGE_JS__*/
+/*__DRAFT_JS__*/
   var D=JSON.parse(document.getElementById('review-data').textContent);
-  var KEY='design-review:'+D.id, app=document.getElementById('app');
+  var KEY='design-review:'+D.id, BROWSER_KEY='design-review-browser', app=document.getElementById('app');
   var cards=[]; D.groups.forEach(function(g){g.cards.forEach(function(c){cards.push(c)})});
-  var ui={}, shared={}, mode='connecting', slow=false, db=null, hydrated={}, saving=false, savedNote='';
+  var IDS=cards.map(function(c){return c.id});/*screens{*/D.screens.items.forEach(function(x){IDS.push(x.id)});/*}screens*/
+  var ui={}, shared={}, mode='connecting', slow=false, db=null, saving=false, savedNote='', browserMem='';
+  // canAdopt: the last snapshot of the saved answers was confirmed by the store, so a change of name may take it in.
+  // replacedNotes: per name, per id, an unsent note that lost to a newer one. Shown on its card until the page reloads.
+  var canAdopt=false, replacedNotes={};
+  // noStore: the last write to browser storage failed or was not kept, so a reload or a closed tab loses the answers.
+  var noStore=false;
   var local=(function(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){return {}}})();
   local.drafts=local.drafts||{}; local.who=local.who||'';
+  var seen=draftCopy(local.drafts); // the drafts as this tab last wrote or read them in browser storage
   var current=slug(local.who); // whose draft the controls show; '' until a name is chosen
 /*google{*/  // When the review names a Google address (submitUrl), Submit opens it with the answers in the link, and Google saves them.
   var GOOGLE=D.submitUrl||'', MAX_LINK=7000, linkState='none';
@@ -182,7 +192,6 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     return add(w,add(tb,h,b))}
   function list(tag,items,cls){var l=el(tag,cls);(items||[]).forEach(function(i){l.appendChild(el('li',null,i))});return l}
   function section(id,title,intro){var s=el('section');s.id=id;s.appendChild(el('h2',null,title));if(intro)s.appendChild(el('p','prose',intro));return s}
-  function slug(name){return String(name||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60)}
   function optOf(card,value){for(var i=0;i<card.options.length;i++){var o=card.options[i];if((o.value||o.label)===value)return o}return null}
 
   // ---- who is taking part, and where each card stands. scripts round uses the same rule (build.mjs cardState). ----
@@ -207,7 +216,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     D.groups.forEach(function(g){add(stats,add(el('div','stat'),el('b',null,String(g.cards.length)),el('span',null,g.stat||g.title)))});
     add(head,stats);app.appendChild(head);
 
-    var r=el('div','round');ui.round=el('p');add(r,ui.round);app.appendChild(r);
+    var r=el('div','round');ui.round=el('p');ui.keep=el('p','changed','This browser is not keeping your answers. Submit or copy them before you close this page.');ui.keep.hidden=true;add(r,ui.round,ui.keep);app.appendChild(r);
 
     var plan=section('plan','Plan');add(plan,list('ol',D.plan,'prose'));if(D.planNote)add(plan,el('p','prose',D.planNote));app.appendChild(plan);
 
@@ -267,36 +276,59 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     a.appendChild(fs);
     if(c.council){var cp=el('p','council');add(cp,el('b',null,'Council: '));cp.appendChild(fmt(c.council));a.appendChild(cp)}
     u.others=el('div','others');a.appendChild(u.others);
+    u.replaced=el('p','replaced');u.replaced.hidden=true;a.appendChild(u.replaced);
     var nl=el('label','note','Your notes');u.note=document.createElement('textarea');nl.appendChild(u.note);a.appendChild(nl);
     return a}
 
   // ---- state ----
-  // Each reviewer name has its own draft in this browser: local.drafts[<name key>][<card id>] = {pick, note, rev}.
-  // rev is the version of the card the pick was made for. It moves to the current version only when the reviewer
-  // chooses again, so an answer to an older version of a card can never be submitted as an answer to the new one.
+  // Each reviewer name has its own draft in this browser: local.drafts[<name key>][<id>] = {pick, note, rev, t, u}
+  // (see draft.js). rev is the version of the card the pick was made for. It moves to the current version only when
+  // the reviewer chooses again, so an answer to an older version of a card can never be submitted as an answer to the
+  // new one. t is when the entry was last edited and u that it has not been seen saved: only a real edit sets them, so
+  // answers sent from this browser never clear a card it did not touch.
   function who(){return ui.who.value==='*'?ui.other.value.trim():ui.who.value}
   function draft(){return local.drafts[current]||(local.drafts[current]={})}
-  function hasContent(d){return !!d&&Object.keys(d).some(function(k){return d[k]&&(d[k].pick||d[k].note)})}
-  function save(){try{localStorage.setItem(KEY,JSON.stringify(local))}catch(e){}}
-  function readControls(){var d=draft();cards.forEach(function(c){var u=ui[c.id],pick='',old=d[c.id]||{};u.radios.forEach(function(r){if(r.checked)pick=r.value});
-      var next={pick:pick,note:u.note.value.trim(),rev:(pick&&pick===old.pick&&old.rev)?old.rev:(c.rev||1)};if(old.stale&&!pick)next.stale=true;d[c.id]=next});/*screens{*/screenNotesRead(d);/*}screens*/save()}
+  // This browser's part of the save times: seven random base-36 characters, kept once per browser.
+  function browserId(){var b='';try{b=localStorage.getItem(BROWSER_KEY)||''}catch(e){}
+    if(/^[a-z0-9]{7}$/.test(b))return b;
+    if(!browserMem){var r=new Uint32Array(7);try{crypto.getRandomValues(r)}catch(e){for(var i=0;i<7;i++)r[i]=Math.floor(Math.random()*36)}
+      for(var j=0;j<7;j++)browserMem+=(r[j]%36).toString(36)}
+    try{localStorage.setItem(BROWSER_KEY,browserMem)}catch(e){}return browserMem}
+  function toSend(){return draftAnswers(draft(),IDS,browserId())}
+  function keepReplaced(name,list){list.forEach(function(x){(replacedNotes[name]=replacedNotes[name]||{})[x.id]=x.note})}
+  // The drafts in browser storage, st, as another tab of this browser may have written them, taken in by the rule in
+  // draft.js (joinStoredDrafts): the later edit wins, and a draft the other tab moved to a name never comes back.
+  // Says whether the shown draft changed.
+  function joinStored(st){var r=joinStoredDrafts(local.drafts,seen,st);local.drafts=r.drafts;
+    r.replaced.forEach(function(x){keepReplaced(x.name,[x])});seen=draftCopy(st||{});return r.changed.indexOf(current)>=0}
+  // Every write to browser storage first joins the copy there, so two tabs never drop each other's edits. The write is
+  // read back: a browser that refuses it, or drops it, is keeping nothing, and the page says so. The load's first
+  // save is the test of the browser.
+  function save(){var st=null,kept=false;try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+    if(st&&st.drafts&&joinStored(st.drafts))syncControls();
+    try{var text=JSON.stringify(local);localStorage.setItem(KEY,text);kept=localStorage.getItem(KEY)===text;if(kept)seen=draftCopy(local.drafts)}catch(e){}
+    noStore=!kept}
+  function readControls(){var d=draft(),now=Date.now();cards.forEach(function(c){var u=ui[c.id],pick='',old=d[c.id]||{};u.radios.forEach(function(r){if(r.checked)pick=r.value});
+      var next={pick:pick,note:u.note.value.trim(),rev:(pick&&pick===old.pick&&old.rev)?old.rev:(c.rev||1)};if(old.stale&&!pick)next.stale=true;d[c.id]=editEntry(d[c.id],next,now)});/*screens{*/screenNotesRead(d,now);/*}screens*/save()}
   // Draft -> controls. A pick made for an older version of a card, or for an option that is gone, is not shown:
-  // the reviewer has to choose again.
-  function loadControls(){var d=draft();cards.forEach(function(c){var u=ui[c.id],a=d[c.id];
-      if(a&&a.pick&&((a.rev||1)!==(c.rev||1)||!optOf(c,a.pick))){a.pick='';a.rev=c.rev||1;a.stale=true}
-      u.radios.forEach(function(r){r.checked=!!(a&&a.pick)&&r.value===a.pick});u.note.value=a?(a.note||''):''});/*screens{*/screenNotesLoad(d);/*}screens*/save()}
-  // First sight of this reviewer's saved answers: fill the cards they have not touched in this browser.
-  function hydrate(){var sv=shared[current];if(!current||!sv||!sv.answers||hydrated[current])return;hydrated[current]=1;var d=draft();
-    cards.forEach(function(c){var a=sv.answers[c.id],l=d[c.id];if(!a||(l&&(l.pick||l.note||l.stale)))return;d[c.id]={pick:a.pick||'',note:a.note||'',rev:a.rev||1}});/*screens{*/screenNotesHydrate(sv,d);/*}screens*/loadControls()}
-  // The reviewer changed. Nothing shown for one name is carried to another: the controls are reloaded from the
-  // new name's own draft or saved answers. The one exception is answers made before any name was chosen, or while
-  // a new name is being typed: those belong to whoever is answering, so they follow the name.
-  function setWho(typing){var name=who(),next=slug(name);local.who=name;if(next===current){save();return}
-    if((current===''||typing)&&!hasContent(local.drafts[next])){local.drafts[next]=local.drafts[current]||{};delete local.drafts[current]}
-    current=next;hydrate();loadControls()}
-  function mineDoc(){var ans={},d=draft();cards.forEach(function(c){var a=d[c.id];if(a&&(a.pick||a.note))ans[c.id]={pick:a.pick||'',note:a.note||'',rev:a.rev||c.rev||1}});/*screens{*/screenNotesMine(ans,d);/*}screens*/return ans}
-  function dirty(){var sv=shared[current],mine=mineDoc(),theirs=(sv&&sv.answers)||{};
-    return cards.some(function(c){var a=mine[c.id]||{pick:'',note:''},b=theirs[c.id]||{pick:'',note:''};return (a.pick||'')!==(b.pick||'')||(a.note||'')!==(b.note||'')||(!!a.pick&&(a.rev||1)!==(b.rev||1))})/*screens{*/||screenNotesDirty(mine,theirs)/*}screens*/}
+  // the reviewer has to choose again. A control is written only when it differs from its entry, so a note being typed
+  // keeps its cursor; it changes only when its entry changed somewhere else.
+  function syncControls(){var d=draft();cards.forEach(function(c){var u=ui[c.id],a=d[c.id];
+      draftHideOldPick(a,c.rev||1,c.options.map(function(o){return o.value||o.label}));
+      u.radios.forEach(function(r){var on=!!(a&&a.pick)&&r.value===a.pick;if(r.checked!==on)r.checked=on});
+      var note=a?(a.note||''):'';if(u.note.value.trim()!==note)u.note.value=note});/*screens{*/screenNotesLoad(d);/*}screens*/}
+  function loadControls(){syncControls();save()}
+  // The reviewer's saved answers (null: none) taken into their draft. Runs only on a snapshot the store confirmed.
+  function adoptSaved(saved){if(!current)return;var r=adopt(draft(),saved,IDS);local.drafts[current]=r.draft;keepReplaced(current,r.replaced);loadControls()}
+  function savedOf(id){var sv=shared[id];return sv&&sv.answers&&typeof sv.answers==='object'?sv.answers:null}
+  // The name was chosen, or its field was left (a change event: typing a name moves nothing, see draft.js nameEvent).
+  // Nothing shown for one name is carried to another: the controls are reloaded from the new name's own draft or
+  // saved answers. The one exception is answers made before any name was chosen: they join the new name's draft.
+  function nameChanged(){var name=who(),next=slug(name),lost=[];local=nameEvent(local,'change',name,lost);keepReplaced(next,lost);
+    if(next===current){loadControls();return}
+    current=next;if(canAdopt&&current)adoptSaved(savedOf(current));else loadControls()}
+  function dirty(){var d=draft();return IDS.some(function(id){return draftUnsent(d[id])})}
+  function anyUnsent(){return Object.keys(local.drafts).some(function(n){var d=local.drafts[n]||{};return IDS.some(function(id){return draftUnsent(d[id])})})}
 
   function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={},answered=0,ppl=people(),d=draft();
     cards.forEach(function(c){var u=ui[c.id],st=cardState(c),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
@@ -308,9 +340,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       var mineStale=!!(mine&&mine.stale&&!mine.pick);u.changed.hidden=!mineStale&&!st.stale.length;
       if(mineStale)u.changed.textContent='This card changed after you answered it. Please choose again.';
       else if(st.stale.length)u.changed.textContent='This card changed after '+st.stale.join(' and ')+' answered. It needs a fresh answer.';
+      showReplaced(u.replaced,c.id);
       if(mine&&mine.pick)answered++});
     var wn=Object.keys(waitNames);
-    ui.round.textContent=/*google{*/(GOOGLE&&mode==='local')?'Answers are saved to Google when you press Submit. Other people\'s picks appear here after the next sync.':/*}google*/mode==='local'?'Shared answers are not available in this view. Your picks stay in this browser; use Copy answers to send them.':
+    ui.keep.hidden=!noStore;
+    ui.round.textContent=/*google{*/(GOOGLE&&mode==='local')?'Answers are saved to Google when you press Submit. Other people\'s picks appear here after the next sync. Use one browser for this review. A second one can replace these answers.':/*}google*/mode==='local'?'Shared answers are not available in this view. Your picks stay in this browser; use Copy answers to send them.':
       mode==='connecting'?(slow?'Shared answers cannot be reached yet. Still trying.':'Loading everyone\'s answers.'):
       (n.agreed===cards.length?'All '+cards.length+' cards are agreed. Tell Claude the review is ready to finalize.':
         n.agreed+' of '+cards.length+' agreed. '+n.open+' not agreed. '+n.waiting+' waiting'+(wn.length?' on '+wn.join(', '):'')+'.');
@@ -323,24 +357,40 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     // The copied text: lines for people, then one data line for the importer (build.mjs enter), which reads only that line.
     var lines=[(D.heading||D.title)+': answers from '+(who()||'(no name)'),''];
     cards.forEach(function(c){var a=d[c.id]||{};lines.push(c.id+'. '+c.title);lines.push('   Answer: '+(a.pick||'(not answered)'));if(a.note)lines.push('   Notes: '+a.note.replace(/\n/g,'\n          '))});
-    /*screens{*/screenNotesShow(lines,d);/*}screens*/lines.push('','DATA (for import, leave this line as it is): '+JSON.stringify({review:D.id,name:who(),answers:mineDoc()}));
+    /*screens{*/screenNotesShow(lines,d);/*}screens*/lines.push('','DATA (for import, leave this line as it is): '+JSON.stringify({review:D.id,name:who(),answers:toSend()}));
     ui.out.value=lines.join('\n')}
+  // An unsent note that lost to a newer one from another browser or tab stays on its card, never dropped silently.
+  function showReplaced(p,id){var old=(replacedNotes[current]||{})[id];p.hidden=!old;
+    p.textContent=old?'Your note here was replaced by a newer one from another browser or tab. The older one: '+old:''}
 /*google{*/  function b64u(bytes){var t='';for(var i=0;i<bytes.length;i++)t+=String.fromCharCode(bytes[i]);return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
   function encode(obj){var json=JSON.stringify(obj);
     if(!window.CompressionStream)return Promise.resolve('z=0&d='+b64u(new TextEncoder().encode(json)));
     return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer().then(function(buf){return 'z=1&d='+b64u(new Uint8Array(buf))})}
-  var linkSeq=0;
-  function updateLink(){if(!GOOGLE)return;var seq=++linkSeq,name=who();
-    if(!current||current!==slug(name)){linkState='noname';ui.submit.href='#';return}
-    encode({review:D.id,name:name,answers:mineDoc()}).then(function(q){if(seq!==linkSeq)return;
+  var linkSeq=0,longIds=[],linkKey='';
+  // The link is cleared while a new one is made, so it can never send older answers than the ones on screen. When the
+  // answers are the ones last encoded, the link is left as it is: the blur of a note box when Submit is tapped must not
+  // throw away a ready link.
+  function noLink(state){linkSeq++;linkState=state;linkKey='';ui.submit.href='#'} // a pending encode is dropped too
+  function updateLink(){if(!GOOGLE)return;var name=who();
+    if(!current||current!==slug(name)){noLink('noname');return}
+    var answers=toSend();
+    if(!Object.keys(answers).length){noLink('empty');return}
+    longIds=longNotes(answers);if(longIds.length){noLink('long');return}
+    var obj={review:D.id,name:name,answers:answers},key=JSON.stringify(obj);if(key===linkKey)return;
+    var seq=++linkSeq;linkKey=key;linkState='preparing';ui.submit.href='#';
+    encode(obj).then(function(q){if(seq!==linkSeq)return;
       var url=GOOGLE+(GOOGLE.indexOf('?')<0?'?':'&')+q;
       if(url.length>MAX_LINK){linkState='toolong';ui.submit.href='#'}else{linkState='ok';ui.submit.href=url}
-      ui.submit.setAttribute('data-link-length',String(url.length))})}
+      ui.submit.setAttribute('data-link-length',String(url.length))},function(){if(seq===linkSeq)linkKey=''})} // a failed encode is tried again
   function submitGoogle(e){
     if(linkState==='noname'){e.preventDefault();savedNote='Choose your name first.';refresh();ui.who.focus();return}
+    if(linkState==='empty'){e.preventDefault();savedNote='Nothing to send yet.';refresh();return}
+    if(linkState==='long'){e.preventDefault();savedNote=longIds.length===1?'Your note on '+longIds[0]+' is over 4,000 characters. Google would cut it. Shorten it, or use Copy answers.':
+      'Your notes on '+longIds.join(', ')+' are over 4,000 characters. Google would cut them. Shorten them, or use Copy answers.';refresh();return}
     if(linkState==='toolong'){e.preventDefault();savedNote='Your notes are too long to send this way. Shorten them, or use Copy answers.';refresh();return}
     if(linkState!=='ok'){e.preventDefault();savedNote='Still preparing. Press Submit again.';refresh();return}
-    savedNote='A Google tab opened to save your answers. It should say Saved.';refresh()}
+    // Not refreshed in this click: that would clear the link before the browser follows it.
+    savedNote='A Google tab opened to save your answers. It should say Saved.';setTimeout(refresh,0)}
 /*}google*/
 /*screens{*/  // ---- Screens: every frame of the design in its own card, all on the page at once. The viewer's comment mode pins
   // comments to page elements, so a screen is never hidden. A screen takes a note, never a pick: the note is kept in the
@@ -364,16 +414,13 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       prev.type=next.type=talk.type='button';prev.disabled=i===0;next.disabled=i===n-1;talk.hidden=true;
       prev.addEventListener('click',function(){goScreen(i-1)});next.addEventListener('click',function(){goScreen(i+1)});
       talk.addEventListener('click',function(){commentOn(card)});add(bar,prev,next,talk);card.appendChild(bar);
-      var others=el('div','others'),nl=el('label','note','Your note on this screen'),note=document.createElement('textarea');nl.appendChild(note);add(card,others,nl);
-      list.appendChild(card);shots.push({x:x,card:card,link:link,talk:talk,note:note,others:others})});
+      var others=el('div','others'),rep=el('p','replaced'),nl=el('label','note','Your note on this screen'),note=document.createElement('textarea');rep.hidden=true;nl.appendChild(note);add(card,others,rep,nl);
+      list.appendChild(card);shots.push({x:x,card:card,link:link,talk:talk,note:note,others:others,replaced:rep})});
     add(shotNav,shotToggle,shotList);add(wrap,shotNav,list);s.appendChild(wrap);return s}
   // Screen notes ride with the card answers: the draft, the saved document, Copy answers and both submit paths.
-  function screenNotesRead(d){shots.forEach(function(s){d[s.x.id]={pick:'',note:s.note.value.trim(),rev:1}})}
-  function screenNotesLoad(d){shots.forEach(function(s){var a=d[s.x.id];s.note.value=a?(a.note||''):''})}
-  function screenNotesHydrate(sv,d){shots.forEach(function(s){var a=sv.answers[s.x.id],l=d[s.x.id];if(!a||(l&&l.note))return;d[s.x.id]={pick:'',note:a.note||'',rev:1}})}
-  function screenNotesMine(ans,d){shots.forEach(function(s){var a=d[s.x.id];if(a&&a.note)ans[s.x.id]={pick:'',note:a.note,rev:1}})}
-  function screenNotesDirty(mine,theirs){return shots.some(function(s){return ((mine[s.x.id]||{}).note||'')!==((theirs[s.x.id]||{}).note||'')})}
-  function screenNotesShow(lines,d){var ppl=people();shots.forEach(function(s){s.others.textContent='';
+  function screenNotesRead(d,now){shots.forEach(function(s){d[s.x.id]=editEntry(d[s.x.id],{pick:'',note:s.note.value.trim(),rev:1},now)})}
+  function screenNotesLoad(d){shots.forEach(function(s){var a=d[s.x.id],note=a?(a.note||''):'';if(s.note.value.trim()!==note)s.note.value=note})}
+  function screenNotesShow(lines,d){var ppl=people();shots.forEach(function(s){s.others.textContent='';showReplaced(s.replaced,s.x.id);
       ppl.forEach(function(p){var a=shared[p.slug]&&shared[p.slug].answers&&shared[p.slug].answers[s.x.id];
         if(a&&a.note){var line=el('p');add(line,el('b',null,p.name+': '));line.appendChild(document.createTextNode(a.note));s.others.appendChild(line)}});
       var a=d[s.x.id];if(a&&a.note){lines.push(s.x.id+'. '+s.x.title);lines.push('   Notes: '+a.note.replace(/\n/g,'\n          '))}})}
@@ -419,31 +466,53 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     // Asking for the capability is not a comment: nothing opens until a viewer presses the button.
     if(window.claude&&window.claude.use)Promise.resolve().then(function(){return window.claude.use('comments')}).then(function(c){if(!c)return;comments=c;shots.forEach(function(s){s.talk.hidden=false})},function(){})}
 /*}screens*/  function submit(){var name=who(),id=current;if(!id||id!==slug(name)){savedNote='Choose your name first.';refresh();ui.who.focus();return}
-    if(saving||!db)return;saving=true;savedNote='';refresh();
-    var doc={name:name,submittedAt:new Date().toISOString(),answers:mineDoc()},ref=db.collection('reviewers').doc(id),tries=0;
-    (function go(){ref.set(doc).then(function(){saving=false;hydrated[id]=1;savedNote='Saved for the team at '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+'.';refresh()},
-      function(e){if(e&&e.code==='unavailable'&&tries++<1){setTimeout(go,800+Math.random()*800);return}
-        saving=false;if(e&&(e.code==='invalid_argument'||e.code==='not_granted'||e.code==='revoked')){mode='local';savedNote='This view cannot save answers. Use Copy answers and paste the text on the issue.'}
-        else savedNote='Could not save. Try Submit again in a moment.';refresh()})})()}
+    if(saving||!db)return;
+    // Nothing touched, nothing sent: answers without save times would replace the whole saved record.
+    var answers=toSend();if(!Object.keys(answers).length){savedNote='Nothing to send yet.';refresh();return}
+    saving=true;savedNote='';refresh();
+    var ref=db.collection('reviewers').doc(id),tries=0;
+    function failed(e){if(e&&e.code==='unavailable'&&tries++<1){setTimeout(go,800+Math.random()*800);return}
+      saving=false;if(e&&(e.code==='invalid_argument'||e.code==='not_granted'||e.code==='revoked')){mode='local';savedNote='This view cannot save answers. Use Copy answers and paste the text on the issue.'}
+      else savedNote='Could not save. Try Submit again in a moment.';refresh()}
+    // Read the saved answers fresh and merge into them, so answers saved from another browser are kept. A copy the
+    // store has not confirmed is not merged into: the write could undo newer answers.
+    function go(){ref.get().then(function(snap){
+        if(!snap||!snap.metadata||snap.metadata.fromCache){saving=false;savedNote='Shared answers can\'t be reached yet. Your answers are kept here. Try again.';refresh();return}
+        var v=snap.exists?snap.data():null,saved=v&&v.answers&&typeof v.answers==='object'?v.answers:null;
+        var doc={name:name,submittedAt:new Date().toISOString(),answers:mergeAnswers(saved,answers,0)};
+        return ref.set(doc).then(function(){saving=false;savedNote='Saved for the team at '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+'.';
+          // It is saved whatever happens next: a failure taking the saved copy in must not report a failed save.
+          try{if(current===id)adoptSaved(doc.answers)}catch(x){}refresh()},failed)},
+      failed).then(null,failed)}
+    go()}
 
   function connect(){if(!(window.claude&&window.claude.use)){mode='local';refresh();return}
     window.claude.use('db').then(function(d){if(!d){mode='local';refresh();return}db=d;
       var timer=setTimeout(function(){slow=true;refresh()},10000);
       d.collection('reviewers').onSnapshot(function(snap){if(!snap.metadata.fromCache){clearTimeout(timer);slow=false}
-        var m={};snap.docs.forEach(function(x){var v=x.data();if(v)m[x.id]=v});shared=m;if(mode==='connecting')mode='live';hydrate();refresh()},
+        var m={};snap.docs.forEach(function(x){var v=x.data();if(v)m[x.id]=v});shared=m;if(mode==='connecting')mode='live';
+          // The saved answers are taken in only from a snapshot the store confirmed, never a cached or half-written one.
+          canAdopt=shouldAdopt(snap.metadata);if(canAdopt)adoptSaved(savedOf(current));refresh()},
         function(){clearTimeout(timer);mode='local';refresh()});
       window.claude.use('user').then(function(u){return u?u.can('data.write'):null}).then(function(c){if(c===false){mode='local';refresh()}},function(){})},
       function(){mode='local';refresh()})}
 
   build();loadControls();/*screens{*/screensReady();/*}screens*/
   // A change of name never reads the controls: they still show the previous reviewer's picks at that moment.
-  document.addEventListener('change',function(e){savedNote='';if(e.target===ui.who){ui.other.hidden=ui.who.value!=='*';setWho(false)}else if(e.target!==ui.other)readControls();refresh()});
-  document.addEventListener('input',function(e){savedNote='';if(e.target===ui.other)setWho(true);else if(e.target!==ui.who)readControls();refresh()});
+  document.addEventListener('change',function(e){savedNote='';if(e.target===ui.who){ui.other.hidden=ui.who.value!=='*';nameChanged()}else if(e.target===ui.other)nameChanged();else readControls();refresh()});
+  document.addEventListener('input',function(e){savedNote='';if(e.target!==ui.other&&e.target!==ui.who)readControls();refresh()});
+  // Every keystroke is kept in browser storage, so a reload (a republish too) restores the note being typed. Where the
+  // browser keeps nothing, closing the page while anything is unsent asks first.
+  window.addEventListener('beforeunload',function(e){if(!noStore||!anyUnsent())return;e.preventDefault();e.returnValue=''});
 /*github{*/  ui.gh.addEventListener('click',submitGithub);
 /*}github*/  ui.submit.addEventListener('click',/*google{*/GOOGLE?submitGoogle:/*}google*/submit);
   ui.copy.addEventListener('click',function(){
     function fallback(){ui.out.focus();ui.out.select();savedNote='Text selected. Press copy on your keyboard.';refresh()}
     if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(ui.out.value).then(function(){savedNote='Copied.';refresh()},fallback)}else fallback()});
+  // Another tab of this browser saved its copy of the drafts: take its edits in now, so a later edit here can't undo them.
+  window.addEventListener('storage',function(e){if(e.key!==KEY||!e.newValue)return;var st;
+    try{st=JSON.parse(e.newValue)}catch(x){return}if(!st||!st.drafts)return;
+    if(joinStored(st.drafts))syncControls();refresh()});
   refresh();connect();
 })();
 </script>

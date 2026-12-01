@@ -1,0 +1,17 @@
+{
+  "name": "Alex",
+  "submittedAt": "2026-11-27T11:00:00Z",
+  "enteredBy": "GitHub comment https://github.com/acme/app/issues/42#issuecomment-2",
+  "answers": {
+    "C1": {
+      "pick": "Keep as designed",
+      "note": "Plain note.",
+      "rev": 1
+    },
+    "D1": {
+      "pick": "C: as designed",
+      "note": "",
+      "rev": 2
+    }
+  }
+}
