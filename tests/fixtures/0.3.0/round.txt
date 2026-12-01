@@ -1,0 +1,18 @@
+**1 of 2 agreed, 1 not agreed, 0 waiting.**
+
+Submitted: Alex (2026-01-01T10:00:00.000Z), Sam (2026-01-01T11:00:00.000Z).
+
+| Card | Title | Alex | Sam | Status |
+| --- | --- | --- | --- | --- |
+| C1 | Post usage per visit, when the visit completes | Accept | Accept | Agreed |
+| D1 | Dollars in the first release | A: quantities first | B: dollars from day one | **Not agreed** |
+
+### Not agreed
+
+- **D1. Dollars in the first release:** Alex picked "A: quantities first"; Sam picked "B: dollars from day one".
+
+### Notes
+
+- **D1, Alex:** Behind a flag anyway.
+
+RESULT: OPEN agreed=1 open=1 waiting=0 cards=2

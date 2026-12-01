@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Tests that output for reviews without the newer fields stays byte-identical to 0.3.0:
+# the issue comment (markdown), the round tally and the data block and title of a built page.
+# The fixtures in tests/fixtures/0.3.0 were recorded from 0.3.0 and are never edited.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+b=skills/design-review/page/build.mjs; ex=skills/design-review/page/review.example.json; fx=tests/fixtures/0.3.0
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+bad=0
+ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
+
+node "$b" markdown "$ex" -o "$tmp/example.md" >/dev/null 2>&1
+ok "markdown for the example is the 0.3.0 comment" 'cmp -s "$tmp/example.md" "$fx/example.md"'
+node "$b" round "$ex" "$fx/round-answers" >"$tmp/round.txt" 2>/dev/null
+ok "round over two reviewers who disagree on D1 is the 0.3.0 tally" 'cmp -s "$tmp/round.txt" "$fx/round.txt"'
+node "$b" build "$ex" -o "$tmp/p.html" >/dev/null 2>&1
+sed -n 's|^<script type="application/json" id="review-data">\(.*\)</script>$|\1|p' "$tmp/p.html" >"$tmp/data.json"
+ok "the built page's data block is the 0.3.0 data block" 'cmp -s "$tmp/data.json" "$fx/example-data.json"'
+ok "the built page's title line is the 0.3.0 title line" '[ "$(head -1 "$tmp/p.html")" = "<title>Example Design Review</title>" ]'
+
+[ "$bad" = 0 ] && echo "design-review-merge ok" || exit 1
