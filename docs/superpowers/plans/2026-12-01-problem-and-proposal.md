@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-01-problem-and-proposal-design.md`
 
+**Approved:** by the user on December 1, 2026, to be built by one session with one fresh review of the whole branch at the end. Use superpowers:executing-plans.
+
 **Base:** branch `review-context`. Before Task 1, the notes filter (0.4.1) must be merged. Then run `git fetch origin && git rebase origin/main`. Line numbers here are from `aa21185` and will move.
 
 ## Global Constraints
