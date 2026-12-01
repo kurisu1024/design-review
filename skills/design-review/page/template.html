@@ -1139,7 +1139,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     var f=factsAt(j,M.at);if(f.length)add(G,el('h3',null,'What you know'),factList(f));
     if(last){var next=null;for(var k=1;k<J.length&&!next;k++){var o=J[(M.job+k)%J.length];if(!mockDone(o))next=o}
       var row=el('div','mock-row');if(next)add(row,btn('Next job: '+next.title,function(){mockPage(J.indexOf(next))}));
-      add(row,btn('Start the job again',mockAgain,next?'ghost':null));if(J.length>1)add(row,btn('All jobs',mockList,'ghost'));G.appendChild(row)}}
+      add(row,btn('Start the job again',mockAgain,next?'ghost':null));if(J.length>1)add(row,btn('All jobs',mockList,'ghost'));G.appendChild(row)}/*pins{*/pinDraw()/*}pins*/}
   // The only place the page reads a frame's document. null when there is none. marks are what a press or an action
   // names, and fields what can be typed, chosen or ticked, each with the marks it belongs to: its own, and
   // those around it that hold only this one. The builder counts fields the same way (isAnyField in demo-check.mjs).
@@ -1194,11 +1194,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function mockFonts(r,seq,s){var f=r.doc.fonts;if(f&&f.ready&&f.ready.then)f.ready.then(function(){if(seq!==M.seq||M.read!==r)return;var again=null;try{again=readStep(r.doc)}catch(e){}if(again)mockTall(again,s);mockFit()},function(){})}
   // The pointer: an outline around the thing the current action is for, and a tag that says what to do. The bar over the
   // screen says it in words, so a screen reader hears it there.
-  function mockPoint(){M.point.textContent='';var r=M.read;if(M.view!=='step'||!r)return;var s=mockStep(),a=(s.actions||[])[actionsDone(s.actions,own(typed,s.id),own(pressed,s.id))],m=a&&r.marks.filter(function(x){return x.name===a.mark})[0];if(!m)return;
+  function mockPoint(){M.point.textContent='';M.tagAt=null;var r=M.read;if(M.view!=='step'||!r)return;var s=mockStep(),a=(s.actions||[])[actionsDone(s.actions,own(typed,s.id),own(pressed,s.id))],m=a&&r.marks.filter(function(x){return x.name===a.mark})[0];if(!m)return;
     var t=rectOf(m.el),b=el('div','point-box'),g=tx('div','point-tag',pointText(a));
     b.style.left=t.x-5+'px';b.style.top=t.y-5+'px';b.style.width=t.w+10+'px';b.style.height=t.h+10+'px';add(M.point,b,g);
     var p=newPad(M.holder),B={x:-p.left,y:-p.top,w:s.width*M.scale+p.left+p.right,h:s.height*M.scale+p.top+p.bottom},others=r.marks.filter(function(x){return x!==m&&m.inside.indexOf(x.el)<0&&x.inside.indexOf(m.el)<0}).map(function(x){return rectOf(x.el)});
-    var at=place({x:t.x-8,y:t.y-8,w:t.w+16,h:t.h+16},{w:g.offsetWidth||120,h:g.offsetHeight||44},M.news.taken,others,B,['right','above','left','below']);g.style.left=at.x+'px';g.style.top=at.y+'px';
+    var at=place({x:t.x-8,y:t.y-8,w:t.w+16,h:t.h+16},{w:g.offsetWidth||120,h:g.offsetHeight||44},M.news.taken,others,B,['right','above','left','below']);g.style.left=at.x+'px';g.style.top=at.y+'px';M.tagAt={x:at.x,y:at.y,w:g.offsetWidth||120,h:g.offsetHeight||44};
     // A line joins the tag to the thing, from the nearest point of each.
     var W=g.offsetWidth||120,H=g.offsetHeight||44,ax=Math.max(at.x+12,Math.min(t.x+t.w/2,at.x+W-12)),ay=Math.max(at.y,Math.min(t.y+t.h/2,at.y+H)),bx=Math.max(t.x,Math.min(ax,t.x+t.w)),by=Math.max(t.y,Math.min(ay,t.y+t.h)),l=el('div','point-line');
     l.style.left=ax+'px';l.style.top=ay-2+'px';l.style.width=Math.hypot(bx-ax,by-ay)+'px';l.style.transform='rotate('+Math.atan2(by-ay,bx-ax)+'rad)';M.point.insertBefore(l,g)}
@@ -1281,8 +1281,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function pinPicture(x,at){return pinSurface('picture',x.id,1,at.frame,at.stage,function(){return {w:P.layer.clientWidth||0,h:P.layer.clientHeight||0}},function(){return []})}
   function pinNow(){var V=null;/*demo{*/
     if(tab==='mockup'&&M.view==='step'){var s=mockStep(),x=(D.screens?D.screens.items:[]).filter(function(i){return i.id===s.screen})[0]||null;
-      V={key:'step '+s.id,step:s,picture:x,broken:!!M.broken,over:function(){return {at:M.now,box:M.holder.parentNode,top:M.now.offsetTop||0,h:M.now.offsetHeight||60}},side:M.side,bar:M.bar,before:M.back,news:M.news,S:M.read?pinSurface('step',s.id,s.rev||1,M.holder,M.layer,function(){return {w:s.width*M.scale,h:s.height*M.scale}},pinStepMarks):M.broken&&x?pinPicture(x,M.failAt):null}}
-    /*}demo*//*screens{*/if(tab==='screens'&&shots[shotAt]){var h=shots[shotAt];V={key:'picture '+h.x.id,step:null,picture:h.x,broken:false,over:function(){var r=h.card.getBoundingClientRect?h.card.getBoundingClientRect():{top:0};return {at:null,box:h.card,top:Math.max(0,-r.top),h:60}},side:h.at.side,bar:h.at.tools,before:null,news:h.at.news,S:pinPicture(h.x,h.at)}}
+      V={key:'step '+s.id,step:s,picture:x,broken:!!M.broken,tag:function(){return M.tagAt},over:function(){return {at:M.now,box:M.holder.parentNode,top:M.now.offsetTop||0,h:M.now.offsetHeight||60}},side:M.side,bar:M.bar,before:M.back,news:M.news,S:M.read?pinSurface('step',s.id,s.rev||1,M.holder,M.layer,function(){return {w:s.width*M.scale,h:s.height*M.scale}},pinStepMarks):M.broken&&x?pinPicture(x,M.failAt):null}}
+    /*}demo*//*screens{*/if(tab==='screens'&&shots[shotAt]){var h=shots[shotAt];V={key:'picture '+h.x.id,step:null,picture:h.x,broken:false,tag:function(){return null},over:function(){var r=h.card.getBoundingClientRect?h.card.getBoundingClientRect():{top:0};return {at:null,box:h.card,top:Math.max(0,-r.top),h:60}},side:h.at.side,bar:h.at.tools,before:null,news:h.at.news,S:pinPicture(h.x,h.at)}}
     /*}screens*/return V}
   /*demo{*/function pinStepMarks(){return M.read?M.read.marks.map(function(m){var r=rectOf(m.el);return {name:m.name,label:m.label,x:r.x,y:r.y,w:r.w,h:r.h,depth:m.inside.length,front:!M.read.front||m.inside.indexOf(M.read.front)>=0}}):[]}
   /*}demo*/// What can be marked: with something in front, such as a dialog, only that and what is in it.
@@ -1431,11 +1431,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function pinBoxSet(id,box){var d=draft(),p=pinOf(d[id]);if(!p)return;p.box=pinBox(box);if(p.words)pinEdit(id,p);else d[id].at=pinAt(p);P.sig='';save();refresh()}
   // Each pin: its spot or outline, its number beside it (place, in the guide's rules), and a line between them.
   function pinDraw(){if(!P.ready||!P.V||!P.V.S||!P.items)return;var V=P.V,S=V.S,z=S.size(),list;P.items.here.forEach(function(i){pinSpot(i,V)});list=P.items.here.filter(function(i){return i.draw!=='none'});
-    var sig=JSON.stringify([V.key,S.id,z,P.open,list.map(function(i){return [i.key,i.n,i.draw,i.rect,i.who,i.p.box]})]);if(sig===P.sig)return;P.sig=sig;
+    var sig=JSON.stringify([V.key,S.id,z,P.open,V.tag(),list.map(function(i){return [i.key,i.n,i.draw,i.rect,i.who,i.p.box]})]);if(sig===P.sig)return;P.sig=sig;
     var had=P.areas,f=document.activeElement,back='',dot='';['nw','ne','sw','se'].forEach(function(h){if(had&&had[h]===f)back=h});if(P.dots)Object.keys(P.dots).forEach(function(k){if(P.dots[k]===f)dot=k});
     if(V.news&&V.news.wrap){var need=list.length?60:0;if(V.news.need.pins!==need){V.news.need.pins=need;V.news.fit();z=S.size();list.forEach(function(i){pinSpot(i,V)})}}
     P.marks.textContent='';P.areas=null;P.dots={};var pad=newPad(S.holder),B={x:-pad.left,y:-pad.top,w:z.w+pad.left+pad.right,h:z.h+pad.top+pad.bottom};
-    var rects=list.map(function(i){var r=i.rect;return r.w||r.h?{x:r.x-4,y:r.y-4,w:r.w+8,h:r.h+8}:{x:r.x-8,y:r.y-8,w:16,h:16}}),taken=(V.news?V.news.taken:[]).slice();
+    var rects=list.map(function(i){var r=i.rect;return r.w||r.h?{x:r.x-4,y:r.y-4,w:r.w+8,h:r.h+8}:{x:r.x-8,y:r.y-8,w:16,h:16}}),tag=V.tag(),taken=(V.news?V.news.taken:[]).concat(tag?[tag,tag,tag,tag,tag]:[]); // the pointer's tag counts as five marks
     list.forEach(function(it,k){var r=rects[k],spot=el('div',it.rect.w||it.rect.h?'pin-box'+(it.draw==='mark'?' whole':''):'pin-spot');if(/pin-box/.test(spot.className))pinFit(spot,r);else{spot.style.left=r.x+'px';spot.style.top=r.y+'px'}
       var b=document.createElement('button'),num=el('span','pin-num');b.type='button';b.className='pin-dot'+(P.open===it.key?' cur':'');num.textContent=it.n+(it.mine?'':' '+initial(it.who));b.setAttribute('aria-label','Spot '+it.n+', '+it.who+', on '+pinLabel(it.p));b.appendChild(num);
       b.addEventListener('click',function(e){if(e.stopPropagation)e.stopPropagation();pinHold();pinOpen(it.key)});add(P.marks,spot,b);P.dots[it.key]=b;

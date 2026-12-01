@@ -2521,6 +2521,13 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   });
 
 
+  await check('pins: a number stays off the pointer\'s tag, as the pointer moves too', async () => {
+    const { p, d } = await atStep({ store: withPin(PINS, 'Sam', { PQX1: { on: 'helpers-2', mark: 'helpers-face', box: [50, 50], hash: SEEN['helpers-2'] }, PQX2: { on: 'helpers-2', mark: 'helpers-books', box: [50, 50], hash: SEEN['helpers-2'] } }) });
+    const clear = (why) => { const t = p.mock().find((e) => /\bpoint-tag\b/.test(e.className))[0], x = parseFloat(t.style.left), y = parseFloat(t.style.top); seenBy(layer(p), 'pin-dot').forEach((n) => { const a1 = parseFloat(n.style.left), b = parseFloat(n.style.top); assert.ok(a1 >= x + 120 || a1 + 44 <= x || b >= y + 44 || b + 44 <= y, why + ' ' + JSON.stringify([x, y, a1, b])); }); };
+    clear('first'); d.type('helpers-face', '12'); clear('after an action'); d.type('helpers-books', '4'); clear('after the next');
+  });
+
+
   process.exit(failed ? 1 : 0);
 })();
 JS
