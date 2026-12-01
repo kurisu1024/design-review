@@ -3,7 +3,7 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 bad=0
-for t in tests/design-review-test tests/design-review-google-test tests/design-review-github-test tests/design-review-screens-test tests/design-review-merge-test tests/design-review-page-test; do
+for t in tests/design-review-test tests/design-review-google-test tests/design-review-github-test tests/design-review-screens-test tests/design-review-merge-test tests/design-review-page-test tests/design-review-page-script-test; do
   echo "== $t"; bash "$t" || bad=1
 done
 exit "$bad"

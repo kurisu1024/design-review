@@ -326,7 +326,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // saved answers. The one exception is answers made before any name was chosen: they join the new name's draft.
   function nameChanged(){var name=who(),next=slug(name),lost=[];local=nameEvent(local,'change',name,lost);keepReplaced(next,lost);
     if(next===current){loadControls();return}
-    current=next;if(canAdopt)adoptSaved(savedOf(current));else loadControls()}
+    current=next;if(canAdopt&&current)adoptSaved(savedOf(current));else loadControls()}
   function dirty(){var d=draft();return IDS.some(function(id){return draftUnsent(d[id])})}
   function anyUnsent(){return Object.keys(local.drafts).some(function(n){var d=local.drafts[n]||{};return IDS.some(function(id){return draftUnsent(d[id])})})}
 

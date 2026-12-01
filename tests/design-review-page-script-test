@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Runs the built page's own script in node, against a small fake page and a fake store: the name controls, Submit,
+# browser storage and a reload, joined together as a person uses them. No browser and no dependency. The fake page
+# has only what the plain page's script touches; a signed-in store view (the store confirms every snapshot).
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+b=skills/design-review/page/build.mjs; ex=skills/design-review/page/review.example.json
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+bad=0
+ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
+
+node "$b" build "$ex" -o "$tmp/plain.html" >/dev/null 2>&1
+ok "the plain page builds" '[ -s "$tmp/plain.html" ]'
+
+node - "$tmp/plain.html" >"$tmp/page.out" 2>&1 <<'JS'
+const fs = require('fs'), assert = require('assert');
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const DATA = /<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(html)[1];
+const parts = html.split('<script>'), CODE = parts[parts.length - 1].split('</script>')[0];
+
+// ---- the fake page: elements as plain objects, events sent by hand ----
+function El(tag) {
+  this.tagName = String(tag).toUpperCase(); this.children = []; this.className = ''; this.attrs = {}; this.listeners = {};
+  this.value = ''; this.checked = false; this.hidden = false; this._text = ''; this.style = {};
+  this.classList = { toggle() {}, contains() { return false; }, add() {}, remove() {} };
+}
+El.prototype.appendChild = function (c) { if (c && c.isFrag) { c.children.forEach((x) => this.children.push(x)); return c; } this.children.push(c); return c; };
+Object.defineProperty(El.prototype, 'textContent', {
+  get() { return this._text + this.children.map((c) => c.textContent || '').join(''); },
+  set(v) { this.children = []; this._text = String(v); }
+});
+El.prototype.setAttribute = function (k, v) { this.attrs[k] = v; };
+El.prototype.removeAttribute = function (k) { delete this.attrs[k]; };
+El.prototype.addEventListener = function (t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); };
+El.prototype.focus = function () {}; El.prototype.select = function () {};
+El.prototype.find = function (pred, out) { out = out || []; if (pred(this)) out.push(this); this.children.forEach((c) => c.find && c.find(pred, out)); return out; };
+
+// One browser's page. docs is the store, shared by every browser; storage is this browser's own browser storage.
+function load(docs, storage) {
+  const app = new El('div'), docL = {}, store = storage;
+  const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+  const document = {
+    getElementById: (id) => (id === 'app' ? app : { textContent: DATA }), createElement: (t) => new El(t),
+    createTextNode: (t) => ({ textContent: String(t) }), createDocumentFragment: () => { const f = new El('frag'); f.isFrag = true; return f; },
+    addEventListener: (t, f) => { (docL[t] = docL[t] || []).push(f); }, body: new El('body')
+  };
+  const subs = [], snap = () => ({ metadata: { fromCache: false, hasPendingWrites: false }, docs: Object.keys(docs).map((k) => ({ id: k, data: () => docs[k] })) });
+  const hear = () => subs.forEach((cb) => cb(snap()));
+  const coll = {
+    onSnapshot: (cb) => { subs.push(cb); Promise.resolve().then(() => cb(snap())); },
+    doc: (id) => ({
+      get: () => Promise.resolve({ exists: !!docs[id], metadata: { fromCache: false }, data: () => docs[id] }),
+      set: (d) => { docs[id] = JSON.parse(JSON.stringify(d)); Promise.resolve().then(hear); return Promise.resolve(); }
+    })
+  };
+  const claude = { use: (w) => Promise.resolve(w === 'db' ? { collection: () => coll } : w === 'user' ? { can: () => Promise.resolve(true) } : null) };
+  function Option(text, value) { const o = new El('option'); o._text = text; o.value = value; return o; }
+  new Function('window', 'document', 'localStorage', 'navigator', 'Option', 'crypto', 'location', CODE)(
+    { claude, addEventListener() {}, localStorage }, document, localStorage, {}, Option, require('crypto').webcrypto, { hash: '' });
+  const ev = (type, target) => (docL[type] || []).forEach((f) => f({ target }));
+  const sel = app.find((e) => e.tagName === 'SELECT')[0];
+  const other = app.find((e) => e.tagName === 'INPUT' && e.attrs['aria-label'] === 'Your name')[0];
+  const radios = (id) => app.find((e) => e.tagName === 'INPUT' && e.type === 'radio' && e.name === id);
+  const note = (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id.toLowerCase())[0].find((e) => e.tagName === 'TEXTAREA')[0];
+  const btn = app.find((e) => e.tagName === 'BUTTON' && /^Submit answers$/.test(e.textContent))[0];
+  return {
+    hear,
+    setName(n) { sel.value = n; ev('change', sel); },
+    typeName(n) { for (let i = 1; i <= n.length; i++) { other.value = n.slice(0, i); ev('input', other); } ev('change', other); },
+    pick(id, v) { radios(id).forEach((r) => { r.checked = r.value === v; }); ev('change', radios(id)[0]); },
+    type(id, t) { note(id).value = t; ev('input', note(id)); },
+    shown(id) { const r = radios(id).filter((x) => x.checked)[0]; return { pick: r ? r.value : '', note: note(id).value }; },
+    submit() { btn.listeners.click.forEach((f) => f({ preventDefault() {} })); }
+  };
+}
+const tick = () => new Promise((r) => setTimeout(r, 5));
+const T = 1790000000000, t36 = (n) => (T + n).toString(36), BLANK = { pick: '', note: '' };
+const a = (pick, note) => ({ pick, note, rev: 1 });
+const people = () => ({
+  sam: { name: 'Sam', submittedAt: '2026-11-30T10:00:00.000Z', answers: { SYS1: { pick: '', note: 'times1 bbbbbbb C1:' + t36(100) + ' D1:' + t36(100), rev: 1 }, C1: a('Accept', 'sam note'), D1: a('', 'sam on D1') } },
+  alex: { name: 'Alex', submittedAt: '2026-11-30T10:00:00.000Z', answers: { SYS1: { pick: '', note: 'times1 ccccccc C1:' + t36(100), rev: 1 }, C1: a('Keep as designed', 'alex note') } }
+});
+const strip = (answers) => { const o = {}; for (const k of Object.keys(answers)) if (k !== 'SYS1') o[k] = answers[k]; return o; };
+
+let failed = 0;
+async function check(name, fn) { try { await fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } }
+
+(async () => {
+  // C1 of the final review: from a name back to no name, the cards go blank, and the next name keeps only its own.
+  await check('a name, then no name, then another name: the cards go blank and Alex keeps his own answers', async () => {
+    const docs = people(), p = load(docs, {}); await tick();
+    p.setName('Sam'); await tick();
+    assert.deepStrictEqual(p.shown('C1'), { pick: 'Accept', note: 'sam note' }, 'Sam\'s saved answers show');
+    p.setName(''); await tick();
+    assert.deepStrictEqual([p.shown('C1'), p.shown('D1')], [BLANK, BLANK], 'with no name the cards are blank');
+    p.type('D1', 'typed with no name'); await tick();
+    p.setName('Alex'); await tick();
+    assert.deepStrictEqual(p.shown('C1'), { pick: 'Keep as designed', note: 'alex note' }, 'Alex\'s saved C1 shows');
+    p.submit(); await tick(); await tick();
+    assert.deepStrictEqual(strip(docs.alex.answers), { C1: a('Keep as designed', 'alex note'), D1: a('', 'typed with no name') });
+    assert.deepStrictEqual(strip(docs.sam.answers), strip(people().sam.answers), 'Sam\'s record is untouched');
+  });
+  await check('Someone else: a card answered before the name is typed is the only answer Robin gets', async () => {
+    const docs = people(), p = load(docs, {}); await tick();
+    p.setName('Sam'); await tick();
+    p.setName('*'); await tick();
+    assert.deepStrictEqual([p.shown('C1'), p.shown('D1')], [BLANK, BLANK], 'with no name typed yet the cards are blank');
+    p.pick('C1', 'Discuss'); await tick();
+    p.typeName('Robin'); await tick();
+    p.submit(); await tick(); await tick();
+    assert.ok(docs.robin, 'Robin\'s answers are saved');
+    assert.deepStrictEqual(strip(docs.robin.answers), { C1: a('Discuss', '') });
+  });
+
+  // The loss PR 1 exists to stop: two browsers of one person, each touching its own card, both kept.
+  const docs = {}, storeA = {}, storeB = {};
+  let pa = load(docs, storeA), pb = load(docs, storeB); await tick();
+  pa.setName('Sam'); pb.setName('Sam'); await tick();
+  await check('two browsers on one store: each sends only what it touched, and both answers stay', async () => {
+    pa.pick('C1', 'Accept'); pa.type('C1', 'from A'); pa.submit(); await tick(); await tick();
+    pb.type('D1', 'from B'); pb.submit(); await tick(); await tick();   // B never heard of A's save
+    assert.deepStrictEqual(strip(docs.sam.answers), { C1: a('Accept', 'from A'), D1: a('', 'from B') });
+  });
+  await check('a cleared card stays cleared: through Submit, another browser\'s Submit, and a reload', async () => {
+    pa.hear(); await tick();
+    assert.deepStrictEqual(pa.shown('D1'), { pick: '', note: 'from B' }, 'A shows B\'s note once it hears of it');
+    pa.pick('C1', ''); pa.type('C1', ''); pa.submit(); await tick(); await tick();
+    assert.ok(!('C1' in docs.sam.answers), 'C1 is cleared in the store');
+    assert.ok(/ C1:/.test(docs.sam.answers.SYS1.note), 'the clear is kept as a time');
+    pb.type('D1', 'from B, again'); pb.submit(); await tick(); await tick();   // B never heard of the clear
+    assert.deepStrictEqual(strip(docs.sam.answers), { D1: a('', 'from B, again') });
+    pa = load(docs, storeA); await tick();
+    assert.deepStrictEqual([pa.shown('C1'), pa.shown('D1')], [BLANK, { pick: '', note: 'from B, again' }], 'after a reload');
+  });
+
+  process.exit(failed ? 1 : 0);
+})();
+JS
+ok "the page script, run against a fake page" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/page.out"; [ -s "$tmp/page.out" ] && ! grep -q '^FAIL' "$tmp/page.out" && cat "$tmp/page.out"
+
+[ "$bad" -eq 0 ] && echo "design-review page script ok"
+exit "$bad"
