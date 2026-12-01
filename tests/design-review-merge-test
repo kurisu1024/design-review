@@ -218,6 +218,24 @@ ok "a page file that is not a record stops enter, naming it" '[ ! -e "$tmp/sam.j
 enter_ --page "$tmp/no-such-folder"
 ok "a --page folder that does not exist stops enter, naming it" '[ ! -e "$tmp/sam.json" ] && grep -q "The --page folder $tmp/no-such-folder does not exist" "$tmp/out"'
 
+# A page record newer than this computer's time (a fast clock) keeps the page's answers. enter says the text was not
+# used, never that it wrote the paste's answers.
+newerrec(){ # answers-json
+  rm -rf "$tmp/pg"; mkdir -p "$tmp/pg/reviewers"
+  printf '{"name":"Sam","submittedAt":"2099-01-01T00:00:00.000Z","answers":%s}' "$1" >"$tmp/pg/reviewers/sam.json"; }
+notused="^The answers saved on the page for Sam are newer than this text, so the text was not used. "
+newerrec "{\"SYS1\":$(sys aaaaaaa C1=2026-11-27T09:00:00Z),\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}"
+paste "$tmp/paste.txt" '{"D1":{"pick":"A: quantities first","note":"","rev":1}}'
+enter_ --page "$tmp/pg"
+ok "a paste without SYS1, older than the page record: enter says it was not used" 'grep -q "$notused" "$tmp/out" && ! grep -q "^Wrote .*answers for Sam" "$tmp/out" && [ "$(jq -c ".answers|keys" "$tmp/sam.json")" = "[\"C1\",\"SYS1\"]" ]'
+newerrec '{"C1":{"pick":"Accept","note":"","rev":1}}'
+paste "$tmp/paste.txt" "{\"SYS1\":$(sys bbbbbbb D1=2026-11-27T10:00:00Z),\"D1\":{\"pick\":\"A: quantities first\",\"note\":\"\",\"rev\":1}}"
+enter_ --page "$tmp/pg"
+ok "a paste with SYS1, older than a page record without SYS1 (R14): enter says it was not used" 'grep -q "$notused" "$tmp/out" && [ "$(jq -c ".answers|keys" "$tmp/sam.json")" = "[\"C1\"]" ]'
+pagerec "$tmp/pg" '{"C1":{"pick":"Accept","note":"","rev":1}}'
+enter_ --page "$tmp/pg"
+ok "the same paste after an older page record is used" 'grep -q "^Wrote .*: 2 answers for Sam" "$tmp/out" && ! grep -q "not used" "$tmp/out"'
+
 # check: SYS ids are the page's, and the Google path keeps 200 answers
 built(){ jq "$1" "$ex" >"$tmp/r/review.json"; rm -f "$tmp/r/p.html"; node "$b" build "$tmp/r/review.json" -o "$tmp/r/p.html" >"$tmp/out" 2>&1; }
 mkdir -p "$tmp/r/screens"; printf 'png' >"$tmp/r/screens/F1.png"

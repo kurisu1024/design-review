@@ -315,6 +315,16 @@ try:
             err = str(e)
         ok("a page file that is %s stops the run, naming it, and writes nothing" % label,
            "reviewers/alex.json cannot be read as a reviewer's record" in err and not os.path.exists(os.path.join(out, "alex.json")))
+    # a record copied under the wrong file name would be merged into another person's answers
+    out, page = os.path.join(tmp, "wrongname"), os.path.join(tmp, "wrongname-page")
+    os.makedirs(os.path.join(page, "reviewers"))
+    json.dump({"name": "Sam", "submittedAt": iso(T + 500), "answers": {"C1": pick("Discuss")}}, open(os.path.join(page, "reviewers", "alex.json"), "w"))
+    try:
+        sync.run(path, out, everything=True, people=[row(100, {"C1": pick("Accept")})], page=page); err = ""
+    except sync.PageError as e:
+        err = str(e)
+    ok("a page file holding another name's record stops the run, naming the file, and writes nothing",
+       "reviewers/alex.json holds another reviewer's record" in err and "Sam" not in err and not os.path.exists(os.path.join(out, "alex.json")))
     try:
         sync.run(path, os.path.join(tmp, "nofolder"), people=[row(100, {"C1": pick("Accept")})], page=os.path.join(tmp, "no-such")); err = ""
     except sync.PageError as e:
@@ -510,6 +520,12 @@ ok('each part alone fits', rows()[0][5].length < gs.MAX_CHARS && JSON.stringify(
 page = submit({ review: 't-review', name: 'Alex', answers: big(['D1', 'D2', 'D3', 'D4'], 200) }, 2000);
 ok('joined answers over 45,000 characters are Not saved, and the row is unchanged',
   page.title === 'Not saved · Design review' && page.html.includes('too long') && JSON.stringify(tab().rows) === before);
+
+// A first Submit to a new review that is over 45,000 characters on its own is refused before a tab is made
+fresh();
+page = submit({ review: 't-review', name: 'Alex', answers: big(['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12'], 100) }, 1000);
+ok('a first submit over 45,000 characters is Not saved, and no tab is made',
+  page.title === 'Not saved · Design review' && page.html.includes('too long') && book.length === 0);
 
 process.exit(failed.length ? 1 : 0);
 JS

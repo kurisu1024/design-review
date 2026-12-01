@@ -199,7 +199,8 @@ class PageError(Exception):
 
 def page_record(page, key):
     """The record the page holds for this reviewer, from <page>/reviewers/<key>.json or <page>/<key>.json, or None
-    when neither file is there. The record may be wrapped in "data" or "fields", as ArtifactData saves it."""
+    when neither file is there. The record may be wrapped in "data" or "fields", as ArtifactData saves it. A record
+    whose name is not this key is refused: it would be merged into another person's answers."""
     for path in (os.path.join(page, "reviewers", key + ".json"), os.path.join(page, key + ".json")):
         if os.path.exists(path):
             try:
@@ -209,6 +210,8 @@ def page_record(page, key):
             r = (v.get("data") or v.get("fields") or v) if isinstance(v, dict) else None
             if not isinstance(r, dict) or not isinstance(r.get("answers"), dict):
                 raise PageError("%s cannot be read as a reviewer's record. Nothing was written." % path)
+            if slug(r.get("name")) != key:
+                raise PageError("%s holds another reviewer's record: the name in it is not this file's. Nothing was written." % path)
             return r
     return None
 

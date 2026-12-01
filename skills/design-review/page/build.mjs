@@ -336,7 +336,7 @@ function round(a) {
 }
 
 // The checks a reviewer's answers pass before they are entered, from pasted text or a GitHub comment. `data` is the
-// parsed DATA line. Returns the answers to keep, the cards answered for an older version, and every reason to refuse.
+// parsed DATA line. Returns the answers to keep and every reason to refuse.
 // SYS1, the save times, is kept first with the times of this review's cards and screens only: a time for a card the
 // review no longer has refuses nothing. A SYS1 that cannot be read is refused. A time with no answer is a clear, so
 // answers hold something when they have an answer or a time.
@@ -347,7 +347,7 @@ export function checkAnswers(d, data, name) {
   if (data.review !== d.id) bad.push(`the answers are for review "${data.review}", not "${d.id}"`);
   if (slug(data.name) !== slug(name)) bad.push(`the text says it is from "${data.name || '(no name)'}", not ${name}`);
   const given = data.answers && typeof data.answers === 'object' ? data.answers : {};
-  const answers = {}, stale = [];
+  const answers = {};
   let times = 0;
   if (Object.hasOwn(given, 'SYS1')) {
     if (readTimes(given) === false) bad.push('SYS1: the save times could not be read');
@@ -376,10 +376,9 @@ export function checkAnswers(d, data, name) {
     if (pick && rev === cur && !values.includes(pick)) { bad.push(`${id}: "${pick}" is not one of this card's options (${values.map((v) => `"${v}"`).join(', ')})`); continue; }
     if (!pick && !note) continue;
     answers[id] = { pick, note, rev };
-    if (pick && rev !== cur) stale.push(id);
   }
   if (!bad.length && !times && !Object.keys(answers).some((id) => id !== 'SYS1')) bad.push('the DATA line holds no answers');
-  return { answers, stale, bad };
+  return { answers, bad };
 }
 
 const DATA_LINE = /^\s*DATA \([^)]*\):\s*(.*?)\s*$/; // a cut-off line still matches, so it is reported as damaged
@@ -444,8 +443,10 @@ function github(a) {
     if (!name) { if (data) skip(`NOT A REVIEWER @${login} ${c.url}`); continue; }
     // Each reviewer's newest comment decides. If it fails a check below, nothing from GitHub counts for them:
     // an older comment is never used in its place.
-    (all[name] ||= []).push({ c, data, login });
-    if (!newest[name] || String(c.updatedAt) > String(newest[name].c.updatedAt)) newest[name] = { c, data, login };
+    // One object in both, so the newest is left out when the older ones are folded.
+    const entry = { c, data, login };
+    (all[name] ||= []).push(entry);
+    if (!newest[name] || String(c.updatedAt) > String(newest[name].c.updatedAt)) newest[name] = entry;
   }
   const page = pageRecords(a.page);
   const fromGithub = (r) => String(r?.enteredBy || '').startsWith('GitHub comment ');
@@ -547,11 +548,17 @@ function enter(a) {
   const { answers: given, bad } = checkAnswers(d, data, a.name);
   if (bad.length) stop(bad);
   if (!d.reviewers.some((r) => slug(r) === slug(a.name))) console.log(`Note: ${a.name} is not on the reviewer list (${d.reviewers.join(', ')}). Their answers will still count.`);
-  const record = mergeRecord(pageRecords(a.page)[slug(a.name)] || null, { name: a.name, submittedAt: new Date().toISOString(), enteredBy: 'Claude, from pasted text', answers: given });
+  const mine = pageRecords(a.page)[slug(a.name)] || null;
+  const record = mergeRecord(mine, { name: a.name, submittedAt: new Date().toISOString(), enteredBy: 'Claude, from pasted text', answers: given });
   const answers = record.answers;
   const blank = Object.keys(cards).filter((id) => !answers[id]?.pick);
   const stale = Object.keys(answers).filter((id) => Object.hasOwn(cards, id) && answers[id]?.pick && answers[id].rev !== (cards[id].rev || 1));
   writeFileSync(a.o, JSON.stringify(record, null, 2));
+  // The merge kept the page's record as it was: it is newer than this text, which is not used.
+  if (mine && JSON.stringify(record) === JSON.stringify(mine)) {
+    console.log(`The answers saved on the page for ${a.name} are newer than this text, so the text was not used. ${a.o} holds the page's answers unchanged.`);
+    return;
+  }
   const screenNotes = screensOf(d).filter((x) => answers[x.id]?.note).length;
   console.log(`Wrote ${a.o}: ${Object.keys(answers).filter((id) => Object.hasOwn(cards, id) && answers[id]?.pick).length} answers${screenNotes ? ` and ${screenNotes} screen ${screenNotes === 1 ? 'note' : 'notes'}` : ''} for ${a.name}.${blank.length ? ` Left blank: ${blank.join(', ')}.` : ''}`);
   if (stale.length) console.log(`Answered an older version of the card, so these still need a fresh answer: ${stale.join(', ')}.`);

@@ -105,6 +105,8 @@ function doGet(e) {
     const data = decode_(p.d, p.z);
     const answers = check_(data);
     if (readTimes(answers) === false) throw new Error('The save times in the link could not be read.');
+    // Too long on their own: refused before the lock, so no tab is made for answers that can't be saved.
+    if (JSON.stringify(answers).length > MAX_CHARS) throw new Error('The answers are too long to save. Shorten the notes and submit again.');
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
     let result;
