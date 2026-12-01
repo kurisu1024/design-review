@@ -2415,6 +2415,13 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   await check('pins: an area on no mark is an area of the screen, or of the picture', async () => {
     const { p } = await marking(); drag(p, 700, 400, 900, 600); assert.ok(heads(p)[0] === 'You, on an area of the screen', heads(p)[0]); const x = await onPicture('F1'); x.p.press(markBtn(x.s)); drag(x.p, 100, 100, 300, 300); assert.strictEqual(heads(x.p)[0], 'You, on an area of the picture');
   });
+  await check('pins: an open area\'s number is clear of its four handles', async () => {
+    const { p } = await marking(); drag(p, 700, 400, 760, 440); const dot = seenBy(layer(p), 'pin-dot')[0], box = { x: parseFloat(dot.style.left), y: parseFloat(dot.style.top) };
+    seenBy(layer(p), 'pin-handle').forEach((h) => { const x = parseFloat(h.style.left), y = parseFloat(h.style.top); assert.ok(box.x >= x + 44 || x >= box.x + 44 || box.y >= y + 44 || y >= box.y + 44, JSON.stringify([box, x, y])); });
+  });
+  await check('pins: where the help would be out of view, pressing Mark a spot brings the screen into view, and only then', async () => {
+    for (const [top, want] of [[100, 0], [-400, 1], [860, 1]]) { const { p } = await atStep({ load: { innerWidth: 720, innerHeight: 900 } }), n = by(p.mock(), 'mock-now')[0]; let moved = 0; n.scrollIntoView = () => moved++; n.getBoundingClientRect = () => ({ top, bottom: top + 88 }); p.press(markBtn(p.mock())); assert.strictEqual(moved, want, String(top)); }
+  });
   await check('pins: a picture\'s two buttons are in one row', async () => { const p = await openPins('#screen-F1'), row = by(shot(p, 'F1'), 'pin-slot')[0]; assert.ok(markBtn(row) && newSwitch(row)); });
   await check('pins: the notes and What\'s new go under a picture, unless it is drawn at 900 px or more with them beside it', async () => {
     const p = await openPins('#screen-F1'), s = shot(p, 'F1'), wrap = by(s, 'new-wrap')[0], frame = by(s, 'new-frame')[0], repaint = () => { p.press(newSwitch(s)); p.press(newSwitch(s)); };

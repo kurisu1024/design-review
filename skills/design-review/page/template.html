@@ -1253,8 +1253,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function pinPicture(x,at){return pinSurface('picture',x.id,1,at.frame,at.stage,function(){return {w:P.layer.clientWidth||0,h:P.layer.clientHeight||0}},function(){return []})}
   function pinNow(){var V=null;/*demo{*/
     if(tab==='mockup'&&M.view==='step'){var s=mockStep(),x=(D.screens?D.screens.items:[]).filter(function(i){return i.id===s.screen})[0]||null;
-      V={key:'step '+s.id,step:s,picture:x,broken:!!M.broken,over:function(){return {box:M.holder.parentNode,top:M.now.offsetTop||0,h:M.now.offsetHeight||60}},side:M.side,bar:M.bar,before:M.back,news:M.news,S:M.read?pinSurface('step',s.id,s.rev||1,M.holder,M.layer,function(){return {w:s.width*M.scale,h:s.height*M.scale}},pinStepMarks):M.broken&&x?pinPicture(x,M.failAt):null}}
-    /*}demo*//*screens{*/if(tab==='screens'&&shots[shotAt]){var h=shots[shotAt];V={key:'picture '+h.x.id,step:null,picture:h.x,broken:false,over:function(){return {box:h.card,top:0,h:60}},side:h.at.side,bar:h.at.tools,before:null,news:h.at.news,S:pinPicture(h.x,h.at)}}
+      V={key:'step '+s.id,step:s,picture:x,broken:!!M.broken,over:function(){return {at:M.now,box:M.holder.parentNode,top:M.now.offsetTop||0,h:M.now.offsetHeight||60}},side:M.side,bar:M.bar,before:M.back,news:M.news,S:M.read?pinSurface('step',s.id,s.rev||1,M.holder,M.layer,function(){return {w:s.width*M.scale,h:s.height*M.scale}},pinStepMarks):M.broken&&x?pinPicture(x,M.failAt):null}}
+    /*}demo*//*screens{*/if(tab==='screens'&&shots[shotAt]){var h=shots[shotAt];V={key:'picture '+h.x.id,step:null,picture:h.x,broken:false,over:function(){var r=h.card.getBoundingClientRect?h.card.getBoundingClientRect():{top:0};return {at:null,box:h.card,top:Math.max(0,-r.top),h:60}},side:h.at.side,bar:h.at.tools,before:null,news:h.at.news,S:pinPicture(h.x,h.at)}}
     /*}screens*/return V}
   /*demo{*/function pinStepMarks(){return M.read?M.read.marks.map(function(m){var r=rectOf(m.el);return {name:m.name,label:m.label,x:r.x,y:r.y,w:r.w,h:r.h,depth:m.inside.length,front:!M.read.front||m.inside.indexOf(M.read.front)>=0}}):[]}
   /*}demo*/// What can be marked: with something in front, such as a dialog, only that and what is in it.
@@ -1267,6 +1267,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     if(P.on)pinStops();pinPaint()}
   // ---- marking: one mark, then it turns itself off. ----
   function pinStart(keyed){var V=P.V;if(!V||!V.S||pinLeft()<=0)return;pinSweep('');P.on=true;pinHide(false);app.classList.toggle('pins-marking',true);P.mark.setAttribute('aria-pressed','true');pinHint(PIN_HINT);pinStops();
+    // On a small window the button can be far under the screen: then what is to be marked comes into view.
+    var o=V.over().at,r=o&&o.getBoundingClientRect?o.getBoundingClientRect():null;if(r&&(r.top<0||r.top+60>window.innerHeight-(ui.bar.offsetHeight||0))&&o.scrollIntoView)o.scrollIntoView({block:'start'});
     /*demo{*/if(M.frame)M.frame.setAttribute('tabindex','-1');/*}demo*/if(keyed&&P.stops.children[0])P.stops.children[0].focus()}
   function pinStop(){if(!P.on)return;P.on=false;P.down=null;P.rub.hidden=true;P.stops.textContent='';app.classList.toggle('pins-marking',false);P.mark.setAttribute('aria-pressed','false');
     /*demo{*/if(M.frame)M.frame.removeAttribute('tabindex');/*}demo*/pinHint('')}
@@ -1402,10 +1404,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     list.forEach(function(it,k){var r=rects[k],spot=el('div',it.rect.w||it.rect.h?'pin-box'+(it.draw==='mark'?' whole':''):'pin-spot');if(/pin-box/.test(spot.className))pinFit(spot,r);else{spot.style.left=r.x+'px';spot.style.top=r.y+'px'}
       var b=document.createElement('button'),num=el('span','pin-num');b.type='button';b.className='pin-dot'+(P.open===it.key?' cur':'');num.textContent=it.n+(it.mine?'':' '+initial(it.who));b.setAttribute('aria-label','Spot '+it.n+', '+it.who+', on '+pinLabel(it.p));b.appendChild(num);
       b.addEventListener('click',function(e){if(e.stopPropagation)e.stopPropagation();pinHold();pinOpen(it.key)});add(P.marks,spot,b);P.dots[it.key]=b;
-      var size={w:b.offsetWidth||44,h:44},at=place(r,size,taken,rects.filter(function(q,j){return j!==k}),B,['right','above','left','below']);b.style.left=at.x+'px';b.style.top=at.y+'px';taken.push({x:at.x,y:at.y,w:size.w,h:size.h});
+      // An open area's handles reach 22 px past its corners, and its number stays clear of them.
+      var grip=it.own&&P.open===it.key&&it.draw==='spot'&&it.p.box.length>2,clear=grip?{x:it.rect.x-22,y:it.rect.y-22,w:it.rect.w+44,h:it.rect.h+44}:r,size={w:b.offsetWidth||44,h:44},at=place(clear,size,taken,rects.filter(function(q,j){return j!==k}),B,['right','above','left','below']);b.style.left=at.x+'px';b.style.top=at.y+'px';taken.push({x:at.x,y:at.y,w:size.w,h:size.h});
       var cx=at.x+size.w/2,cy=at.y+22,bx=Math.max(r.x,Math.min(cx,r.x+r.w)),by=Math.max(r.y,Math.min(cy,r.y+r.h)),l=el('div','pin-line');l.style.left=cx+'px';l.style.top=cy-1.5+'px';l.style.width=Math.hypot(bx-cx,by-cy)+'px';l.style.transform='rotate('+Math.atan2(by-cy,bx-cx)+'rad)';P.marks.insertBefore(l,b);
-      if(it.own&&P.open===it.key&&it.draw==='spot'&&it.p.box.length>2)pinHandles(it,spot)});
-    if(back&&P.areas)P.areas[back].focus();else if(dot&&P.dots[dot])P.dots[dot].focus()}
+      if(grip)pinHandles(it,spot)});
+    var to=back&&P.areas?P.areas[back]:dot?P.dots[dot]:null;if(to)try{to.focus({preventScroll:true})}catch(e){}}
   // The four handles of the open area. They move with a drag, by touch too, or by the arrow keys.
   function pinHandles(it,spot){P.areas={};var names={nw:'top left',ne:'top right',sw:'bottom left',se:'bottom right'},r=it.rect,of={w:r.w/it.p.box[2]*100,h:r.h/it.p.box[3]*100};
     function put(q){pinFit(spot,{x:q.x-4,y:q.y-4,w:q.w+8,h:q.h+8});Object.keys(names).forEach(function(h){var n=P.areas[h];if(n){n.style.left=q.x+(h.charAt(1)==='e'?q.w:0)-22+'px';n.style.top=q.y+(h.charAt(0)==='s'?q.h:0)-22+'px'}})}
