@@ -715,6 +715,17 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     p.press(p.navBtn('next'));
     assert.strictEqual(p.location.hash, '#c1', 'Previous and Next still work from the top');
   });
+  // A failure note must not sit out of view at the top of the tab: on a short window it stays in the bar with Submit until it clears.
+  await check('a short window: a failure note stays in the bar beside Submit, and goes back to the top when it clears', async () => {
+    const parts = (el) => el.find((e) => /\b(notyou|barprev|barnext|bar-line|submit|copy|as)\b/.test(e.className)).map((e) => e.className.split(' ').filter((c) => /^(notyou|barprev|barnext|bar-line|submit|copy|as)$/.test(c))[0]);
+    const topOf = (p) => p.app.find((e) => /\bbar-top\b/.test(e.className))[0];
+    const p = load({}, asWho(PLAIN, 'Sam'), PLAIN, '#decisions', false, { short: true, failSet: true }); await tick();
+    p.pick('C1', 'Accept'); p.submit(); await tick(); await tick();
+    assert.deepStrictEqual([parts(p.bar).sort(), parts(topOf(p)).sort()], [['bar-line', 'copy', 'submit'], ['as', 'barnext', 'barprev', 'notyou']], 'the note is in the bar');
+    assert.ok(/^Could not save/.test(p.sendState().line), 'the failure is said');
+    p.pick('C1', 'Discuss'); await tick();
+    assert.deepStrictEqual([parts(p.bar).sort(), parts(topOf(p)).sort()], [['copy', 'submit'], ['as', 'bar-line', 'barnext', 'barprev', 'notyou']], 'after it clears');
+  });
   await check('the bar steps aside while a text field has the focus on a touch screen, and comes back after', async () => {
     const p = load({}, asWho(PLAIN, 'Sam'), PLAIN, '#decisions', false, { coarse: true }); await tick();
     p.focusIn(p.textarea('c1'));
