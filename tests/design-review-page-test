@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests the page's draft (skills/design-review/page/draft.js): edit times, what the page sends, how a draft takes in
-# the saved answers and another tab's copy. Then the tally and each person's part (state.js). Then that the built page
-# carries draft.js, merge.js and state.js, and that its script parses with and without each optional part.
+# the saved answers and another tab's copy. Then the tally and each person's part (state.js). Then the template's CSS: 17 px
+# text, 44 px controls, 7:1 contrast. Then that the built page carries draft.js, merge.js and state.js, and that its script
+# parses with and without each optional part.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 b="$PWD/skills/design-review/page/build.mjs"; ex="$PWD/skills/design-review/page/review.example.json"; pg="$PWD/skills/design-review/page"
@@ -477,6 +478,107 @@ check('whoLeft: an id that only an object has is nobody', () => {
 process.exit(failed ? 1 : 0);
 JS
 ok "state.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/state.out"
+
+# ---- reading comfort: the template's CSS ----
+# 17 px text, 44 px controls and 7:1 contrast in both themes (Decision 13: text and control outlines, not panel borders).
+# Contrast is the WCAG 2 ratio from relative luminance, computed here from the two token blocks.
+node - "$pg/template.html" >"$tmp/css.out" 2>&1 <<'JS'
+const fs = require('fs'), assert = require('assert');
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const css = html.match(/<style>([\s\S]*?)<\/style>/)[1].replace(/\/\*[\s\S]*?\*\//g, '');
+let failed = 0;
+const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message.replace(/\s*\n\s*/g, ' | ')); } };
+
+// Every rule as { sel, body }, with the rules inside an @media block listed too.
+function rules(text) {
+  const out = []; let i = 0;
+  while (i < text.length) {
+    const open = text.indexOf('{', i); if (open < 0) break;
+    const sel = text.slice(i, open).trim(); let depth = 1, j = open + 1;
+    while (j < text.length && depth) { if (text[j] === '{') depth++; else if (text[j] === '}') depth--; j++; }
+    const body = text.slice(open + 1, j - 1);
+    if (sel.startsWith('@media')) out.push(...rules(body)); else out.push({ sel, body });
+    i = j;
+  }
+  return out;
+}
+const R = rules(css);
+const decls = (body) => body.split(';').map((d) => d.trim()).filter(Boolean).map((d) => { const k = d.indexOf(':'); return [d.slice(0, k).trim(), d.slice(k + 1).trim()]; });
+const sels = (r) => r.sel.split(',').map((x) => x.trim());
+const ruleWith = (selector) => R.filter((r) => sels(r).includes(selector));
+const prop = (r, name) => { const d = decls(r.body).filter((x) => x[0] === name); return d.length ? d[d.length - 1][1] : undefined; };
+
+check('there are rules to test', () => assert.ok(R.length > 40, 'parsed ' + R.length));
+
+// Text size: px at least 17, em at least 1, the phone rule included. Nothing else (%, keywords, rem) is allowed unchecked.
+check('every font-size is at least 17 px, or at least 1 em', () => {
+  let n = 0; const bad = [];
+  R.forEach((r) => decls(r.body).filter((d) => d[0] === 'font-size').forEach((d) => {
+    n++; const m = d[1].match(/^([0-9.]+)(px|em|rem)$/);
+    if (!m || (m[2] === 'px' ? +m[1] < 17 : +m[1] < 1)) bad.push(r.sel + ' {font-size:' + d[1] + '}');
+  }));
+  assert.ok(n > 20, 'only ' + n + ' sizes found');
+  assert.strictEqual(bad.join('; '), '');
+});
+check('the phone rule is read too, and sets no smaller text', () => {
+  assert.ok(/@media \(max-width:760px\)\{[^]*?h1\{font-size:30px\}/.test(css), 'no phone rule with a heading size');
+  assert.strictEqual(R.filter((r) => sels(r).includes('h1')).length, 2, 'the h1 rule and its phone rule are both parsed');
+  assert.strictEqual(R.filter((r) => sels(r).includes('body') && prop(r, 'font-size') === '17px').length, 1, 'the body is 17 px, with no smaller phone override');
+});
+check('code is 1em', () => assert.strictEqual(prop(ruleWith('code')[0], 'font-size'), '1em'));
+
+// Control height: one rule for the controls, and a block of its own for each link that looks like a button.
+check('one rule gives min-height:44px to the controls and the list links', () => {
+  const want = ['button', 'select', 'input[type=text]', 'summary', '[role=tab]', '.opt', '.shot-index a'];
+  const hits = R.filter((r) => want.every((s) => sels(r).includes(s)));
+  assert.strictEqual(hits.length, 1, 'rules naming every control: ' + hits.length);
+  assert.strictEqual(prop(hits[0], 'min-height'), '44px');
+  want.forEach((s) => assert.strictEqual(R.filter((r) => prop(r, 'min-height') === '44px' && sels(r).includes(s)).length, 1, s + ' is in more or fewer than one 44 px rule'));
+});
+['a.btn', 'a.gh'].forEach((s) => check(s + ' has min-height:44px in its own block', () => {
+  const own = ruleWith(s).filter((r) => sels(r).length === 1);
+  assert.ok(own.length === 1 && prop(own[0], 'min-height') === '44px', JSON.stringify(own));
+}));
+
+// Contrast from the two token blocks. The light block overrides the dark one, as in the browser.
+const tokens = (r) => { const t = {}; decls(r.body).forEach(([k, v]) => { if (k.startsWith('--')) t[k.slice(2)] = v; }); return t; };
+const dark = tokens(ruleWith(':root')[0]), light = Object.assign({}, dark, tokens(ruleWith(':root[data-theme="light"]')[0]));
+const lin = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+const lum = (hex) => { assert.ok(/^#[0-9a-fA-F]{6}$/.test(hex), 'not a 6-digit color: ' + hex); const c = [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16) / 255)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const MIN = 7;
+const pairs = [];
+['text', 'text-2', 'link', 'ok', 'warn', 'err'].forEach((f) => ['bg', 'surface', 'surface-2', 'info-subtle'].forEach((b) => pairs.push([f, b])));
+['ok', 'warn', 'err'].forEach((s) => pairs.push([s, s + '-subtle']));
+pairs.push(['on-action', 'action'], ['border-strong', 'bg'], ['border-strong', 'surface']);
+check('the contrast arithmetic: black on white is 21, a color on itself is 1', () => {
+  assert.ok(Math.abs(ratio('#000000', '#FFFFFF') - 21) < 1e-9);
+  assert.ok(Math.abs(ratio('#777777', '#777777') - 1) < 1e-9);
+});
+[['dark', dark], ['light', light]].forEach(([name, t]) => check(name + ' tokens: every listed pair is at least 7:1', () => {
+  const low = pairs.map(([f, b]) => { assert.ok(t[f] && t[b], 'no token ' + f + ' or ' + b); return [f, b, ratio(t[f], t[b])]; })
+    .filter((x) => x[2] < MIN).map((x) => x[0] + ' on ' + x[1] + ' = ' + x[2].toFixed(2));
+  assert.strictEqual(low.join('; '), '');
+}));
+
+// An off control is told by a dashed border and keeps its 7:1 text: never by fading it.
+check('no rule fades a disabled control, and the off look is dashed', () => {
+  const off = R.filter((r) => sels(r).some((s) => /:disabled|\[disabled\]|\[aria-disabled/.test(s)));
+  assert.ok(off.length >= 1, 'no rule for an off control');
+  off.forEach((r) => { assert.strictEqual(prop(r, 'opacity'), undefined, r.sel + ' sets opacity'); });
+  const look = off.filter((r) => /dashed/.test(prop(r, 'border') || '') || prop(r, 'border-style') === 'dashed');
+  assert.ok(look.length >= 1, 'no dashed border on an off control');
+  look.forEach((r) => {
+    const m = (prop(r, 'color') || '').match(/^var\(--(text|text-2)\)$/);
+    assert.ok(m, r.sel + ' keeps its text color from the 7:1 tokens');
+    const bg = prop(r, 'background');
+    assert.ok(bg === 'transparent' || /^var\(--(bg|surface|surface-2)\)$/.test(bg), r.sel + ' background: ' + bg);
+  });
+});
+check('no rule uses opacity on the page, whatever the state', () => assert.strictEqual(R.filter((r) => prop(r, 'opacity') !== undefined).map((r) => r.sel).join('; '), ''));
+process.exit(failed ? 1 : 0);
+JS
+ok "template CSS: 17 px text, 44 px controls, 7:1 contrast" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/css.out"
 
 # ---- the built page ----
 node "$b" build "$ex" -o "$tmp/plain.html" >/dev/null 2>&1
