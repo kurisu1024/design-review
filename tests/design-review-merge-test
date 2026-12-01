@@ -19,6 +19,24 @@ sed -n 's|^<script type="application/json" id="review-data">\(.*\)</script>$|\1|
 ok "the built page's data block is the 0.3.0 data block" 'cmp -s "$tmp/data.json" "$fx/example-data.json"'
 ok "the built page's title line is the 0.3.0 title line" '[ "$(head -1 "$tmp/p.html")" = "<title>Example Design Review</title>" ]'
 
+# enter and github for input without SYS1: the lines printed and the files written are 0.3.0's, times aside.
+# fixtures/0.3.0/enter-github holds the inputs and what 0.3.0's build.mjs printed and wrote for them, run from that
+# folder with relative paths. The comments cover WRITE, KEEP PAGE, OLDER, CHECK, EDITED BY, WRONG NAME, NOT A
+# REVIEWER and GONE. enter's submittedAt is the time it ran, so it is compared as a placeholder.
+eg=$fx/enter-github; bm="$PWD/$b"; mkdir "$tmp/e"
+cp -R "$eg/review.json" "$eg/paste-sam.txt" "$eg/paste-max.txt" "$eg/comments.json" "$eg/page" "$tmp/e/"
+norm(){ sed -E 's/"submittedAt": "[^"]*"/"submittedAt": "(the time it ran)"/' "$1"; }
+same_enter(){ # file key, name, [--page page]
+  (cd "$tmp/e" && rm -f "$1.json" && node "$bm" enter review.json "paste-$1.txt" --name "$2" -o "$1.json" "${@:3}" >"enter-$1.out" 2>&1)
+  cmp -s "$tmp/e/enter-$1.out" "$eg/enter-$1.out" && norm "$tmp/e/$1.json" | cmp -s - "$eg/enter-$1.json"
+}
+ok "enter without SYS1 prints and writes what 0.3.0 did" 'same_enter sam Sam'
+ok "enter without SYS1 for a name not on the list prints and writes what 0.3.0 did" 'same_enter max Max'
+ok "enter without SYS1 and an older page record prints and writes what 0.3.0 did" 'same_enter sam Sam --page page'
+(cd "$tmp/e" && node "$bm" github review.json comments.json -o out --page page >github.out 2>&1)
+ok "github without SYS1 prints what 0.3.0 printed" 'cmp -s "$tmp/e/github.out" "$eg/github.out"'
+ok "github without SYS1 writes what 0.3.0 wrote" '[ "$(ls "$tmp/e/out")" = "alex.json" ] && cmp -s "$tmp/e/out/alex.json" "$eg/github/alex.json"'
+
 # The merge rule: page/merge.js and google/merge.py run the same cases (tests/merge-cases.json). The cases are
 # expanded once into real records, with SYS1 notes encoded here and not by merge.js, then checked in node and again
 # in python3 -I. Every SYS1 in them must pass the deployed 0.3.0 script's check_ unchanged.
@@ -151,5 +169,48 @@ if [ -f "$mp" ]; then
   ok "the merge cases pass in python3 -I" '[ $? -eq 0 ] && [ ! -s "$tmp/py.out" ]'
   cat "$tmp/py.out"
 fi
+
+# enter with SYS1: the paste merges into the person's page record (--page) by the merge rule
+t36(){ node -e 'process.stdout.write(Date.parse(process.argv[1]).toString(36))' "$1"; }
+note(){ printf 'times1 %s' "$1"; shift; for x in "$@"; do printf ' %s:%s' "${x%%=*}" "$(t36 "${x#*=}")"; done; }
+sys(){ printf '{"pick":"","note":"%s","rev":1}' "$(note "$@")"; } # browser [id=iso]..., ids in order
+paste(){ # file, answers-json
+  printf 'Example design review: answers from Sam\n\nC1. Post usage per visit\n   Answer: x\n\nDATA (for import, leave this line as it is): {"review":"issue-0000-example","name":"Sam","answers":%s}\n' "$2" >"$1"; }
+pagerec(){ # dir, answers-json
+  rm -rf "$1"; mkdir -p "$1/reviewers"
+  printf '{"name":"Sam","submittedAt":"2026-11-27T09:00:00.000Z","answers":%s}' "$2" >"$1/reviewers/sam.json"; }
+enter_(){ rm -f "$tmp/sam.json"; node "$b" enter "$ex" "$tmp/paste.txt" --name Sam -o "$tmp/sam.json" "$@" >"$tmp/out" 2>&1; }
+pagerec "$tmp/pg" "{\"SYS1\":$(sys aaaaaaa C1=2026-11-27T09:00:00Z),\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}"
+paste "$tmp/paste.txt" "{\"SYS1\":$(sys bbbbbbb D1=2026-11-27T10:00:00Z),\"D1\":{\"pick\":\"A: quantities first\",\"note\":\"\",\"rev\":1}}"
+enter_ --page "$tmp/pg"
+ok "enter with SYS1 and a page record from another browser writes both" '[ "$(jq -c "[(.answers|keys_unsorted),.answers.C1.pick,.answers.D1.pick,.answers.SYS1.note]" "$tmp/sam.json")" = "[[\"SYS1\",\"C1\",\"D1\"],\"Accept\",\"A: quantities first\",\"$(note bbbbbbb C1=2026-11-27T09:00:00Z D1=2026-11-27T10:00:00Z)\"]" ]'
+enter_
+ok "without --page it writes the paste alone, SYS1 first" '[ "$(jq -c "[(.answers|keys_unsorted),.answers.SYS1.note]" "$tmp/sam.json")" = "[[\"SYS1\",\"D1\"],\"$(note bbbbbbb D1=2026-11-27T10:00:00Z)\"]" ]'
+paste "$tmp/paste.txt" '{"SYS1":{"pick":"","note":"times2 bbbbbbb","rev":1},"D1":{"pick":"A: quantities first","note":"","rev":1}}'
+enter_ --page "$tmp/pg"
+ok "a damaged SYS1 is refused and nothing is written" '[ ! -e "$tmp/sam.json" ] && grep -q "^- SYS1: the save times could not be read$" "$tmp/out"'
+# Review Focus 2: a time for a card the review no longer has refuses nothing, and the page keeps that card's answer
+pagerec "$tmp/pg" "{\"SYS1\":$(sys aaaaaaa X9=2026-11-27T08:00:00Z),\"X9\":{\"pick\":\"Old\",\"note\":\"\",\"rev\":1}}"
+paste "$tmp/paste.txt" "{\"SYS1\":$(sys bbbbbbb C1=2026-11-27T10:00:00Z X9=2026-11-27T10:00:00Z),\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}"
+enter_
+ok "a time for a card not in the review refuses nothing, and is not kept" '[ "$(jq -r .answers.SYS1.note "$tmp/sam.json")" = "$(note bbbbbbb C1=2026-11-27T10:00:00Z)" ]'
+enter_ --page "$tmp/pg"
+ok "so the page's answer to that card stays" '[ "$(jq -c "[.answers.X9.pick,.answers.C1.pick]" "$tmp/sam.json")" = "[\"Old\",\"Accept\"]" ]'
+paste "$tmp/paste.txt" "{\"SYS1\":$(sys bbbbbbb C1=2026-11-27T10:00:00Z)}"
+enter_
+ok "SYS1 with a time and no answer is entered: it clears the card" '[ -e "$tmp/sam.json" ] && [ "$(jq -c ".answers|keys" "$tmp/sam.json")" = "[\"SYS1\"]" ]'
+paste "$tmp/paste.txt" "{\"SYS1\":$(sys bbbbbbb)}"
+enter_
+ok "SYS1 with no times and no answers holds no answers" '[ ! -e "$tmp/sam.json" ] && grep -q "holds no answers" "$tmp/out"'
+
+# check: SYS ids are the page's, and the Google path keeps 200 answers
+built(){ jq "$1" "$ex" >"$tmp/r/review.json"; rm -f "$tmp/r/p.html"; node "$b" build "$tmp/r/review.json" -o "$tmp/r/p.html" >"$tmp/out" 2>&1; }
+mkdir -p "$tmp/r/screens"; printf 'png' >"$tmp/r/screens/F1.png"
+F1='{id:"F1",title:"A screen",image:"screens/F1.png"}'
+ok "build refuses a card SYS1" '! built ".groups[1].cards[0].id=\"SYS1\"" && grep -q "card SYS1: SYS ids are kept for the page" "$tmp/out"'
+ok "build refuses a screen SYS12" '! built ".screens={items:[$F1 | .id=\"SYS12\"]}" && grep -q "screen SYS12: SYS ids are kept for the page" "$tmp/out"'
+many(){ printf '.groups[1].cards = [range(1; %s) as $i | (.groups[1].cards[0] | .id = "D\\($i)")] | .screens={items:[%s]}' "$(($1 + 1))" "$F1"; }
+ok "build refuses 200 cards and screens" '! built "$(many 198)" && grep -q "cards and screens: at most 199, because the Google path keeps 200 answers" "$tmp/out"'
+ok "and builds 199" 'built "$(many 197)" && [ -s "$tmp/r/p.html" ]'
 
 [ "$bad" = 0 ] && echo "design-review-merge ok" || exit 1

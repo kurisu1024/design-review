@@ -21,7 +21,7 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 | `planNote` | no | One line under the plan, such as "No code has been written." |
 | `keep.items` | no | What the council would not reopen. `keep.intro`, `keep.title` optional. |
 | `facts` | no | `columns`, `rows`, `intro`: the design's claims about the code that do not hold. |
-| `groups[]` | yes | `id`, `title`, `kind` (`change` or `decide`), `cards`. Optional `intro`, `stat` (the label under the count at the top), `flow`. |
+| `groups[]` | yes | `id`, `title`, `kind` (`change` or `decide`), `cards`. Optional `intro`, `stat` (the label under the count at the top), `flow`. At most 199 cards and screens together: the Google path keeps 200 answers, and the save times (`SYS1`) take one. |
 | `groups[].flow` | no | A before and after picture: lanes of `{title, steps:[{text, tone, then}]}`. `tone` is `bad` or `good`; `then` labels the arrow to the next step. |
 | `rollout` | yes | `columns`, `rows`: one row per pull request, in order. Optional `intro`, `outro`. |
 | `runbook.steps` | yes | Numbered steps. Optional `runbook.intro`. |
@@ -35,7 +35,7 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 
 | Field | Required | What it is |
 |---|---|---|
-| `id` | yes | `C1`, `D10`. Unique. Reviewers' answers are stored against it, so never renumber after the page is shared. |
+| `id` | yes | `C1`, `D10`. Unique. Reviewers' answers are stored against it, so never renumber after the page is shared. Never `SYS` and digits: those ids are kept for the page. |
 | `rev` | no | Starts at 1. Raise it when the card's meaning changes; answers to the older version then ask for a fresh answer. |
 | `title` | yes | A short statement. Used in tallies and the copied answers. |
 | `heading` | no | The question form shown on the card, for decide cards. |
@@ -63,7 +63,7 @@ Changing an option's `value` after answers exist orphans those answers. Raise `r
 | Field | Required | What it is |
 |---|---|---|
 | `items[]` | yes, one or more | One per frame, in the order people should read them. |
-| `id` | yes | Like a card id: one to three capital letters, then one to three digits (`F1`, `SC12`). Unique among screens, and never the same as a card id: a screen's note is stored under its id beside the card answers. Never renumber after the page is shared. |
+| `id` | yes | Like a card id: one to three capital letters, then one to three digits (`F1`, `SC12`). Unique among screens, and never the same as a card id: a screen's note is stored under its id beside the card answers. Never `SYS` and digits. Never renumber after the page is shared. |
 | `title` | yes | Plain text. Also the image's alt text. |
 | `caption` | no | Plain text: what the frame shows. |
 | `image` | yes | A path relative to the folder `review.json` is in, such as `screens/F1.png`: letters, digits, `-`, `_`, `.` and `/` only. Refused when it starts with `/`, holds `..`, is a web address, is not `.png`, `.jpg`, `.jpeg` or `.webp`, or the file is not there. |
@@ -86,5 +86,14 @@ Collection `reviewers`, one document per reviewer, id the lowercased name:
 The page writes it when the reviewer presses Submit answers, as that reviewer. `rev` is the version of the card the pick was made for. It changes only when the reviewer chooses again, so a pick for an older version never counts toward agreement.
 
 Copy answers gives the same answers as text: lines for people to read, then one line starting `DATA` that holds this document's `answers`. `build.mjs enter` reads only that line. Read it with `ArtifactData`, action `list`, collection `reviewers`, with `out_dir`. `build.mjs round` reads that folder.
+
+### Save times and the merge
+
+From 0.4.0 the first answer is `SYS1`, the save times: `{ "pick": "", "note": "times1 k7fq2xm C1:mx2i4g00 D1:mx2i9k1a", "rev": 1 }`. The note names the browser (seven random characters), then each card or screen with the time of its last edit, clearing included, ids in order. A time with no answer means the card was cleared. An answer with no time has time 0. It fits the deployed Google script unchanged.
+
+Wherever saved answers meet new ones, one merge rule decides, per card and screen: the later edit wins, so a clear stays cleared and a second browser adds to the first instead of replacing it. Answers without `SYS1` come from a page built before 0.4.0 and replace the whole record, unless the saved record is newer. An answer to a card the review no longer has stays, and its time refuses nothing.
+
+- `build.mjs enter … --page <answers dir>` merges the pasted answers into that person's record in the folder `ArtifactData` saved, at this computer's time. Without `--page` it writes the paste alone. A `SYS1` that cannot be read is refused: nothing is written.
+- `build.mjs github … --page <answers dir>`: when a reviewer's newest comment carries `SYS1` and passes, their older comments that carry `SYS1` and pass the same checks fold in first, oldest first, each at its own time, and the result merges into the page record. When that changes nothing, it prints `KEEP PAGE` instead of writing. A newest comment without `SYS1` counts alone, as before.
 
 On a page with `submitUrl`, Submit does not write this document. It sends `{review, name, answers}` to Google, gzipped when the browser can, as URL-safe base64 in the link. `google/sync.py` turns each saved row that passes its checks into this same document, with `enteredBy` saying it came from the reviewer's saved row, and the agent writes that file here unchanged. A link over 7,000 characters is not sent: the page tells the reviewer to shorten the notes or use Copy answers.

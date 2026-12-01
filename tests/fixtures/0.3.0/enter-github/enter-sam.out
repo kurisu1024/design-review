@@ -1,0 +1,3 @@
+Wrote sam.json: 2 answers for Sam.
+Answered an older version of the card, so these still need a fresh answer: D1.
+Save it with ArtifactData: action "set", collection "reviewers", doc_id "sam", file_path that file. If Sam already has a document, read it first: set replaces the whole document.

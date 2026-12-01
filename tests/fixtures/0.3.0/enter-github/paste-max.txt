@@ -1,0 +1,6 @@
+Example design review: answers from Max
+
+C1. Post usage per visit, when the visit completes
+   Answer: Accept
+
+DATA (for import, leave this line as it is): {"review":"issue-0000-example","name":"Max","answers":{"C1":{"pick":"Accept","note":"","rev":1}}}

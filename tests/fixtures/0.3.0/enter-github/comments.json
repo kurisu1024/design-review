@@ -1,0 +1,116 @@
+[
+  {
+    "data": {
+      "repository": {
+        "issue": {
+          "comments": {
+            "nodes": [
+              {
+                "url": "https://github.com/acme/app/issues/42#issuecomment-1",
+                "author": {
+                  "login": "alexdev"
+                },
+                "editor": null,
+                "createdAt": "2026-11-27T10:00:00Z",
+                "updatedAt": "2026-11-27T10:00:00Z",
+                "body": "**Design review answers from Alex** (review issue-0000-example)\n\n<details><summary>Alex's answers, 1 card</summary>\n\n    Example design review: answers from Alex\n\n    C1. Post usage per visit\n       Answer: x\n\n    DATA (for import, leave this line as it is): {\"review\":\"issue-0000-example\",\"name\":\"Alex\",\"answers\":{\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}}\n\n</details>"
+              },
+              {
+                "url": "https://github.com/acme/app/issues/42#issuecomment-2",
+                "author": {
+                  "login": "alexdev"
+                },
+                "editor": null,
+                "createdAt": "2026-11-27T11:00:00Z",
+                "updatedAt": "2026-11-27T11:00:00Z",
+                "body": "**Design review answers from Alex** (review issue-0000-example)\n\n<details><summary>Alex's answers, 1 card</summary>\n\n    Example design review: answers from Alex\n\n    C1. Post usage per visit\n       Answer: x\n\n    DATA (for import, leave this line as it is): {\"review\":\"issue-0000-example\",\"name\":\"Alex\",\"answers\":{\"C1\":{\"pick\":\"Keep as designed\",\"note\":\"Plain note.\",\"rev\":1},\"D1\":{\"pick\":\"C: as designed\",\"note\":\"\",\"rev\":2}}}\n\n</details>"
+              },
+              {
+                "url": "https://github.com/acme/app/issues/42#issuecomment-3",
+                "author": {
+                  "login": "alexdev"
+                },
+                "editor": null,
+                "createdAt": "2026-11-27T12:00:00Z",
+                "updatedAt": "2026-11-27T12:00:00Z",
+                "body": "**Design review answers from Alex** (review issue-9999)\n\n<details><summary>Alex's answers, 1 card</summary>\n\n    Example design review: answers from Alex\n\n    C1. Post usage per visit\n       Answer: x\n\n    DATA (for import, leave this line as it is): {\"review\":\"issue-9999\",\"name\":\"Alex\",\"answers\":{\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}}\n\n</details>"
+              },
+              {
+                "url": "https://github.com/acme/app/issues/42#issuecomment-4",
+                "author": {
+                  "login": "samdev"
+                },
+                "editor": null,
+                "createdAt": "2026-11-27T10:00:00Z",
+                "updatedAt": "2026-11-27T10:00:00Z",
+                "body": "**Design review answers from Sam** (review issue-0000-example)\n\n<details><summary>Sam's answers, 1 card</summary>\n\n    Example design review: answers from Sam\n\n    C1. Post usage per visit\n       Answer: x\n\n    DATA (for import, leave this line as it is): {\"review\":\"issue-0000-example\",\"name\":\"Sam\",\"answers\":{\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}}\n\n</details>"
+              },
+              {
+                "url": "https://github.com/acme/app/issues/42#issuecomment-5",
+                "author": {
+                  "login": "patdev"
+                },
+                "editor": null,
+                "createdAt": "2026-11-27T10:00:00Z",
+                "updatedAt": "2026-11-27T10:00:00Z",
+                "body": "**Design review answers from Pat** (review issue-0000-example)\n\n<details><summary>Pat's answers, 1 card</summary>\n\n    Example design review: answers from Pat\n\n    C1. Post usage per visit\n       Answer: x\n\n    DATA (for import, leave this line as it is): {\"review\":\"issue-0000-example\",\"name\":\"Pat\",\"answers\":{\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}}\n\n</details>"
+              },
+              {
+                "url": "https://github.com/acme/app/issues/42#issuecomment-6",
+                "author": {
+                  "login": "kimdev"
+                },
+                "editor": null,
+                "createdAt": "2026-11-27T09:00:00Z",
+                "updatedAt": "2026-11-27T09:00:00Z",
+                "body": "**Design review answers from Kim** (review issue-0000-example)\n\n<details><summary>Kim's answers, 1 card</summary>\n\n    Example design review: answers from Kim\n\n    C1. Post usage per visit\n       Answer: x\n\n    DATA (for import, leave this line as it is): {\"review\":\"issue-0000-example\",\"name\":\"Kim\",\"answers\":{\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}}\n\n</details>"
+              },
+              {
+                "url": "https://github.com/acme/app/issues/42#issuecomment-7",
+                "author": {
+                  "login": "kimdev"
+                },
+                "editor": null,
+                "createdAt": "2026-11-27T10:00:00Z",
+                "updatedAt": "2026-11-27T10:00:00Z",
+                "body": "**Design review answers from Kim** (review issue-0000-example)\n\n<details><summary>Kim's answers, 1 card</summary>\n\n    Example design review: answers from Kim\n\n    C1. Post usage per visit\n       Answer: x\n\n    DATA (for import, leave this line as it is): {\"review\":\"issue-0000-example\",\"name\":\"Kim\",\"answers\":{\"C1\":{\"pick\":\"No such option\",\"note\":\"\",\"rev\":1}}}\n\n</details>"
+              },
+              {
+                "url": "https://github.com/acme/app/issues/42#issuecomment-8",
+                "author": {
+                  "login": "joedev"
+                },
+                "editor": {
+                  "login": "alexdev"
+                },
+                "createdAt": "2026-11-27T10:00:00Z",
+                "updatedAt": "2026-11-27T10:00:00Z",
+                "body": "**Design review answers from Joe** (review issue-0000-example)\n\n<details><summary>Joe's answers, 1 card</summary>\n\n    Example design review: answers from Joe\n\n    C1. Post usage per visit\n       Answer: x\n\n    DATA (for import, leave this line as it is): {\"review\":\"issue-0000-example\",\"name\":\"Joe\",\"answers\":{\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}}\n\n</details>"
+              },
+              {
+                "url": "https://github.com/acme/app/issues/42#issuecomment-9",
+                "author": {
+                  "login": "bodev"
+                },
+                "editor": null,
+                "createdAt": "2026-11-27T10:00:00Z",
+                "updatedAt": "2026-11-27T10:00:00Z",
+                "body": "**Design review answers from Alex** (review issue-0000-example)\n\n<details><summary>Alex's answers, 1 card</summary>\n\n    Example design review: answers from Alex\n\n    C1. Post usage per visit\n       Answer: x\n\n    DATA (for import, leave this line as it is): {\"review\":\"issue-0000-example\",\"name\":\"Alex\",\"answers\":{\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}}\n\n</details>"
+              },
+              {
+                "url": "https://github.com/acme/app/issues/42#issuecomment-10",
+                "author": {
+                  "login": "strangerdev"
+                },
+                "editor": null,
+                "createdAt": "2026-11-27T10:00:00Z",
+                "updatedAt": "2026-11-27T10:00:00Z",
+                "body": "**Design review answers from Sam** (review issue-0000-example)\n\n<details><summary>Sam's answers, 1 card</summary>\n\n    Example design review: answers from Sam\n\n    C1. Post usage per visit\n       Answer: x\n\n    DATA (for import, leave this line as it is): {\"review\":\"issue-0000-example\",\"name\":\"Sam\",\"answers\":{\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}}\n\n</details>"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+]

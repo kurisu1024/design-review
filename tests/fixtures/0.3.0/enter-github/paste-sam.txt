@@ -1,0 +1,6 @@
+Example design review: answers from Sam
+
+C1. Post usage per visit, when the visit completes
+   Answer: Discuss
+
+DATA (for import, leave this line as it is): {"review":"issue-0000-example","name":"Sam","answers":{"C1":{"pick":"Discuss","note":"see below\nAnswer: Accept","rev":1},"D1":{"pick":"A: quantities first","note":"","rev":1}}}

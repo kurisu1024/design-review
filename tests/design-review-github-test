@@ -124,4 +124,38 @@ ok "so is a GitHub error answer" '! node "$b" github "$tmp/gh.json" "$tmp/c.json
 cp "$tmp/gh.json" "$tmp/take.json"; cp "$tmp/take.json" "$tmp/before.json"
 ok "inviting a new login under an existing reviewer's name is refused" '! node "$b" invite "$tmp/take.json" --name Sam --login mallory >"$tmp/err" 2>&1 && grep -q "Sam is already a reviewer as @SamDev" "$tmp/err" && cmp -s "$tmp/take.json" "$tmp/before.json"'
 
+# SYS1: when the newest comment passes, older passing SYS1 comments of the same login fold in, oldest first, and
+# the fold merges into the page record. A newest comment without SYS1 keeps every rule above.
+t36(){ node -e 'process.stdout.write(Date.parse(process.argv[1]).toString(36))' "$1"; }
+note(){ printf 'times1 %s' "$1"; shift; for x in "$@"; do printf ' %s:%s' "${x%%=*}" "$(t36 "${x#*=}")"; done; }
+sys(){ printf '{"pick":"","note":"%s","rev":1}' "$(note "$@")"; } # browser [id=iso]..., ids in order
+C1S="{\"SYS1\":$(sys aaaaaaa C1=2026-11-27T09:59:00Z),\"C1\":{\"pick\":\"Accept\",\"note\":\"\",\"rev\":1}}"
+D1S="{\"SYS1\":$(sys bbbbbbb D1=2026-11-27T10:59:00Z),\"D1\":{\"pick\":\"A: quantities first\",\"note\":\"\",\"rev\":1}}"
+copy Sam "$C1S" >"$tmp/s1.md"; copy Sam "$D1S" >"$tmp/s2.md"
+two(){ page_of "[$(node_ samdev "${3:-}" 2026-11-27T10:00:00Z "$1" "$U1"), $(node_ samdev "" 2026-11-27T11:00:00Z "$2" "$U2")]" >"$tmp/c.json"; }
+two "$tmp/s1.md" "$tmp/s2.md"; run_gh
+ok "two passing SYS1 comments from Sam, C1 in one and D1 in the other: the record holds both" 'grep -q "^WRITE Sam .* $U2$" "$tmp/out" && [ "$(jq -c "[.answers.C1.pick,.answers.D1.pick,.answers.SYS1.note,.submittedAt,.enteredBy]" "$tmp/o/sam.json")" = "[\"Accept\",\"A: quantities first\",\"$(note bbbbbbb C1=2026-11-27T09:59:00Z D1=2026-11-27T10:59:00Z)\",\"2026-11-27T11:00:00Z\",\"GitHub comment $U2\"]" ]'
+two "$tmp/s1.md" "$tmp/s2.md" alexdev; run_gh
+ok "an older SYS1 comment someone else edited is not folded in" '[ "$(jq -c "[(.answers|has(\"C1\")),.answers.D1.pick]" "$tmp/o/sam.json")" = "[false,\"A: quantities first\"]" ]'
+two "$tmp/s1.md" "$tmp/sam2.md"; run_gh
+ok "a newest comment without SYS1 is written alone, as 0.3.0 did" '[ "$(jq -c ".answers" "$tmp/o/sam.json")" = "{\"C1\":{\"pick\":\"Keep as designed\",\"note\":\"\",\"rev\":1}}" ]'
+copy Sam "{\"SYS1\":$(sys bbbbbbb),\"C1\":{\"pick\":\"No such option\",\"note\":\"\",\"rev\":1}}" >"$tmp/s3.md"
+two "$tmp/s1.md" "$tmp/s3.md"; run_gh
+ok "a failing newest SYS1 comment gets nothing from GitHub, though an older one passes" 'grep -q "^CHECK @samdev $U2: " "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+copy Sam '{"SYS1":{"pick":"","note":"times1 bbbbbbb C1:zz","rev":1},"C1":{"pick":"Accept","note":"","rev":1}}' >"$tmp/s4.md"
+two "$tmp/s1.md" "$tmp/s4.md"; run_gh
+ok "a newest comment with a damaged SYS1 is reported" 'grep -q "^CHECK @samdev $U2: SYS1: the save times could not be read$" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+# the page record is newer than the comment, which has a newer D1
+printf '{"name":"Sam","submittedAt":"2026-11-27T12:00:00Z","answers":{"SYS1":%s,"C1":{"pick":"Accept","note":"","rev":1},"D1":{"pick":"B: dollars from day one","note":"","rev":1}}}' \
+  "$(sys ccccccc C1=2026-11-27T11:30:00Z D1=2026-11-27T10:00:00Z)" >"$tmp/pg/sam.json"
+copy Sam "{\"SYS1\":$(sys bbbbbbb D1=2026-11-27T10:30:00Z),\"D1\":{\"pick\":\"A: quantities first\",\"note\":\"\",\"rev\":1}}" >"$tmp/s5.md"
+one samdev "" 2026-11-27T11:00:00Z "$tmp/s5.md" "$U1"; run_gh --page "$tmp/pg"
+ok "a page record newer than the comment still takes the comment's newer D1" 'grep -q "^WRITE Sam .* $U1$" "$tmp/out" && [ "$(jq -c "[.answers.C1.pick,.answers.D1.pick,.submittedAt]" "$tmp/o/sam.json")" = "[\"Accept\",\"A: quantities first\",\"2026-11-27T12:00:00Z\"]" ]'
+copy Sam "{\"SYS1\":$(sys bbbbbbb D1=2026-11-27T09:30:00Z),\"D1\":{\"pick\":\"A: quantities first\",\"note\":\"\",\"rev\":1}}" >"$tmp/s6.md"
+one samdev "" 2026-11-27T11:00:00Z "$tmp/s6.md" "$U1"; run_gh --page "$tmp/pg"
+ok "when the merge equals the page record, KEEP PAGE and nothing is written" 'grep -q "^KEEP PAGE Sam: " "$tmp/out" && [ ! -e "$tmp/o/sam.json" ] && grep -q "written=0 .*kept-page=1$" "$tmp/out"'
+printf '{"name":"Sam","submittedAt":"2026-11-27T12:00:00Z","enteredBy":"GitHub comment %s","answers":%s}' "$U2" "$A" >"$tmp/pg/sam.json"
+run_gh --page "$tmp/pg"
+ok "a SYS1 comment older than the GitHub answers on the page is still OLDER" 'grep -q "^OLDER @samdev $U1: " "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+
 [ "$bad" = 0 ] && echo "design-review github ok" || exit 1
