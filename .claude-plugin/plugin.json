@@ -5,5 +5,6 @@
   "author": {
     "name": "Chris Clark"
   },
-  "repository": "https://github.com/kurisu1024/design-review"
+  "repository": "https://github.com/kurisu1024/design-review",
+  "license": "MIT"
 }
