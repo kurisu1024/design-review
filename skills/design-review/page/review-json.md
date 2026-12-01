@@ -18,7 +18,7 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 | `github` | no | Each reviewer's GitHub login, by first name: `{"Sam": "samdev"}`. Every name must be on `reviewers`. Only comments by these logins count as answers (`build.mjs github`). Change it with `build.mjs invite` and `revoke`. The skill fills `issueUrl` and `github` at intake. |
 | `reviewers` | yes | First names of the people who must agree. A card is agreed when all of them, and anyone else who submits, pick the same option. A reviewer asked for the screens only (`parts`) is left out. |
 | `parts` | no | What each reviewer is asked for. See "Parts" below. Without it, everyone is asked for all of it. |
-| `start` | no | `what` (required): one paragraph, what this is and whether it exists today. `settled`: a list of earlier feedback that is already in. `changed`: a list of what changed since the last round. Shown at the top of the page. |
+| `start` | no | `what` (required): one paragraph, what this is and whether it exists today. `settled`: a list of earlier feedback that is already in. `changed`: a list of what changed since the last round. Shown on the Start tab: a reviewer with a name opens on Decisions, or on Screens when asked for the screens only, and finds it under Start. |
 | `plan` | yes | Steps from here to building. At least two. |
 | `planNote` | no | One line under the plan, such as "No code has been written." |
 | `keep.items` | no | What the council would not reopen. `keep.intro`, `keep.title` optional. |

@@ -98,12 +98,11 @@ function load(docs, storage, page, hash, noStore, opts) {
     })
   };
   const claude = { use: (w) => Promise.resolve(w === 'db' ? (noStore ? null : { collection: () => coll }) : w === 'user' ? { can: () => Promise.resolve(true) } : null) };
-  function Option(text, value) { const o = new El('option'); o._text = text; o.value = value; return o; }
   // The address: history.replaceState writes the hash, as in a browser.
   const location = { hash: hash || '' }, history = { replaceState: (s, t, h) => { location.hash = h; } };
   const navigator = opts.clipboard ? { clipboard: { writeText: () => Promise.resolve() } } : {};
-  new Function('window', 'document', 'localStorage', 'navigator', 'Option', 'crypto', 'location', 'history', CODE)(
-    { claude, addEventListener() {}, localStorage, matchMedia: (q) => ({ matches: (!!opts.coarse && /coarse/.test(q)) || (!!opts.short && /max-height/.test(q)) }) }, document, localStorage, navigator, Option, require('crypto').webcrypto, location, history);
+  new Function('window', 'document', 'localStorage', 'navigator', 'crypto', 'location', 'history', CODE)(
+    { claude, addEventListener() {}, localStorage, matchMedia: (q) => ({ matches: (!!opts.coarse && /coarse/.test(q)) || (!!opts.short && /max-height/.test(q)) }) }, document, localStorage, navigator, require('crypto').webcrypto, location, history);
   const ev = (type, target) => (docL[type] || []).forEach((f) => f({ target }));
   // Who are you: the dialog at the top of the page, its buttons by name, its box for Someone else, and in the bar the
   // name answering and the button that reopens the dialog.
@@ -150,6 +149,7 @@ function load(docs, storage, page, hash, noStore, opts) {
     answeringAs: () => { const read = (e) => (!(e instanceof El) ? e.textContent || '' : e.attrs['aria-hidden'] === 'true' ? '' : e._text + e.children.map(read).join('')); return read(app.find((e) => e.className === 'as')[0]); },
     asEl: () => app.find((e) => e.className === 'as')[0],
     // What a name not on the review is told: in the dialog while it is typed, and in the bar after. '' when hidden.
+    toldEl: () => app.find((e) => e.className === 'outsider' && !ask.find((x) => x === e).length)[0],
     told: (where) => { const t = (where === 'bar' ? app.find((e) => e.className === 'outsider' && !ask.find((x) => x === e).length) : ask.find((e) => e.className === 'outsider'))[0]; return t.hidden ? '' : t.textContent; },
     card: (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0],
     pick(id, v) { radios(id).forEach((r) => { r.checked = r.value === v; }); ev('change', radios(id)[0]); },
@@ -477,6 +477,60 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.deepStrictEqual(['#screen-F1', '#screen-F2', '#screen-F3'].map((h) => p.entry('Screens', h).shown), [true, true, true]);
   });
 
+  // M3: on a page with Google and GitHub, an answer sent on GitHub is not said to have gone to Google.
+  await check('Google and GitHub, no store: after Submit on GitHub, the line names the issue, not Google', async () => {
+    const kept = asWho(BOTH, 'Sam'), p = load({}, kept, BOTH, '', true, { clipboard: true }); await tick();
+    p.pick('C1', 'Accept'); await tick();
+    p.submitGh(); await tick();
+    const again = load({}, kept, BOTH, '', true); await tick();
+    assert.deepStrictEqual(again.sendState(), { label: 'Send again', on: true, line: "Sent. This view can't show saved answers, so check that your comment is on the issue." });
+  });
+  // M4: a card Robin can't answer never asks her to choose again; a pick she made before choosing her name stays open
+  // while it is unsent, as her note does, so she can change or clear it.
+  await check('Robin: no "choose again" on a card she can\'t answer, and her own unsent pick stays open', async () => {
+    const id = JSON.parse(PARTS.DATA).id, key = 'design-review:' + id;
+    const old = load({}, { [key]: JSON.stringify({ who: 'Robin', drafts: { robin: { C1: { pick: 'Accept', note: '', rev: 7, t: T } } } }) }, PARTS); await tick();
+    assert.strictEqual(old.card('c1').find((e) => e.className === 'changed')[0].hidden, true, 'no "choose again" for Robin');
+    const p = load({}, { [key]: JSON.stringify({ who: '', drafts: { '': { C1: { pick: 'Accept', note: '', rev: 1, t: T, u: true } } } }) }, PARTS); await tick();
+    p.setName('Robin'); await tick();
+    const fs = (c) => p.card(c).find((e) => e.tagName === 'FIELDSET')[0].disabled === true;
+    assert.deepStrictEqual([p.shown('C1').pick, fs('c1'), fs('d1')], ['Accept', false, true]);
+    p.pick('C1', ''); await tick();
+    assert.strictEqual(fs('c1'), true, 'cleared, it is read-only like the rest');
+  });
+  // M5: Left and Right move screens from the list's filter box too: only a field that takes typing keeps them.
+  await check('the arrow keys move screens with the focus on the filter box', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#screens'); await tick();
+    const box = p.app.find((e) => e.tagName === 'NAV' && e.attrs['aria-label'] === 'Screens')[0].find((e) => e.tagName === 'INPUT' && e.type === 'checkbox')[0];
+    assert.deepStrictEqual([p.docKey('ArrowRight', box), p.shownScreens()], [true, ['screen-F2']]);
+  });
+  // M6: full size starts on the picture, so Up, Down and Page Down scroll it at once.
+  await check('full size opens with the focus on the picture', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#screens'); await tick();
+    p.click(p.image('screen-F1'));
+    assert.strictEqual(p.active(), p.zoom().find((e) => e.className === 'zoom-body')[0]);
+  });
+  // M13: what a name not on the review is told in the bar is said to a screen reader as it appears.
+  await check('the bar\'s words for a name not on the review are a live region, written only when they change', async () => {
+    const p = load({}, {}, PLAIN); await tick();
+    p.typeName('Jordan'); await tick();
+    const t = p.toldEl(), text = t.children[0];
+    assert.deepStrictEqual([t.attrs['aria-live'], p.told('bar')], ['polite', "You aren't on the reviewer list. Your answers still count once you submit."]);
+    p.type('C1', 'a keystroke'); await tick();
+    assert.strictEqual(t.children[0], text, 'a keystroke does not write it again');
+  });
+  // M15: a second tab with no name never erases the name another tab chose: the browser keeps the last name chosen.
+  await check('a tab with no name that saves a keystroke keeps the name another tab chose', async () => {
+    const docs = {}, store = {}, b = load(docs, store); await tick();
+    b.esc(); await tick();
+    const a = load(docs, store); await tick();
+    a.setName('Sam'); await tick();
+    b.type('C1', 'typed in the tab with no name'); await tick();
+    assert.strictEqual(b.answeringAs(), 'No name chosen yet.', 'the tab with no name still has none');
+    const next = load(docs, store); await tick();
+    assert.deepStrictEqual([next.ask.open, next.answeringAs()], [false, 'Answering as Sam']);
+  });
+
   // The bar (Task 14): fixed at the bottom of the window on every tab, so it is outside the tabs.
   await check('the bar is outside the tabs, so it is in view on every tab', async () => {
     const p = load({}, asWho(PLAIN, 'Sam')); await tick();
@@ -588,7 +642,13 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   await check('with no way to send, an answer marked sent is still one to copy', async () => {
     const id = JSON.parse(PLAIN.DATA).id, e = { pick: 'Accept', note: '', rev: 1, t: T + 9, u: true, s: T + 9 };
     const p = load({}, { ['design-review:' + id]: JSON.stringify({ who: 'Sam', drafts: { sam: { C1: e } } }) }, PLAIN, '', true); await tick();
-    assert.deepStrictEqual([p.copyEl().long, p.copyEl().disabled], ['Copy 1 change', false]);
+    assert.deepStrictEqual([p.copyEl().long, p.copyEl().disabled === true, p.sendState().line], ['Copy answers', false, '1 change to copy.']);
+  });
+  // M1: the page says "press Copy answers", so the button is called that, and it is never off: copying is always safe.
+  await check('with no way to send, Copy answers keeps its name and stays on, even with every answer seen saved', async () => {
+    const id = JSON.parse(PLAIN.DATA).id, seen = { pick: 'Accept', note: '', rev: 1, t: T + 9 };
+    const p = load({}, { ['design-review:' + id]: JSON.stringify({ who: 'Sam', drafts: { sam: { C1: seen } } }) }, PLAIN, '', true); await tick();
+    assert.deepStrictEqual([p.copyEl().long, p.copyEl().short, p.copyEl().disabled === true, p.sendState().line], ['Copy answers', 'Copy answers', false, '']);
   });
   // R21: the second way to send, Submit on GitHub, also shows on Start, where a phone shows it in place of the bar's.
   await check('a second GitHub button is also on Start, on and off with Submit; none there when GitHub is the way to send', async () => {

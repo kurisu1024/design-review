@@ -52,9 +52,11 @@ function submitPlural(n, word) {
  * copy holds differently after a store save (null when nothing was compared, 0 when it was and nothing differs). link
  * is the Google link: 'ok', 'preparing', 'toolong', 'longnote' or null. 'preparing' says nothing: the link is made
  * again after each keystroke, and a press that comes too early is told by the press. canSee is false where the page cannot read
- * the saved copy. altHint is the page's other way to send, said when the link is too long, so a plain page need not
+ * the saved copy. via is the way the waiting answers went ('google', 'github', 'both'), named where the view can't
+ * see them saved; without it, the way Submit sends. altHint is the page's other way to send, said when the link is too long, so a plain page need not
  * hold that way's name here. named, storageOk and canSee are only false when they are false. Returns {label, on, line}.
- * A blocked browser store is always said, after the other line. It is never off while something might be unsaved.
+ * A blocked browser store is always said, after the other line. It is never off while something might be unsaved, and
+ * Copy answers, the way to send where there is no other, is never off.
  */
 function submitState(o) {
   var changes = o.changes > 0 ? o.changes : 0, waiting = o.waiting > 0 ? o.waiting : 0;
@@ -63,19 +65,32 @@ function submitState(o) {
   // With no way to send, nothing sent elsewhere is known to be saved: it is one more to copy.
   if (copy) { changes += waiting; waiting = 0; different = 0; }
   if (o.busy) return { label: 'Saving', on: true, line: '' };
-  var label, line = '';
-  if (changes) label = (copy ? 'Copy ' : 'Submit ') + submitPlural(changes, 'change') + (gh ? ' on GitHub' : '');
-  else if (waiting || different) label = 'Send again' + (gh ? ' on GitHub' : '');
-  else label = copy ? 'Nothing to copy yet' : 'Nothing to send yet';
-  var on = !!(changes || waiting || different);
+  var label, line = '', on;
   var keep = o.storageOk === false ? 'This browser is not keeping your answers.' : '';
+  // The page tells a reader to press Copy answers, so that is its name, and copying is always safe: it is never off.
+  // How many answers are not sent anywhere is said in the line.
+  if (copy) {
+    label = 'Copy answers'; on = true;
+    if (o.named === false && changes) line = 'Choose your name first.';
+    else if (changes) line = submitPlural(changes, 'change') + ' to copy.';
+    if (keep) line = line ? line + ' ' + keep : keep;
+    return { label: label, on: on, line: line };
+  }
+  if (changes) label = 'Submit ' + submitPlural(changes, 'change') + (gh ? ' on GitHub' : '');
+  else if (waiting || different) label = 'Send again' + (gh ? ' on GitHub' : '');
+  else label = 'Nothing to send yet';
+  on = !!(changes || waiting || different);
+  // Where the view can't show the saved copy, the line names the way the waiting answers went: via is 'google',
+  // 'github' or 'both', and otherwise the way Submit sends.
+  var via = o.via === 'google' || o.via === 'github' || o.via === 'both' ? o.via : gh ? 'github' : 'google';
+  var check = via === 'both' ? "Google's tab said Saved and that your comment is on the issue." : via === 'github' ? 'your comment is on the issue.' : "Google's tab said Saved.";
   if (o.named === false && on) line = 'Choose your name first.';
   else if (o.path === 'google' && (changes || waiting) && o.link === 'toolong') line = 'Too long to send this way.' + (alt ? ' ' + alt : '');
   else if (o.path === 'google' && (changes || waiting) && o.link === 'longnote') line = 'A note is too long to send this way. Shorten it.' + (alt ? ' ' + alt : '');
   else if (different) line = 'The saved copy is different from yours.' + (changes ? '' : ' Press Send again.');
   else if (waiting) {
     var first = changes ? 'Earlier changes were sent. ' : 'Sent. ';
-    if (o.canSee === false) line = first + "This view can't show saved answers, so check that " + (gh ? 'your comment is on the issue.' : "Google's tab said Saved.");
+    if (o.canSee === false) line = first + "This view can't show saved answers, so check that " + check;
     else line = first + 'Waiting to appear';
   }
   else if (o.different === 0 && !on) line = 'Saved';

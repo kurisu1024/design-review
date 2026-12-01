@@ -81,9 +81,9 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
 .others p{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:8px;padding:10px 14px}
 .changed{color:var(--warn);font-weight:700;font-size:17px}
 .replaced{border-left:4px solid var(--warn);background:var(--surface-2);border-radius:8px;padding:10px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
-textarea,select,input[type=text]{background:var(--bg);color:var(--text);border:2px solid var(--border-strong);border-radius:12px;padding:10px 12px;font:inherit;font-size:17px}
+textarea,input[type=text]{background:var(--bg);color:var(--text);border:2px solid var(--border-strong);border-radius:12px;padding:10px 12px;font:inherit;font-size:17px}
 textarea{width:100%;min-height:52px;resize:vertical}
-textarea:focus-visible,select:focus-visible,input:focus-visible,button:focus-visible,.opt:has(input:focus-visible),summary:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+textarea:focus-visible,input:focus-visible,button:focus-visible,.opt:has(input:focus-visible),summary:focus-visible{outline:3px solid var(--link);outline-offset:2px}
 label.note{display:flex;flex-direction:column;gap:6px;font-size:17px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--text-2)}
 .tablewrap{overflow-x:auto;border:2px solid var(--border);border-radius:14px;background:var(--surface)}
 table{border-collapse:collapse;width:100%;font-size:17px}
@@ -117,11 +117,12 @@ summary{cursor:pointer;font-weight:700;padding-block:9px}
 /* A label's short form shows only in the bar on a phone. */
 .short{display:none}
 /* On a short window the bar keeps its buttons, and the rest of it sits here, under the tabs, at the top of the open tab. */
+/* Its words and buttons wrap as whole items: no button label breaks across lines. */
+.bar-top button{white-space:nowrap}
 .bar-top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--surface-2);border:2px solid var(--border-strong);border-radius:16px;padding:10px 14px}
 button{font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer}
 button.ghost{background:transparent;color:var(--text);border-color:var(--border-strong)}
 button:disabled{background:transparent;color:var(--text-2);border:2px dashed var(--border-strong);cursor:default}
-button[hidden],input[hidden]{display:none}
 /* Hidden stays hidden whatever display a rule gives. A tab hidden until found keeps its box, so Find in page reaches it. */
 [hidden]:not([hidden="until-found"]){display:none!important}
 /* Tabs: the selected one has a thick underline and full-strength text, not only another color. */
@@ -131,7 +132,7 @@ button[hidden],input[hidden]{display:none}
 .tabs [role=tab][aria-selected="true"]{color:var(--text);border-bottom-color:var(--brand);font-weight:800}
 .tabpanel{display:flex;flex-direction:column;gap:36px}
 /* Every control is at least 44 px tall, the links and the filter of the lists of cards and screens too. */
-.index a,.only,button,select,input[type=text],summary,[role=tab],.opt{min-height:44px}
+.index a,.only,button,input[type=text],summary,[role=tab],.opt{min-height:44px}
 /* The list beside the cards and beside the screens: beside them from 1000 px, folded above them below that. Each entry
    says who left something there, each person a dot with their initial in one of six colors and the name written beside
    it, and "Not seen by you" where the reviewer has left nothing. */
@@ -176,12 +177,9 @@ dialog.who-ask::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparent)
 .who-other{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
 .who-other label{display:flex;flex-direction:column;gap:6px;font-weight:700;flex:1 1 240px;min-width:0}
 .outsider{color:var(--warn);font-weight:700}
-/*google{*/a.btn{display:inline-block;min-height:44px;font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer;text-decoration:none}
-a.btn[hidden]{display:none}
-a.btn[aria-disabled="true"]{background:transparent;color:var(--text-2);border:2px dashed var(--border-strong);cursor:default}
-/*}google*//*github{*/a.gh{display:inline-block;min-height:44px;font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer;text-decoration:none}
-a.gh[hidden]{display:none}
-a.gh[aria-disabled="true"]{background:transparent;color:var(--text-2);border:2px dashed var(--border-strong);cursor:default}
+/* A link that looks like a button: Google's Submit, and GitHub's, which carry the class btn too. */
+/*owner{*/a.btn{display:inline-block;min-height:44px;font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer;text-decoration:none}
+a.btn[aria-disabled="true"]{background:transparent;color:var(--text-2);border:2px dashed var(--border-strong);cursor:default}/*}owner*//*github{*/
 .gh-start{display:none}
 /*}github*/#out{width:100%;min-height:160px;font-family:var(--mono);font-size:17px}
 /*screens{*/.shot-list{min-width:0}
@@ -215,16 +213,16 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   .bar-in{gap:6px 8px}
   /* Who is answering is one line, beside Not you?: a long name is cut with an ellipsis, and the whole name is kept for
      screen readers and shown on hover. The arrows are narrower, to leave the name more room. */
-  .bar-who{order:1;flex:1 1 0;min-width:0;flex-wrap:nowrap}
+  .bar .bar-who{order:1;flex:1 1 0;min-width:0;flex-wrap:nowrap}
   .bar .as{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .bar .notyou{flex:none;white-space:nowrap}
-  .bar-nav{order:2;flex-wrap:nowrap}
+  .bar .bar-nav{order:2;flex-wrap:nowrap}
   .bar .barprev,.bar .barnext{padding-left:12px;padding-right:12px;min-width:44px}
-  .bar-text{order:3;flex:1 1 100%}
-  .bar-send{order:4;flex:1 1 100%}
+  .bar .bar-text{order:3;flex:1 1 100%}
+  .bar .bar-send{order:4;flex:1 1 100%}
   .bar .long{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .bar .short{display:inline}
-  .bar .arrow{font-size:24px;line-height:1}
+  .bar .bar-arrow{font-size:24px;line-height:1}
   /* Two rows of controls at most: a second way to send leaves the bar and shows on Start, in Send your answers. */
   /*github{*/.bar a.gh.second{display:none}
   .gh-start{display:block}/*}github*/
@@ -234,7 +232,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
    window down to 210 px tall. Its buttons keep 44 px. */
 @media (max-height:560px){
   .bar{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
-  .bar button/*google{*/,.bar a.btn/*}google*//*github{*/,.bar a.gh/*}github*/{padding-top:7px;padding-bottom:7px}
+  .bar button/*owner{*/,.bar a.btn/*}owner*/{padding-top:7px;padding-bottom:7px}
 }
 /* Printing shows every tab and leaves out the controls that only work on screen. */
 @media print{
@@ -265,10 +263,10 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   var canAdopt=false, replacedNotes={};
   // noStore: the last write to browser storage failed or was not kept, so a reload or a closed tab loses the answers.
   var noStore=false;
-  // sentBy: per name, how this page last sent ('store', 'google' or 'github'). sentLog: per name, each entry as this
+  // sentHere: per name, true once this page sent in this visit. sentLog: per name, each entry as this
   // page sent it and how. Both last until the page reloads; each marked entry keeps how it was sent in browser storage
   // (via). ALT: the other way to send, said when the Google link is too long.
-  var sentBy={},sentLog={},ALT='Use Copy answers.';
+  var sentHere={},sentLog={},ALT='Use Copy answers.';
   // Notes from the last press that only say it worked, and give way to a warning.
   var QUIET_NOTES={'Copied.':1,'Nothing to send yet.':1};
   var local=(function(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){return {}}})();
@@ -284,15 +282,15 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // Once the comment is copied, the answers in it are sent: the page cannot see whether it was pasted.
   function submitGithub(e){var name=who(),id=current;if(ui.gh.off){e.preventDefault();return}
     if(!current||current!==slug(name)){e.preventDefault();savedNote='Choose your name first.';refresh();openAsk();return}
-    var text=githubComment(D.id,name,ui.out.value),sent=sentEntries(toSend());
+    var text=githubComment(D.id,name,ui.out.value),sent=sentEntries(draft(),IDS,toSend());
     if(text.length>65000){e.preventDefault();savedNote='Your notes are too long for one GitHub comment. Shorten them, or use Copy answers and split it.';refresh();return}
     function selectIt(){savedNote='Copying did not work. The comment is selected in Send your answers. Copy it, then paste it on the issue.';refresh();ui.out.value=text;showTab('start',true);ui.out.focus();ui.out.select()}
     if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){markSentAs(id,sent,'github');savedNote='Copied. Paste it as a comment on the issue that just opened, and press Comment.';refresh()},selectIt)}else selectIt()}
 /*}github*/  // What a name that is not on the review is told, at once. It follows where Submit saves, worked out when it is shown:
   // the page's store counts anyone who submits (pasted answers too), while Google, and GitHub where the store is not
   // live, count only the reviewers the review's owner listed.
-  var STORE_COUNTS='You aren\'t on the reviewer list. Your answers still count once you submit.',OWNER_ADDS='';/*owner{*/OWNER_ADDS='Your answers count only after the review\'s owner adds you.';/*}owner*/
-  function outsider(){var owner=false;/*google{*/if(GOOGLE)owner=true;/*}google*//*github{*/if(ISSUE&&mode!=='live')owner=true;/*}github*/return owner?OWNER_ADDS:STORE_COUNTS}
+  var STORE_COUNTS='You aren\'t on the reviewer list. Your answers still count once you submit.';/*owner{*/var OWNER_ADDS='Your answers count only after the review\'s owner adds you.';/*}owner*/
+  function outsider(){/*google{*/if(GOOGLE)return OWNER_ADDS;/*}google*//*github{*/if(ISSUE&&mode!=='live')return OWNER_ADDS;/*}github*/return STORE_COUNTS}
   var SCREENS_ONLY='You\'re asked for the screens only. These decisions are for the others.';
   // ---- small DOM helpers. Every value is set as text; nothing from data or other viewers becomes markup. ----
   function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.appendChild(fmt(text));return n}
@@ -330,7 +328,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function initial(n){return String(n).trim().charAt(0).toUpperCase()}
   // An entry is written again only when what it says changed, so typing a note does not rebuild every list.
   // A person asked for the screens only is asked nothing on the cards: their list has no Not seen by you and no filter.
-  function showWho(){var ppl=people(),d=draft(),mine=savedOf(current),color={},ro=partOf(D,reviewerName()).asks==='screens';
+  // ppl and asks: who takes part and what this reviewer is asked, when the caller has them already.
+  function showWho(ppl,asks){ppl=ppl||people();var d=draft(),mine=savedOf(current),color={},ro=(asks||partOf(D,reviewerName()).asks)==='screens';
     ppl.forEach(function(p,i){if(!Object.prototype.hasOwnProperty.call(color,p.name))color[p.name]=i%6+1});
     lists.forEach(function(L){var left=0,skip=!!L.cards&&ro;L.only.hidden=skip;
       L.entries.forEach(function(E){var names=whoLeft(E.id,ppl,shared),seen=skip||something(d[E.id])||something(mine&&mine[E.id]);
@@ -395,7 +394,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function hasTab(name){return tabs.some(function(x){return x.name===name})}
   // Where a person lands with no address: their own work. Decisions, or Screens for one asked for the screens only.
   // With no name yet, Start.
-  function defaultTab(){if(!local.who)return 'start';return partOf(D,reviewerName()).asks==='screens'&&hasTab('screens')?'screens':'decisions'}
+  function defaultTab(){return local.who?ownTab():'start'}
   // Every element id on a tab, for route(). Walks the children, so it needs no selector support.
   function placeIds(n,name){for(var i=0;n.children&&i<n.children.length;i++){var c=n.children[i];if(c.id)known[c.id]=name;placeIds(c,name)}}
   // An address that names a tab shows the top of it, even where an element has that id (a group called decisions):
@@ -406,7 +405,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     if(e.key==='ArrowRight')j=(i+1)%n;else if(e.key==='ArrowLeft')j=(i+n-1)%n;else if(e.key==='Home')j=0;else if(e.key==='End')j=n-1;else return;
     e.preventDefault();showTab(tabs[j].name,true);tabs[j].tab.focus()}
   // Each tab but Start says what is left to do there, in words.
-  function showCounts(d){var c=tabCounts(cards,D.screens?D.screens.items:null,d,partOf(D,reviewerName()).asks);
+  function showCounts(d,asks){var c=tabCounts(cards,D.screens?D.screens.items:null,d,asks);
     tabs.forEach(function(x){var t=x.name==='start'?x.label:x.label+', '+(c[x.name]?c[x.name]+' to do':'none to do');if(x.tab.textContent!==t)x.tab.textContent=t})}
 
   // ---- build the page once ----
@@ -467,7 +466,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     var an=section('answers','Send your answers');ui.how=el('p','prose');add(an,ui.how);
     ui.out=document.createElement('textarea');ui.out.id='out';ui.out.readOnly=true;ui.out.setAttribute('aria-label','Summary of your answers');add(an,ui.out);
     // Where GitHub is a second way to send, a phone shows its button here rather than in the bar.
-    /*github{*/ui.ghStart=el('p','gh-start');ui.gh2=el('a','gh','Submit on GitHub');ui.gh2.target='_blank';ui.gh2.rel='noopener';ui.gh2.setAttribute('role','link');add(an,add(ui.ghStart,ui.gh2));/*}github*/
+    /*github{*/ui.ghStart=el('p','gh-start');ui.gh2=el('a','btn gh','Submit on GitHub');ui.gh2.target='_blank';ui.gh2.rel='noopener';ui.gh2.setAttribute('role','link');add(an,add(ui.ghStart,ui.gh2));/*}github*/
     start.appendChild(an);
     tabs.forEach(function(x){placeIds(x.panel,x.name)});
     app.appendChild(buildBar());placeBar()
@@ -488,12 +487,12 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function buildBar(){var bar=ui.bar=el('div','bar'),inner=ui.barIn=el('div','bar-in'),whoBox=ui.whoBox=el('div','bar-who'),nav=ui.nav=el('div','bar-nav'),send=ui.send=el('div','bar-send');
     bar.setAttribute('role','region');bar.setAttribute('aria-label','Your answers');
     ui.as=el('span','as');ui.notYou=el('button','ghost notyou','Not you?');ui.notYou.type='button';ui.notYou.addEventListener('click',openAsk);
-    ui.text=el('div','bar-text');ui.outsider=el('p','outsider');ui.outsider.hidden=true;ui.line=el('p','bar-line');ui.line.setAttribute('aria-live','polite');
-    ui.prev=setTwo(el('button','ghost barprev'),'Previous','\u2190','arrow');ui.next=setTwo(el('button','ghost barnext'),'Next','\u2192','arrow');ui.prev.type=ui.next.type='button';
+    ui.text=el('div','bar-text');ui.outsider=el('p','outsider');ui.outsider.hidden=true;ui.outsider.setAttribute('aria-live','polite');ui.line=el('p','bar-line');ui.line.setAttribute('aria-live','polite');
+    ui.prev=setTwo(el('button','ghost barprev'),'Previous','\u2190','bar-arrow');ui.next=setTwo(el('button','ghost barnext'),'Next','\u2192','bar-arrow');ui.prev.type=ui.next.type='button';
     ui.prev.addEventListener('click',function(){stepNav(-1)});ui.next.addEventListener('click',function(){stepNav(1)});
-    /*google{*/if(GOOGLE){ui.submit=el('a','btn submit','Submit answers');ui.submit.target='_blank';ui.submit.rel='noopener';ui.submit.setAttribute('role','link')}else{/*}google*/ui.submit=el('button','submit','Submit answers');ui.submit.type='button'/*google{*/}/*}google*/;
+    /*google{*/if(GOOGLE){ui.submit=el('a','btn submit');ui.submit.target='_blank';ui.submit.rel='noopener';ui.submit.setAttribute('role','link')}else{/*}google*/ui.submit=el('button','submit');ui.submit.type='button'/*google{*/}/*}google*/;
     ui.copy=setTwo(el('button','ghost copy'),'Copy answers','Copy');ui.copy.type='button';
-    /*github{*/ui.gh=el('a','gh','Submit on GitHub');ui.gh.target='_blank';ui.gh.rel='noopener';ui.gh.setAttribute('role','link');/*}github*/
+    /*github{*/ui.gh=el('a','btn gh','Submit on GitHub');ui.gh.target='_blank';ui.gh.rel='noopener';ui.gh.setAttribute('role','link');/*}github*/
     add(inner,add(whoBox,ui.as,ui.notYou),add(ui.text,ui.outsider,ui.line),add(nav,ui.prev,ui.next),add(send,ui.submit,/*github{*/ui.gh,/*}github*/ui.copy));bar.appendChild(inner);
     // The page keeps the bar's height in --bar-h, so its foot and a control scrolled into view stay clear of it. Not
     // while the bar is away, so the page does not move under a field being typed in.
@@ -545,9 +544,13 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // Every write to browser storage first joins the copy there, so two tabs never drop each other's edits. The write is
   // read back: a browser that refuses it, or drops it, is keeping nothing, and the page says so. The load's first
   // save is the test of the browser.
-  function save(){var st=null,kept=false;try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+  // The name the browser keeps is the last one chosen in any tab. A tab writes its own only after choosing one
+  // (whoChosen); until then it writes back the one there, so a tab with no name never erases another tab's choice.
+  var whoChosen=false;
+  function save(){var st=null,kept=false,out=local,k;try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
     if(st&&st.drafts&&joinStored(st.drafts))syncControls();
-    try{var text=JSON.stringify(local);localStorage.setItem(KEY,text);kept=localStorage.getItem(KEY)===text;if(kept)seen=draftCopy(local.drafts)}catch(e){}
+    if(!whoChosen&&st&&typeof st.who==='string'){out={};for(k in local)if(mergeHas(local,k))out[k]=local[k];out.who=st.who;if(st.reading===true)out.reading=true;else delete out.reading}
+    try{var text=JSON.stringify(out);localStorage.setItem(KEY,text);kept=localStorage.getItem(KEY)===text;if(kept){seen=draftCopy(local.drafts);whoChosen=false}}catch(e){}
     noStore=!kept}
   function readControls(){var d=draft(),now=Date.now();cards.forEach(function(c){var u=ui[c.id],pick='',old=d[c.id]||{};u.radios.forEach(function(r){if(r.checked)pick=r.value});
       var next={pick:pick,note:u.note.value.trim(),rev:(pick&&pick===old.pick&&old.rev)?old.rev:(c.rev||1)};if(old.stale&&!pick)next.stale=true;d[c.id]=editEntry(d[c.id],next,now)});/*screens{*/screenNotesRead(d,now);/*}screens*/save()}
@@ -565,21 +568,16 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // appear, or that the saved copy came back different, rather than count it as a new change. Only the entries in that
   // link, comment or store write are marked, and only while unchanged since. An entry a later saved copy no longer
   // holds, still as this page sent it, is marked again. ----
-  function sentEntries(answers){var d=draft(),t=readTimes(answers),out={};
-    IDS.forEach(function(id){if(mergeHas(d,id)&&(mergeHas(answers,id)||(t&&mergeHas(t.times,id))))out[id]=draftCopy(d[id])});return out}
-  function markSentAs(name,sent,how){var log=sentLog[name]=sentLog[name]||{};sentBy[name]=how;
+  function markSentAs(name,sent,how){var log=sentLog[name]=sentLog[name]||{};sentHere[name]=true;
     for(var id in sent)if(mergeHas(sent,id))log[id]={e:sent[id],via:how};if(remark(name))save()}
   // A marked entry keeps how it was sent (via), so after a reload one sent to the store that the saved copy lacks is
-  // still different, and one sent by Google or GitHub still waits to appear.
-  function remark(name){var d=local.drafts[name],log=sentLog[name],n=false,id,a,e;if(!d||!log)return false;
-    for(id in log){if(!mergeHas(log,id)||!mergeHas(d,id))continue;a=d[id];e=log[id].e;
-      if(draftUnsent(a)&&draftSame(a,e)&&(a.t||0)===(e.t||0)&&(a.s!==(a.t>0?a.t:0)||a.via!==log[id].via)){d[id]=markSent({x:a}).x;d[id].via=log[id].via;n=true}}
-    return n}
+  // still different, and one sent by Google or GitHub still waits to appear (remarkSent in draft.js).
+  function remark(name){var r=remarkSent(local.drafts[name],sentLog[name]);if(r.changed)local.drafts[name]=r.draft;return r.changed}
   function savedOf(id){var sv=shared[id];return sv&&sv.answers&&typeof sv.answers==='object'?sv.answers:null}
   // A name was chosen in the dialog ('' for Just reading), through draft.js nameEvent's change: typing a name moves
   // nothing. Nothing shown for one name is carried to another: the controls are reloaded from the new name's own draft
   // or saved answers. The one exception is answers made before the first name was chosen: they join its draft.
-  function nameChanged(name){var next=slug(name),lost=[];local=nameEvent(local,'change',name,lost);keepReplaced(next,lost);
+  function nameChanged(name){var next=slug(name),lost=[];whoChosen=true;local=nameEvent(local,'change',name,lost);keepReplaced(next,lost);
     if(next===current){loadControls();return}
     current=next;if(canAdopt&&current)adoptSaved(savedOf(current));else loadControls()}
   function anyUnsent(){return Object.keys(local.drafts).some(function(n){var d=local.drafts[n]||{};return IDS.some(function(id){return draftUnsent(d[id])})})}
@@ -589,20 +587,21 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     // The name is one line in the bar on a phone, cut when long: its whole text is on hover, and screen readers read it all.
     ui.as.textContent='';ui.as.long=ui.as.short=null;ui.as.title=current?'Answering as '+who():'';
     if(current){var nm=el('b');nm.textContent=who();add(ui.as,el('span','long','Answering as '),nm)}else setTwo(ui.as,'No name chosen yet.','No name');
-    if(current)setTwo(ui.notYou,'Not you?','Not you?');else setTwo(ui.notYou,'Choose your name','Choose');ui.outsider.hidden=!current||onReview(who());ui.outsider.textContent=outsider();if(asking)askNote();ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));showCounts(d);showWho();
+    if(current)setTwo(ui.notYou,'Not you?','Not you?');else setTwo(ui.notYou,'Choose your name','Choose');var told=current&&!onReview(who())?outsider():'';if(ui.outsider.textContent!==told)ui.outsider.textContent=told;ui.outsider.hidden=!told;if(asking)askNote();ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));showCounts(d,part.asks);showWho(ppl,part.asks);
     cards.forEach(function(c){var u=ui[c.id],st=cardState(c,ppl,shared),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
       u.card.className='card'+(st.s==='waiting'?'':' '+st.s);u.chip.className='chip '+st.s;
       u.chip.textContent=st.s==='agreed'?'Agreed':st.s==='open'?'Not agreed':(st.waiting.length?'Waiting on '+st.waiting.join(', '):'Waiting');
       Object.keys(u.badges).forEach(function(v){var b=u.badges[v];b.textContent='';(st.picks[v]||[]).forEach(function(name){b.appendChild(el('span','who',name))})});
-      u.others.textContent='';ppl.forEach(function(p){var a=shared[p.slug]&&shared[p.slug].answers&&shared[p.slug].answers[c.id];
-        if(a&&a.note){var line=el('p');add(line,el('b',null,p.name+': '));line.appendChild(document.createTextNode(a.note));u.others.appendChild(line)}});
-      var mineStale=!!(mine&&mine.stale&&!mine.pick);u.changed.hidden=!mineStale&&!st.stale.length;
+      showOthers(u.others,c.id,ppl);
+      // A card she can't answer never asks her to choose again.
+      var mineStale=!ro&&!!(mine&&mine.stale&&!mine.pick);u.changed.hidden=!mineStale&&!st.stale.length;
       if(mineStale)u.changed.textContent='This card changed after you answered it. Please choose again.';
       else if(st.stale.length)u.changed.textContent='This card changed after '+st.stale.join(' and ')+' answered. It needs a fresh answer.';
       showReplaced(u.replaced,c.id);
       // A person asked for the screens only sees the card read-only, and the card says why.
-      // A card note of her own not yet sent (one written before a name, say) stays open, so she can change or clear it.
-      u.fs.disabled=ro;u.note.readOnly=ro&&!(draftUnsent(mine)&&mine.note);u.readonly.hidden=!ro});
+      // A pick or a card note of her own not yet sent (one made before a name, say) stays open, so she can change or
+      // clear it.
+      u.fs.disabled=ro&&!(draftUnsent(mine)&&mine.pick);u.note.readOnly=ro&&!(draftUnsent(mine)&&mine.note);u.readonly.hidden=!ro});
     var wn=Object.keys(waitNames);
     ui.round.textContent=/*google{*/(GOOGLE&&mode==='local')?'Answers are saved to Google when you press Submit. Other people\'s picks appear here after the next sync. Use one browser for this review. A second one can replace these answers.':/*}google*/mode==='local'?'Shared answers are not available in this view. Your picks stay in this browser; use Copy answers to send them.':
       mode==='connecting'?(slow?'Shared answers cannot be reached yet. Still trying.':'Loading everyone\'s answers.'):
@@ -614,37 +613,34 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     // The copied text: lines for people, then one data line for the importer (build.mjs enter), which reads only that line.
     var lines=[(D.heading||D.title)+': answers from '+(who()||'(no name)'),''];
     cards.forEach(function(c){var a=d[c.id]||{};lines.push(c.id+'. '+c.title);lines.push('   Answer: '+(a.pick||'(not answered)'));if(a.note)lines.push('   Notes: '+a.note.replace(/\n/g,'\n          '))});
-    /*screens{*/screenNotesShow(lines,d);/*}screens*/lines.push('','DATA (for import, leave this line as it is): '+JSON.stringify({review:D.id,name:who(),answers:toSend()}));
+    /*screens{*/screenNotesShow(lines,d,ppl);/*}screens*/lines.push('','DATA (for import, leave this line as it is): '+JSON.stringify({review:D.id,name:who(),answers:toSend()}));
     ui.out.value=lines.join('\n')}
-  // ---- Submit says what it will do: submitState in state.js, from what is unsent (sendCounts in draft.js) and where it
+  // ---- Submit says what it will do: submitState in state.js, from what is unsent (sendTally in draft.js) and where it
   // goes. Submit saves to the store or Google. On a GitHub page with no live store, the GitHub button takes its place,
-  // and with no way to send at all, Copy does. Each is off only when nothing might be unsaved. ----
+  // and with no way to send at all, Copy does. Each is off only when nothing might be unsaved, and Copy never is. ----
   function sendPath(){/*google{*/if(GOOGLE)return 'google';/*}google*/if(mode==='live')return 'store';/*github{*/if(ISSUE)return 'github';/*}github*/return 'copy'}
   // An off link has no address and says it is off.
   function anchorOn(a,on,href){a.off=!on;if(on){a.setAttribute('href',href);a.removeAttribute('aria-disabled')}else{a.removeAttribute('href');a.setAttribute('aria-disabled','true')}}
-  function paintSend(){var path=sendPath(),see=mode==='live'&&canAdopt,d=draft(),saved=see?(savedOf(current)||{}):null,c=sendCounts(d,IDS,saved),link=null,stored={},id;
+  function paintSend(){var path=sendPath(),see=mode==='live'&&canAdopt,link=null;
     // After a read of the saved copy, an answer sent to the store that the copy does not hold is different. One sent
     // by Google or GitHub may still be on its way. Saved only after this page sent, in this visit, and nothing is left.
-    for(id in d)if(mergeHas(d,id)&&d[id]&&d[id].via==='store')stored[id]=d[id];
-    var gone=see&&path==='store'?sendCounts(stored,IDS,saved).waiting:0,waiting=c.waiting-gone,different=gone||null;
-    if(!gone&&see&&sentBy[current]&&!waiting&&!c.changes)different=0;
+    var c=sendTally(draft(),IDS,see?(savedOf(current)||{}):null,path,!!sentHere[current]);
     /*google{*/if(GOOGLE)link=linkState==='long'?'longnote':(linkState==='ok'||linkState==='preparing'||linkState==='toolong')?linkState:null;/*}google*/
-    var st=submitState({path:path,named:!!current&&current===slug(who()),changes:c.changes,waiting:waiting,different:different,busy:saving,link:link,storageOk:!noStore,canSee:see,altHint:ALT});
+    var st=submitState({path:path,named:!!current&&current===slug(who()),changes:c.changes,waiting:c.waiting,different:c.different,via:c.via,busy:saving,link:link,storageOk:!noStore,canSee:see,altHint:ALT});
     var main=path==='copy'?ui.copy:ui.submit;/*github{*/if(path==='github')main=ui.gh;/*}github*/
     ui.submit.hidden=main!==ui.submit;
-    if(main===ui.copy)setTwo(ui.copy,st.label,st.label);else setTwo(ui.copy,'Copy answers','Copy');
-    ui.copy.disabled=main===ui.copy&&!st.on;
+    // Copy is never off. As the way to send it has room for its whole name on a phone too.
+    setTwo(ui.copy,'Copy answers',main===ui.copy?'Copy answers':'Copy');
     if(main===ui.submit&&main.textContent!==st.label)main.textContent=st.label;
     if(ui.submit.tagName==='BUTTON')ui.submit.disabled=!st.on;
     /*google{*/if(GOOGLE)anchorOn(ui.submit,st.on,linkState==='ok'?linkUrl:'#');/*}google*/
-    // The GitHub button, as a second way to send, keeps its name and is off with Submit.
     // A second way to send, the GitHub button keeps its name, is on and off with Submit, and on a phone shows on Start.
     // As the way to send, a phone shows its label without "on GitHub", so the bar keeps two rows of controls.
     /*github{*/var ghLabel=main===ui.gh?st.label:'Submit on GitHub';setTwo(ui.gh,ghLabel,main===ui.gh?ghLabel.replace(/ on GitHub$/,''):ghLabel);ui.gh.classList.toggle('second',main!==ui.gh);ui.ghStart.hidden=main===ui.gh;
     anchorOn(ui.gh,st.on,ISSUE+'#new_comment_field');anchorOn(ui.gh2,st.on,ISSUE+'#new_comment_field');/*}github*/
     // A warning always shows: different, a browser keeping nothing, a link too long. What the last press did shows
     // first. Only a plain success note gives way to a warning: a failure or a next step shows with it, never hidden.
-    var warn=different>0||noStore||link==='toolong'||link==='longnote',line=st.line;
+    var warn=c.different>0||noStore||link==='toolong'||link==='longnote',line=st.line;
     if(savedNote&&!(warn&&QUIET_NOTES[savedNote]))line=!warn?savedNote:st.line.indexOf(savedNote)===0?st.line:savedNote+' '+st.line;
     if(ui.line.textContent!==line)ui.line.textContent=line;ui.line.hidden=!line;ui.text.hidden=!line&&ui.outsider.hidden}
   // ---- Previous and Next in the bar, for the tab that is open. On Start, Next opens the reviewer's own tab and
@@ -666,6 +662,9 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     /*screens{*/else if(tab==='screens')showScreen(shotAt+step,'bar');/*}screens*/
     else{var i=cardNow()+step;if(i>=0&&i<cards.length){var a=ui[cards[i].id].card;cardAt=i;setAddress('#'+a.id);if(a.scrollIntoView)a.scrollIntoView({block:'start'});cardY=scrollTop()}}
     paintNav();if(b.disabled&&!o.disabled)o.focus()}
+  // Everyone else's note on a card or a screen, each with their name.
+  function showOthers(box,id,ppl){box.textContent='';ppl.forEach(function(p){var a=shared[p.slug]&&shared[p.slug].answers&&shared[p.slug].answers[id];
+      if(a&&a.note){var line=el('p');add(line,el('b',null,p.name+': '));line.appendChild(document.createTextNode(a.note));box.appendChild(line)}})}
   // An unsent note that lost to a newer one from another browser or tab stays on its card, never dropped silently.
   function showReplaced(p,id){var old=(replacedNotes[current]||{})[id];p.hidden=!old;
     p.textContent=old?'Your note here was replaced by a newer one from another browser or tab. The older one: '+old:''}
@@ -698,7 +697,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     if(linkState!=='ok'){e.preventDefault();savedNote='Still preparing. Press Submit again.';refresh();return}
     // The answers in the link are sent. Not refreshed in this click: that would clear the link before the browser
     // follows it.
-    savedNote='';markSentAs(current,sentEntries(JSON.parse(linkKey).answers),'google');setTimeout(refresh,0)}
+    savedNote='';markSentAs(current,sentEntries(draft(),IDS,JSON.parse(linkKey).answers),'google');setTimeout(refresh,0)}
 /*}google*/
 /*screens{*/  // ---- Screens: one at a time, large, with the list beside it. The others are hidden until found where the browser has
   // that, so Find in page still reaches them. A screen takes a note, never a pick: the note is kept in the reviewer's
@@ -724,9 +723,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // Screen notes ride with the card answers: the draft, the saved document, Copy answers and both submit paths.
   function screenNotesRead(d,now){shots.forEach(function(s){d[s.x.id]=editEntry(d[s.x.id],{pick:'',note:s.note.value.trim(),rev:1},now)})}
   function screenNotesLoad(d){shots.forEach(function(s){var a=d[s.x.id],note=a?(a.note||''):'';if(s.note.value.trim()!==note)s.note.value=note})}
-  function screenNotesShow(lines,d){var ppl=people();shots.forEach(function(s){s.others.textContent='';showReplaced(s.replaced,s.x.id);
-      ppl.forEach(function(p){var a=shared[p.slug]&&shared[p.slug].answers&&shared[p.slug].answers[s.x.id];
-        if(a&&a.note){var line=el('p');add(line,el('b',null,p.name+': '));line.appendChild(document.createTextNode(a.note));s.others.appendChild(line)}});
+  function screenNotesShow(lines,d,ppl){shots.forEach(function(s){showReplaced(s.replaced,s.x.id);showOthers(s.others,s.x.id,ppl);
       var a=d[s.x.id];if(a&&a.note){lines.push(s.x.id+'. '+s.x.title);lines.push('   Notes: '+a.note.replace(/\n/g,'\n          '))}})}
   // Show screen i and hide the rest. how says what moved: '' sets it up, 'found' is Find in page, 'hash' the address,
   // 'zoom' the full-size view, and the rest the reviewer on the page ('list', 'key', 'prev', 'next'). Every move but
@@ -761,10 +758,13 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     // As on the page: a Previous or Next that turns off hands the focus to the other one.
     var a=document.activeElement;if(a===zoomNext&&zoomNext.disabled)zoomPrev.focus();else if(a===zoomPrev&&zoomPrev.disabled)zoomNext.focus()}
   function openZoom(i){if(!zoom)makeZoom();if(!zoom.showModal){window.open(shots[i].x.image,'_blank','noopener');return}
-    zoomShow(i);zoom.showModal();zoomClose.focus()}
+    // The focus starts on the picture, so Up, Down and Page Down scroll it at once. Tab reaches the buttons.
+    zoomShow(i);zoom.showModal();zoomBody.focus()}
   // Left and Right move between screens while Screens is open, except in a text field and where the tab list took the
   // key. At full size they do too, and with Shift they scroll the screen sideways.
-  function typing(t){return !!t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))}
+  // A field that takes typing or keeps the arrow keys for itself: a text field, or an option among options. A box to tick
+  // or a button does not.
+  function typing(t){return !!t&&(t.isContentEditable||t.tagName==='TEXTAREA'||(t.tagName==='INPUT'&&!/^(checkbox|button|submit|reset)$/.test(String(t.type||'').toLowerCase())))}
   function screensReady(){
     document.addEventListener('keydown',function(e){if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
       if(asking||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return;var step=e.key==='ArrowRight'?1:-1;
@@ -775,7 +775,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 /*}screens*/  function submit(){var name=who(),id=current;if(!id||id!==slug(name)){savedNote='Choose your name first.';refresh();openAsk();return}
     if(saving||!db)return;
     // Nothing touched, nothing sent: answers without save times would replace the whole saved record.
-    var answers=toSend(),sent=sentEntries(answers);if(!Object.keys(answers).length){savedNote='Nothing to send yet.';refresh();return}
+    var answers=toSend(),sent=sentEntries(draft(),IDS,answers);if(!Object.keys(answers).length){savedNote='Nothing to send yet.';refresh();return}
     saving=true;savedNote='';refresh();
     var ref=db.collection('reviewers').doc(id),tries=0;
     function failed(e){if(e&&e.code==='unavailable'&&tries++<1){setTimeout(go,800+Math.random()*800);return}

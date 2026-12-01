@@ -80,14 +80,71 @@ function markSent(draft) {
 function sendCounts(draft, ids, saved) {
   var changes = 0, waiting = 0, readable = !!saved && typeof saved === 'object';
   for (var i = 0; i < ids.length; i++) {
-    var a = mergeHas(draft, ids[i]) ? draft[ids[i]] : null;
-    if (!a || typeof a !== 'object' || !draftUnsent(a) || !(a.t > 0 || mergeHasContent(a))) continue;
-    var sa = readable && mergeHas(saved, ids[i]) ? saved[ids[i]] : null;
-    if (readable && draftSame(sa, a)) continue;
-    if (mergeHas(a, 's') && (a.s > 0 ? a.s : 0) === (a.t > 0 ? a.t : 0)) waiting++;
-    else changes++;
+    var k = sendKind(draft, ids[i], saved, readable);
+    if (k === 'change') changes++;
+    else if (k === 'waiting') waiting++;
   }
   return { changes: changes, waiting: waiting };
+}
+
+/** One entry for sendCounts: 'change', 'waiting', or '' when it is neither. */
+function sendKind(draft, id, saved, readable) {
+  var a = mergeHas(draft, id) ? draft[id] : null;
+  if (!a || typeof a !== 'object' || !draftUnsent(a) || !(a.t > 0 || mergeHasContent(a))) return '';
+  if (readable && draftSame(mergeHas(saved, id) ? saved[id] : null, a)) return '';
+  return mergeHas(a, 's') && (a.s > 0 ? a.s : 0) === (a.t > 0 ? a.t : 0) ? 'waiting' : 'change';
+}
+
+/**
+ * Submit's numbers: {changes, waiting, different, via}. saved is the saved answers when this view can read them, else
+ * null. path is where Submit sends ('store', 'google', 'github' or 'copy'), sentHere whether this page sent for this
+ * name in this visit. On the store path, an entry sent to the store (via 'store') that the saved copy does not hold is
+ * different, not waiting: the store has had it. different is null when nothing was compared, and 0 only once this page
+ * sent and nothing is left. via is the way the waiting entries went: 'google', 'github', 'both' or '' (another way, or
+ * none).
+ */
+function sendTally(draft, ids, saved, path, sentHere) {
+  var readable = !!saved && typeof saved === 'object', changes = 0, waiting = 0, gone = 0, ways = {};
+  for (var i = 0; i < ids.length; i++) {
+    var k = sendKind(draft, ids[i], saved, readable), a = k ? draft[ids[i]] : null;
+    if (k === 'change') changes++;
+    else if (k === 'waiting' && readable && path === 'store' && a.via === 'store') gone++;
+    else if (k === 'waiting') { waiting++; ways[typeof a.via === 'string' ? a.via : ''] = true; }
+  }
+  var different = gone || null;
+  if (!gone && readable && sentHere && !waiting && !changes) different = 0;
+  var via = ways.google && ways.github ? 'both' : ways.github ? 'github' : ways.google ? 'google' : '';
+  return { changes: changes, waiting: waiting, different: different, via: via };
+}
+
+/** The entries of the draft a send carried, as they stood: those the answers sent hold, or hold a time for (a clear). */
+function sentEntries(draft, ids, answers) {
+  var t = readTimes(answers), out = {};
+  for (var i = 0; i < ids.length; i++) {
+    var id = ids[i];
+    if (mergeHas(draft, id) && (mergeHas(answers, id) || (t && mergeHas(t.times, id)))) out[id] = draftCopy(draft[id]);
+  }
+  return out;
+}
+
+/**
+ * Marks the entries still as they were sent: log holds, per id, {e: the entry as sent, via: how}. An unsent entry
+ * that says the same as e and has its time is marked sent (markSent) with that via, unless it already is. One edited
+ * since, or seen saved, is left. Returns {draft, changed}: a new draft when changed, else the one passed in.
+ */
+function remarkSent(draft, log) {
+  if (!draft || !log) return { draft: draft, changed: false };
+  var out = null;
+  for (var id in log) {
+    if (!mergeHas(log, id) || !mergeHas(draft, id)) continue;
+    var a = draft[id], e = log[id].e;
+    if (!(draftUnsent(a) && draftSame(a, e) && (a.t || 0) === (e.t || 0))) continue;
+    if (a.s === (a.t > 0 ? a.t : 0) && a.via === log[id].via) continue;
+    out = out || draftCopy(draft);
+    out[id] = markSent({ x: a }).x;
+    out[id].via = log[id].via;
+  }
+  return out ? { draft: out, changed: true } : { draft: draft, changed: false };
 }
 
 /** A saved answer as a draft entry, with its saved time, or 0. */
