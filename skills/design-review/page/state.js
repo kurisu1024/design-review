@@ -116,6 +116,16 @@ function tabCounts(cards, screens, draft, asks) {
 }
 
 /**
+ * What the button on Start reads. own is the tab it leads to, 'decisions' or 'screens', counts is what tabCounts
+ * returns, and named is whether a name is chosen: with none, or with nothing left to do there, it gives no number.
+ */
+function startGo(own, counts, named) {
+  var n = named ? counts[own] : 0;
+  if (!n) return own === 'screens' ? 'Go to Screens' : 'Go to Decisions';
+  return 'Go to the ' + submitPlural(n, own === 'screens' ? 'screen' : 'decision');
+}
+
+/**
  * The names of the people who left a pick or a note on this id, in the order of people. SYS1 holds only times and is
  * never an answer, and a record with only a time for the id has nothing there. docs is each person's saved record by slug.
  */

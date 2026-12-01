@@ -432,7 +432,7 @@ ok "draft.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/draft.out"; [ -s "$tmp/dr
 ok "page/state.js exists" '[ -f "$pg/state.js" ]'
 node - "$pg/state.js" >"$tmp/state.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
-const S = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, submitState: submitState, tabCounts: tabCounts, whoLeft: whoLeft, route: typeof route === "function" ? route : undefined, barAway: typeof barAway === "function" ? barAway : undefined };')();
+const S = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, submitState: submitState, tabCounts: tabCounts, whoLeft: whoLeft, route: typeof route === "function" ? route : undefined, barAway: typeof barAway === "function" ? barAway : undefined, startGo: typeof startGo === "function" ? startGo : undefined };')();
 let failed = 0;
 const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } };
 const d = { reviewers: ['Alex', 'Sam', 'Robin'], parts: { Robin: { asks: 'screens', line: 'Look at the screens only.' }, Sam: { asks: 'all' } } };
@@ -586,6 +586,15 @@ check('barAway: not with a mouse, and not for a field that takes no typing', () 
   assert.strictEqual(S.barAway(true, 'BUTTON', 'button'), false);
   assert.strictEqual(S.barAway(true, '', ''), false);
 });
+check('startGo says what is left', () => {
+  assert.strictEqual(S.startGo('decisions', { decisions: 20, screens: 47 }, true), 'Go to the 20 decisions');
+  assert.strictEqual(S.startGo('decisions', { decisions: 1, screens: 0 }, true), 'Go to the 1 decision');
+  assert.strictEqual(S.startGo('screens', { decisions: 0, screens: 47 }, true), 'Go to the 47 screens');
+  assert.strictEqual(S.startGo('screens', { decisions: 0, screens: 1 }, true), 'Go to the 1 screen');
+  assert.strictEqual(S.startGo('decisions', { decisions: 0, screens: 3 }, true), 'Go to Decisions');
+  assert.strictEqual(S.startGo('screens', { decisions: 0, screens: 0 }, true), 'Go to Screens');
+  assert.strictEqual(S.startGo('decisions', { decisions: 20, screens: 47 }, false), 'Go to Decisions');
+});
 process.exit(failed ? 1 : 0);
 JS
 ok "state.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/state.out"
@@ -725,6 +734,20 @@ check('the screens list stays clear of the bar: limited by the window less the b
   assert.deepStrictEqual(ruleWith('.index.two>.index-body').map((r) => prop(r, 'min-height')), ['0'], 'the body may shrink');
   assert.deepStrictEqual([prop(ol[0], 'min-height'), prop(ol[0], 'max-height')], ['96px', 'none']);
 });
+// The button on Start that leads to the work, and the line on each card that names its part of the proposal. Both keep
+// the page's own colors, so they are read against everything they can sit on.
+check('the button on Start is 44 px tall and at least 7:1, in both themes', () => {
+  const go = ruleWith('.go'), base = ruleWith('button').filter((r) => prop(r, 'background')); assert.strictEqual(go.length, 1, 'rules for .go: ' + go.length); assert.strictEqual(base.length, 1);
+  assert.strictEqual(prop(go[0], 'min-height'), '44px');
+  const of = (k) => tokenOf(prop(go[0], k) || prop(base[0], k)), ink = of('color'), under = of('background'); assert.ok(ink && under, ink + ' on ' + under);
+  [['dark', dark], ['light', light]].forEach(([name, t]) => assert.ok(ratio(t[ink], t[under]) >= MIN, name + ': ' + ratio(t[ink], t[under]).toFixed(2)));
+});
+check('the line on a card about its part is at least 17 px and 7:1, in both themes', () => {
+  const r = ruleWith('.about'), under = ownBg('.card'); assert.strictEqual(r.length, 1, 'rules for .about: ' + r.length);
+  const px = parseFloat(prop(r[0], 'font-size')); assert.ok(px >= 17, 'font-size ' + prop(r[0], 'font-size'));
+  const ink = tokenOf(prop(r[0], 'color')); assert.ok(ink, 'no token for the color'); assert.strictEqual(under, 'surface');
+  [['dark', dark], ['light', light]].forEach(([name, t]) => assert.ok(ratio(t[ink], t[under]) >= MIN, name + ': ' + ratio(t[ink], t[under]).toFixed(2)));
+});
 // R18: the Screens tab uses the window's width. From 1000 px only its list and screen grow, to the window less a 16 px
 // gutter each side and at most 1600 px, centred on the column. main keeps 1040 px for every tab.
 check('only the Screens tab grows past the 1040 px column, from 1000 px, to the window less 32 px and at most 1600 px', () => {
@@ -847,7 +870,13 @@ for parts in "$google" "$github" "$screens" "$google | $github | $screens"; do
   jq "$parts" "$ex" >"$tmp/r/review.json"
   node "$b" build "$tmp/r/review.json" -o "$tmp/r/page.html" >"$tmp/out" 2>&1
   ok "the page builds and its script parses with $parts" '[ $? -eq 0 ] && parses "$tmp/r/page.html"'
+  jq "$parts" "$full" >"$tmp/r/review.json"
+  node "$b" build "$tmp/r/review.json" -o "$tmp/r/page.html" >"$tmp/out" 2>&1
+  ok "and with the problem and the proposal too, with no marker left" '[ $? -eq 0 ] && parses "$tmp/r/page.html" && ! grep -q "context{\|}context" "$tmp/r/page.html"'
 done
+ok "a page without the problem and the proposal carries none of their code" '! grep -q "context{\|}context\|startGo(ownTab\|\.go{\|\.about{\|What we propose\|The problem\|Part of the proposal" "$tmp/plain.html"'
+node "$b" build "$full" -o "$tmp/ctx.html" >/dev/null 2>&1
+ok "and one with them carries it" 'grep -q "startGo(ownTab" "$tmp/ctx.html" && grep -q "^\.go{" "$tmp/ctx.html" && grep -q "What we propose" "$tmp/ctx.html"'
 
 [ "$bad" -eq 0 ] && echo "design-review page ok"
 exit "$bad"

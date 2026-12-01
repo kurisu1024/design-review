@@ -32,13 +32,20 @@ jq '.issueUrl="https://github.com/o/r/issues/1"' "$ex" >"$tmp/github.json"; node
 jq '.submitUrl="https://example.test/macros/s/x/exec" | .issueUrl="https://github.com/o/r/issues/1"' "$ex" >"$tmp/both.json"; node "$b" build "$tmp/both.json" -o "$tmp/both.html" >/dev/null 2>&1
 ok "the Google and GitHub pages build" '[ -s "$tmp/google.html" ] && [ -s "$tmp/github.html" ] && [ -s "$tmp/both.html" ]'
 
-node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" "$tmp/both.html" >"$tmp/page.out" 2>&1 <<'JS'
+# The page with parts, with the problem, the proposal and what each card is about. And one whose words hold signs.
+jq --slurpfile f "$full" '.start.problem=$f[0].start.problem | .start.proposal=$f[0].start.proposal | .groups[0].cards[0].about=["Posting stock"] | .groups[1].cards[0].about=["Rollout"]' "$tmp/pt/review.json" >"$tmp/pt/ctx.json"
+node "$b" build "$tmp/pt/ctx.json" -o "$tmp/ctx.html" >/dev/null 2>&1
+jq '.start.problem="a & \"b\" **c**" | .start.proposal[0]={name:"A & *b* `c`",text:"Text with & and **bold**."} | .groups[0].cards[0].about=["Rollout","A & *b* `c`"]' "$tmp/pt/ctx.json" >"$tmp/pt/signs.json"
+node "$b" build "$tmp/pt/signs.json" -o "$tmp/signs.html" >/dev/null 2>&1
+ok "the pages with context build" '[ -s "$tmp/ctx.html" ] && [ -s "$tmp/signs.html" ]'
+
+node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" "$tmp/both.html" "$tmp/ctx.html" "$tmp/signs.html" >"$tmp/page.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
 function pageOf(file) {
   const html = fs.readFileSync(file, 'utf8'), parts = html.split('<script>');
   return { DATA: /<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(html)[1], CODE: parts[parts.length - 1].split('</script>')[0] };
 }
-const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]), BOTH = pageOf(process.argv[7]);
+const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]), BOTH = pageOf(process.argv[7]), CTX = pageOf(process.argv[8]), SIGNS = pageOf(process.argv[9]);
 
 // ---- the fake page: elements as plain objects, events sent by hand ----
 function El(tag) {
@@ -698,6 +705,69 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     const box = p.notesBox('Screens'), stopped = {};
     ['change', 'input'].forEach((t) => box.listeners[t].forEach((f) => f({ target: box, stopPropagation() { stopped[t] = true; } })));
     assert.deepStrictEqual([stopped, p.sendState()], [{ change: true, input: true }, before]);
+  });
+
+  // The problem and the proposal come before the questions (0.5.0).
+  const startOf = (p) => p.app.find((e) => e.id === 'panel-start')[0];
+  const byId = (p, id) => p.app.find((e) => e.id === id)[0];
+  const goOf = (p) => p.app.find((e) => e.tagName === 'BUTTON' && /\bgo\b/.test(e.className))[0];
+  const aboutOf = (p, id) => p.card(id).find((e) => e.className === 'about');
+  await check('Start holds the problem, the proposal and the button, then the start box', async () => {
+    const p = load({}, asWho(CTX, 'Sam'), CTX); await tick();
+    const four = startOf(p).children.slice(0, 4), d = JSON.parse(CTX.DATA).start;
+    assert.deepStrictEqual(four.map((e) => [e.tagName, e.id || e.className]), [['SECTION', 'problem'], ['SECTION', 'proposal'], ['BUTTON', 'go'], ['DIV', 'panel startbox']]);
+    assert.deepStrictEqual(four.slice(0, 2).map((s) => s.children[0].tagName + ' ' + s.children[0].textContent), ['H2 The problem', 'H2 What we propose']);
+    assert.strictEqual(four[0].children[1].textContent, d.problem);
+    assert.deepStrictEqual(four[1].find((e) => e.tagName === 'LI').map((l) => [l.children[0].tagName, l.children[0].textContent, l.textContent]), d.proposal.map((x) => ['B', x.name, x.name + '. ' + x.text]));
+    assert.strictEqual(four[2].type, 'button');
+  });
+  await check('the words are set as text: only bold and code become elements, and a name is shown as typed', async () => {
+    const p = load({}, asWho(SIGNS, 'Sam'), SIGNS); await tick();
+    const pr = byId(p, 'problem').children[1];
+    assert.deepStrictEqual([pr.textContent, pr.find((e) => e !== pr).map((e) => e.tagName + ' ' + e.textContent)], ['a & "b" c', ['B c']]);
+    const li = byId(p, 'proposal').find((e) => e.tagName === 'LI')[0];
+    assert.deepStrictEqual([li.textContent, li.find((e) => e !== li).map((e) => e.tagName + ' ' + e.textContent)], ['A & *b* `c`. Text with & and bold.', ['B A & *b* `c`', 'B bold']]);
+    const ab = aboutOf(p, 'c1')[0];
+    assert.deepStrictEqual([ab.textContent, ab.find((e) => e !== ab).length], ['Part of the proposal: Rollout, A & *b* `c`', 0]);
+  });
+  await check('each card says which part of the proposal it is about, to a screens-only reviewer too', async () => {
+    for (const who of ['Sam', 'Robin']) {
+      const p = load({}, asWho(CTX, who), CTX); await tick();
+      assert.deepStrictEqual(['c1', 'd1'].map((id) => aboutOf(p, id).map((e) => [e.tagName, e.textContent])), [[['P', 'Part of the proposal: Posting stock']], [['P', 'Part of the proposal: Rollout']]], who);
+      assert.deepStrictEqual(p.card('c1').children.slice(0, 2).map((e) => e.tagName + ' ' + e.className), ['HEADER ', 'P about'], 'right after the header');
+    }
+  });
+  await check('the button says what is left and leads there', async () => {
+    const sam = load({}, asWho(CTX, 'Sam'), CTX, '#start'); await tick();
+    assert.strictEqual(goOf(sam).textContent, 'Go to the 2 decisions');
+    sam.pick('C1', 'Accept');
+    assert.strictEqual(goOf(sam).textContent, 'Go to the 1 decision', 'a pick lowers it');
+    sam.pick('D1', 'A: quantities first');
+    assert.strictEqual(goOf(sam).textContent, 'Go to Decisions');
+    sam.press(goOf(sam));
+    assert.deepStrictEqual([sam.selected(), sam.location.hash], ['decisions', '#decisions']);
+    const robin = load({}, asWho(CTX, 'Robin'), CTX, '#start'); await tick();
+    assert.strictEqual(goOf(robin).textContent, 'Go to the 1 screen');
+    robin.press(goOf(robin));
+    assert.deepStrictEqual([robin.selected(), robin.location.hash], ['screens', '#screens']);
+    const none = load({}, {}, CTX); await tick();
+    assert.strictEqual(goOf(none).textContent, 'Go to Decisions', 'no name yet: no count');
+  });
+  await check('pressing the button puts the focus on the tab that opens; Next keeps its own', async () => {
+    for (const [who, t] of [['Sam', 'decisions'], ['Robin', 'screens']]) {
+      const p = load({}, asWho(CTX, who), CTX, '#start'); await tick();
+      goOf(p).focus(); p.press(goOf(p));
+      assert.strictEqual(p.active().id, 'tab-' + t, who);
+      const q = load({}, asWho(CTX, who), CTX, '#start'); await tick();
+      q.navBtn('next').focus(); q.press(q.navBtn('next'));
+      assert.strictEqual(q.active(), q.navBtn('next'), who + ', Next');
+    }
+  });
+  await check('a page without them has no button, problem, proposal or line on a card', async () => {
+    for (const page of [PLAIN, PARTS, SHOTS]) {
+      const p = load({}, asWho(page, 'Sam'), page); await tick();
+      assert.deepStrictEqual([goOf(p), byId(p, 'problem'), byId(p, 'proposal'), aboutOf(p, 'c1').length], [undefined, undefined, undefined, 0]);
+    }
   });
 
   // M3: on a page with Google and GitHub, an answer sent on GitHub is not said to have gone to Google.
