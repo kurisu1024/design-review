@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Tests spots and notes (pins): the packed text in both languages (page/pins.js and google/pins.py run the same cases,
+# tests/pin-cases.json).
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+b="$PWD/skills/design-review/page/build.mjs"; pg="$PWD/skills/design-review/page"; gg="$PWD/skills/design-review/google"
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+bad=0
+ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
+ok "page/pins.js exists" '[ -f "$pg/pins.js" ]'
+ok "google/pins.py exists" '[ -f "$gg/pins.py" ]'
+
+# ---- the packed text ----
+cat >"$tmp/pack.js" <<'JS'
+const fs = require('fs'), assert = require('assert');
+const src = fs.readFileSync(process.argv[2] + '/merge.js', 'utf8') + fs.readFileSync(process.argv[2] + '/pins.js', 'utf8');
+const { PIN_ID, PIN_WORDS_MAX, isPin, pinPack, pinRead } = new Function(src + '\nreturn {PIN_ID: PIN_ID, PIN_WORDS_MAX: PIN_WORDS_MAX, isPin: isPin, pinPack: pinPack, pinRead: pinRead};')();
+const doc = JSON.parse(fs.readFileSync('tests/pin-cases.json', 'utf8'));
+const t = (name, f) => { try { f(); } catch (e) { console.log('FAIL node: ' + name + ': ' + e.message); } };
+t('1,000 characters of words', () => assert.strictEqual(PIN_WORDS_MAX, 1000));
+t('the id', () => assert.strictEqual(String(PIN_ID), '/^P[A-Z]{2}[1-9][0-9]{0,2}$/'));
+for (const c of doc.pack) t(c.name, () => {
+  const words = c.long ? c.long.repeat(1000) : '', p = { ...c.p, words: words || c.p.words }, note = words + c.note, before = JSON.stringify(p);
+  assert.strictEqual(pinPack(p), note);
+  assert.deepStrictEqual(pinRead(note), p);
+  assert.strictEqual(JSON.stringify(p), before, 'p is not changed');
+});
+for (const c of doc.round) t(c.name, () => {
+  const note = pinPack({ words: 'x', on: 'helpers-2', mark: '-', box: c.box, rev: 1, hash: '7f3a91c2', to: '' });
+  assert.strictEqual(note, 'x\n[~helpers-2 - ' + c.line + ' r1 h7f3a91c2]');
+  assert.ok(pinRead(note), 'and it reads back');
+});
+for (const note of doc.bad) t(JSON.stringify(note), () => assert.strictEqual(pinRead(note), null));
+for (const note of doc.notText.concat([undefined])) t('not text: ' + JSON.stringify(note), () => assert.strictEqual(pinRead(note), null));
+t('1,001 characters', () => assert.strictEqual(pinRead('a'.repeat(1001) + '\n[~helpers-2 - 1,2 r1 h7f3a91c2]'), null));
+t('an emoji is two characters', () => { const line = '\n[~helpers-2 - 1,2 r1 h7f3a91c2]'; assert.ok(pinRead('\u{1F44D}'.repeat(500) + line)); assert.strictEqual(pinRead('\u{1F44D}'.repeat(500) + 'a' + line), null); });
+for (const id of doc.pins) t('a pin: ' + id, () => assert.strictEqual(isPin(id), true));
+for (const id of doc.notPins) t('not a pin: ' + JSON.stringify(id), () => assert.strictEqual(isPin(id), false));
+console.log('ran');
+JS
+cat >"$tmp/pack.py" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import pins
+
+doc = json.load(open("tests/pin-cases.json"))
+LINE = "\n[~helpers-2 - 1,2 r1 h7f3a91c2]"
+
+
+def t(name, ok):
+    if not ok:
+        print("FAIL python: " + name)
+
+
+for c in doc["pack"]:
+    words = c["long"] * 1000 if "long" in c else ""
+    p = dict(c["p"], words=words or c["p"]["words"])
+    t(c["name"], pins.read(words + c["note"]) == p)
+for note in doc["bad"] + doc["notText"] + ["a" * 1001 + LINE, "\U0001F44D" * 500 + "a" + LINE]:
+    t(json.dumps(note)[:60], pins.read(note) is None)
+t("an emoji is two characters", pins.read("\U0001F44D" * 500 + LINE) is not None)
+t("1,000 characters", pins.PIN_WORDS_MAX == 1000)
+for i in doc["pins"]:
+    t("a pin: " + i, pins.is_pin(i) is True)
+for i in doc["notPins"]:
+    t("not a pin: " + json.dumps(i), pins.is_pin(i) is False)
+print("ran")
+PY
+node "$tmp/pack.js" "$pg" >"$tmp/pack.out" 2>&1; ok "the packed text in node" '[ "$(cat "$tmp/pack.out")" = ran ] || { cat "$tmp/pack.out"; false; }'
+python3 -I "$tmp/pack.py" "$gg" >"$tmp/pack.out" 2>&1; ok "the packed text in python3 -I" '[ "$(cat "$tmp/pack.out")" = ran ] || { cat "$tmp/pack.out"; false; }'
+
+[ "$bad" = 0 ] && echo "design-review pins ok" || exit 1
