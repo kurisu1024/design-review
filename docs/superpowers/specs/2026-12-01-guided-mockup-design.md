@@ -6,7 +6,7 @@ Status: approved by the user on December 1, 2026. Nothing is built. This replace
 
 1. Approve this design.
 2. Finish 0.5.0 (the problem and the proposal) and merge it.
-3. Build three pull requests: the mock-up and What's new (0.6.0), spots and notes (0.7.0), and agents (0.8.0). The skill offers the two styles from 0.7.0, when both take notes. Before that, a mock-up is there for anyone who asks for one.
+3. Build four pull requests: the mock-up and What's new (0.6.0), spots, comments and hidden picks (0.7.0), replies (0.8.0), and agents (0.9.0). The skill offers the two styles from 0.7.0, when both take notes. Before that, a mock-up is there for anyone who asks for one.
 4. Use it on the first review. That review's jobs live in its own folder, not in this repo.
 
 ## Why
@@ -21,6 +21,7 @@ A guided mock-up puts the reviewer in a role, gives them a job, and points at ea
 - A first-time reviewer knows who they are in the job, what they want to get done, and what to click, with no help.
 - On both styles, a switch shows what's new, and a reviewer marks a spot or an area and writes a note there.
 - Other reviewers and agents see the note at the same spot and can answer it.
+- A person's pick doesn't sway another's: picks stay hidden until everyone who decides has submitted. Comments are there for everyone, all the time.
 - Any design can use it by writing screens and one `demo.json`, with no code for each design.
 
 Non-goals: calculating anything from what a reviewer types, importing Figma, voting on notes, a working copy of the app.
@@ -293,8 +294,9 @@ Every note, name, label, reason and job text is set as text and never as markup.
 | PR | What is in it | What people see once it merges | Runbook |
 | --- | --- | --- | --- |
 | PR 3, 0.6.0 | `demo`, its checks, jobs, actions and steps, the Mock-up tab, What's new on steps and pictures, full window, phone, the saved publishes and `--previous` | A review page with a guided mock-up, and a What's new switch on both styles | 1 to 6 |
-| PR 4, 0.7.0 | Pins in every save path first, then marking on steps and pictures, areas, the notes panel, All notes, replies by people, `build --answers`, the round report, the skill's intake question | Reviewers mark spots and answer each other, on both styles | 7 to 12 |
-| PR 5, 0.8.0 | `demo-text`, `agent-note`, `close-note`, `--notes-only`, automatic republishing, the council's brief, the answered-or-closed gate | Agents read, mark and answer on the same page | 13 to 16 |
+| PR 4, 0.7.0 | Pins in every save path first, then marking on steps and pictures, areas, the notes panel, the Comments tab with general comments, `build --answers`, hidden picks, the round report, the skill's intake question | Reviewers mark spots on both styles, read everyone's comments, and don't see each other's picks until everyone has submitted | 7 to 10, 12 |
+| PR 5, 0.8.0 | Replies by people | Reviewers answer each other's notes | 11 |
+| PR 6, 0.9.0 | `demo-text`, `agent-note`, `close-note`, `--notes-only`, automatic republishing, the council's brief, the answered-or-closed gate | Agents read, mark and answer on the same page | 13 to 16 |
 
 ## Runbook
 
@@ -310,7 +312,7 @@ Walked on each pull request's own commit, on a private sample page with two jobs
 8. Ask someone who has never seen the page to mark a spot and leave a note. They do it with no help. If they can't, stop here and redesign marking.
 9. As one person, signed out, mark a spot in each of two browsers, through Google. Both notes are there. Delete one, mark another, and edit the first browser's. Nothing else changes.
 10. Submit by Google and by GitHub as two people, and delete one pin. The rest are at the same spots, and the deleted one is gone after a reload.
-11. Reply to the other person's pin. The reply is under it.
+11. In PR 5: reply to the other person's pin. The reply is under it.
 12. Remove a marked button, raise `rev`, and rebuild. Its note is in All notes, says that the spot changed, and isn't drawn. Then fill the notes until the Google link is full. The page says so and keeps every pin.
 13. Run `demo-text`. Every job, action, mark and new area is in it.
 14. Add an agent note on a step, one on a picture, and an agent reply. They show with the seat's name and "agent".
@@ -356,9 +358,9 @@ An independent reader checked it as the builder and against the code. It ran pin
 1. What's new starts off in a guided job and on for pictures.
 2. Pins get letters for each browser and a number used once, in place of `PIN1` to `PIN150`.
 3. A review takes pins only with `"pins": true`. A page that's already shared doesn't change by itself.
-4. A browser can hold at most 60 pins in one review, fewer with many cards and screens.
+4. A browser can hold at most 60 pins in one review, fewer with many cards and screens. The whole-screen ones count.
 5. The skill offers the two styles from 0.7.0, when both take notes.
-6. A job helperss as done when its last step was reached in this browser, skipped or not.
+6. A job counts as done when its last step was reached in this browser, skipped or not.
 7. Every step says what's happening and asks one thing to judge. An author can't leave them out.
 8. An action compares typed text exactly, after trimming.
 9. Screens keeps its one note box for each picture, beside the pins.

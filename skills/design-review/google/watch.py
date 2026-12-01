@@ -6,6 +6,7 @@ When a review on the live list changes, it runs sync.py for it and prints what s
   WRITE  a checked record is ready, merged with the record the sync wrote before but not with the page's: get that
          reviewer's page record, run sync.py with --page and --all, and write the file its line names
   CHECK  a row failed a check and was not turned into a record; someone has to look
+  CHECK PIN  one spot in a row couldn't be read and was left out; the rest of the row was kept
   GONE   a reviewer's row went away while the page still shows their record
 For a review that is not on the list, it prints one line saying its answers changed.
 

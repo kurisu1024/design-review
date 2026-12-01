@@ -244,7 +244,18 @@ ok "a comment without context names no part" '! grep -q "Part of the proposal\|#
 
 # the skill asks for them, and the version says so
 sk=skills/design-review/SKILL.md; rj=skills/design-review/page/review-json.md
-ok "the version is 0.6.1" '[ "$(jq -r .version .claude-plugin/plugin.json)" = "0.6.1" ]'
+ok "the version is 0.7.0" '[ "$(jq -r .version .claude-plugin/plugin.json)" = "0.7.0" ]'
+has(){ local w f="$1"; shift; for w in "$@"; do grep -qF -- "$w" "$f" || { echo "missing: $w"; return 1; }; done; }
+ok "the skill sets pins, comments and blind, and shows picks on the user's word only" 'has "$sk" "\"pins\": true" "\"comments\": true" "\"blind\": true" "\"reveal\": true" "on the user'"'"'s word only"'
+ok "the skill asks at intake: pictures, a guided mock-up, or both" 'has "$sk" "pictures, a guided mock-up, or both" && ! grep -qF "Don'"'"'t offer it at intake" "$sk"'
+ok "the skill warns before a page with notes is shared" 'has "$sk" "shows its comments and who wrote them to anyone with the link"'
+ok "the skill builds with everyone's answers, on a yes for each such publish" 'has "$sk" "--answers <answers>/reviewers" "its own yes"'
+ok "the skill acts on CHECK PIN, and builds what was set aside into the page" 'has "$sk" "CHECK PIN" "--aside"'
+ok "the skill restarts the watcher from 0.7.0 before any page with pins or comments goes up" 'has "$sk" "Before a page with pins or comments goes up, restart the watcher from 0.7.0" "refuses the whole row"'
+ok "the skill tells who has submitted and not what, and never posts a round made with --show" 'has "$sk" "who has submitted, and not what they picked" "Never post a round report made with \`--show\`"'
+ok "the skill adds them to a page that is already shared only on the user's yes" 'has "$sk" "already shared, only on the user'"'"'s yes for that page"'
+ok "the field guide names the fields" 'has "$rj" "| \`pins\` |" "| \`comments\` |" "| \`blind\` |" "| \`reveal\` |" "GEN1" "159"'
+ok "the Google guide says what a watcher from before 0.7.0 does" 'has skills/design-review/google/setup.md "0.7.0"'
 ok "the skill names the mock-up's file, the saved publishes and the check against the last one" 'grep -qF "demo.json" "$sk" && grep -qF "published/" "$sk" && grep -qF -- "--previous" "$sk" && grep -qF "UNTAGGED" "$sk"'
 ok "the skill asks and tries again before every publish that changes the mock-up, and sends the changed files" 'grep -qF "before its first publish and before any publish that changes it" "$sk" && grep -qF "whenever any of them changed" "$sk"'
 ok "the field guide lists every field and tag of the mock-up, and the HTML a step may use" 'for w in "\`demo\`" "\`who\`" "\`judge\`" "\`situation\`" "\`ask\`" "\`actions\`" "\`next\`" "\`rev\`" "data-mark" "data-label" "data-go" "data-front" "data-new" "data-changed" "\`new\`, \`changed\`" "What HTML a step may use"; do grep -qF -- "$w" "$rj" || { echo "FAIL missing in the field guide: $w"; bad=1; }; done'

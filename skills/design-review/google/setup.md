@@ -97,6 +97,8 @@ Version 0.4.0 of the script joins a second browser's answers into the reviewer's
 5. Open the submit address in a browser where you are signed in to your work account. It should say "Script version 0.4.0."
 6. Ask the agent to stop the watcher and start it again.
 
+Version 0.7.0 of the plugin doesn't change the script, so it needs no update. Before the first page with spots or a Comments tab goes up, ask the agent to stop the watcher and start it again from 0.7.0. An older watcher refuses a whole row that has one, picks included.
+
 A later version of `Code.gs` updates the same way.
 
 ## Starting over
