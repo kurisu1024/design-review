@@ -53,7 +53,7 @@ function submitPlural(n, word) {
  * is the Google link: 'ok', 'preparing', 'toolong', 'longnote' or null. canSee is false where the page cannot read
  * the saved copy. altHint is the page's other way to send, said when the link is too long, so a plain page need not
  * hold that way's name here. named, storageOk and canSee are only false when they are false. Returns {label, on, line}.
- * It is never off while something might be unsaved.
+ * A blocked browser store is always said, after the other line. It is never off while something might be unsaved.
  */
 function submitState(o) {
   var changes = o.changes > 0 ? o.changes : 0, waiting = o.waiting > 0 ? o.waiting : 0;
@@ -66,18 +66,19 @@ function submitState(o) {
   else if (waiting || different) label = 'Send again' + (gh ? ' on GitHub' : '');
   else label = copy ? 'Nothing to copy yet' : 'Nothing to send yet';
   var on = !!(changes || waiting || different);
-  if (o.named === false && on) return { label: label, on: on, line: 'Choose your name first.' };
-  if (o.path === 'google' && (changes || waiting) && o.link === 'toolong') line = 'Too long to send this way.' + (alt ? ' ' + alt : '');
+  var keep = o.storageOk === false ? 'This browser is not keeping your answers.' : '';
+  if (o.named === false && on) line = 'Choose your name first.';
+  else if (o.path === 'google' && (changes || waiting) && o.link === 'toolong') line = 'Too long to send this way.' + (alt ? ' ' + alt : '');
   else if (o.path === 'google' && (changes || waiting) && o.link === 'longnote') line = 'A note is too long to send this way. Shorten it.' + (alt ? ' ' + alt : '');
   else if (o.path === 'google' && (changes || waiting) && o.link === 'preparing') line = 'Still preparing your answers. Press Submit again in a moment.';
-  else if (different) line = 'The saved copy is different from yours. Press Send again.';
+  else if (different) line = 'The saved copy is different from yours.' + (changes ? '' : ' Press Send again.');
   else if (waiting) {
     var first = changes ? 'Earlier changes were sent. ' : 'Sent. ';
     if (o.canSee === false) line = first + "This view can't show saved answers, so check that " + (gh ? 'your comment is on the issue.' : "Google's tab said Saved.");
     else line = first + 'Waiting to appear';
   }
-  else if (o.storageOk === false) line = 'This browser is not keeping your answers.';
   else if (o.different === 0 && !on) line = 'Saved';
+  if (keep) line = line ? line + (/[.!?]$/.test(line) ? ' ' : '. ') + keep : keep;
   return { label: label, on: on, line: line };
 }
 

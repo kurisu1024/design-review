@@ -344,6 +344,14 @@ check('R15: an unsent edit that lands on the saved answer is not a change either
   const saved = { C1: { pick: 'A', note: '', rev: 1 } };
   assert.deepStrictEqual(L.sendCounts({ C1: { pick: 'A', note: '', rev: 1, t: T + 9, u: true } }, IDS, saved), { changes: 0, waiting: 0 });
 });
+check('a pick made again at a new version of the card is a change, not the same as the saved pick', () => {
+  const saved = { C1: { pick: 'A', note: '', rev: 1 } };
+  const picked = { C1: L.editEntry({ pick: '', note: '', rev: 2, t: T, stale: true }, { pick: 'A', note: '', rev: 2 }, T + 5) };
+  assert.deepStrictEqual(L.sendCounts(picked, IDS, saved), { changes: 1, waiting: 0 });
+  assert.deepStrictEqual(L.sendCounts(L.markSent(picked), IDS, saved), { changes: 0, waiting: 1 });
+  assert.deepStrictEqual(L.sendCounts(picked, IDS, { C1: { pick: 'A', note: '', rev: 2 } }), { changes: 0, waiting: 0 }, 'at the same version it is the same');
+  assert.deepStrictEqual(L.sendCounts({ C1: { pick: '', note: 'n', rev: 2, t: T, u: true } }, IDS, { C1: { pick: '', note: 'n', rev: 1 } }), { changes: 0, waiting: 0 }, 'with no pick the version alone is no difference (R2)');
+});
 check('with no saved answers to compare to, nothing is the same', () => {
   const d = L.markSent({ C1: { pick: '', note: '', rev: 1, t: T + 3, u: true } });
   assert.deepStrictEqual(L.sendCounts(d, IDS, undefined), { changes: 0, waiting: 1 });
@@ -418,6 +426,11 @@ const rows = [
   ['github, 2 changes', { path: 'github', changes: 2 }, 'Submit 2 changes on GitHub', true, ''],
   ['github, waiting, canSee false', { path: 'github', waiting: 1, canSee: false }, 'Send again on GitHub', true, "Sent. This view can't show saved answers, so check that your comment is on the issue."],
   ['new changes while one waits', { path: 'google', changes: 1, waiting: 2 }, 'Submit 1 change', true, 'Earlier changes were sent. Waiting to appear'],
+  ['store, different and a change: the line agrees with the label', { different: 1, changes: 2 }, 'Submit 2 changes', true, 'The saved copy is different from yours.'],
+  ['storage blocked, waiting: both lines', { path: 'google', waiting: 1, storageOk: false }, 'Send again', true, 'Sent. Waiting to appear. This browser is not keeping your answers.'],
+  ['storage blocked, different: both lines', { different: 1, storageOk: false }, 'Send again', true, 'The saved copy is different from yours. Press Send again. This browser is not keeping your answers.'],
+  ['storage blocked, came back the same', { different: 0, storageOk: false }, 'Nothing to send yet', false, 'Saved. This browser is not keeping your answers.'],
+  ['storage blocked, no name', { changes: 1, named: false, storageOk: false }, 'Submit 1 change', true, 'Choose your name first. This browser is not keeping your answers.'],
   ['no name, with changes', { changes: 2, named: false }, 'Submit 2 changes', true, 'Choose your name first.'],
   ['no name, nothing', { named: false }, 'Nothing to send yet', false, ''],
   ['copy, 2 changes', { path: 'copy', changes: 2 }, 'Copy 2 changes', true, ''],

@@ -73,8 +73,8 @@ function markSent(draft) {
 /**
  * What Submit counts, for these ids: {changes, waiting}. Both are entries that would be sent (they have content or a
  * time) and are not yet seen saved. A change was never sent, or was edited since (no s, or s is not t). One sent as it
- * stands is waiting to appear. saved is the saved answers when this view can read them, else null. An entry whose pick
- * and note equal the saved copy's came back the same, so it is neither, whatever its time (an equal entry keeps its
+ * stands is waiting to appear. saved is the saved answers when this view can read them, else null. An entry that says
+ * the same as the saved copy (draftSame: pick and note, and the card's version when there is a pick) came back the same, so it is neither, whatever its time (an equal entry keeps its
  * later time and stays unsent, so it is left out here, not by changing it).
  */
 function sendCounts(draft, ids, saved) {
@@ -83,7 +83,7 @@ function sendCounts(draft, ids, saved) {
     var a = mergeHas(draft, ids[i]) ? draft[ids[i]] : null;
     if (!a || typeof a !== 'object' || !draftUnsent(a) || !(a.t > 0 || mergeHasContent(a))) continue;
     var sa = readable && mergeHas(saved, ids[i]) ? saved[ids[i]] : null;
-    if (readable && (a.pick || '') === ((sa && sa.pick) || '') && (a.note || '') === ((sa && sa.note) || '')) continue;
+    if (readable && draftSame(sa, a)) continue;
     if (mergeHas(a, 's') && (a.s > 0 ? a.s : 0) === (a.t > 0 ? a.t : 0)) waiting++;
     else changes++;
   }
