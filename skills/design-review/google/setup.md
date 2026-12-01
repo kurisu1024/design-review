@@ -76,19 +76,28 @@ The fourth file there, `reviews.json`, is the list of live reviews. The design-r
 
 ## 5. Check it
 
-Open the submit address in a browser where you are signed in to your work account. It should show a page saying "Design review answers. Nothing was sent just now." Then ask the agent to run the watcher (`python3 <skill folder>/google/watch.py`). With no reviews yet it prints nothing and keeps running; a wrong address or key prints `WATCH FAILING` after two minutes.
+Open the submit address in a browser where you are signed in to your work account. It should show a page saying "Design review answers. Nothing was sent just now." and "Script version 0.4.0." Then ask the agent to run the watcher (`python3 <skill folder>/google/watch.py`). With no reviews yet it prints nothing and keeps running; a wrong address or key prints `WATCH FAILING` after two minutes.
 
 ## Day to day
 
 - **Reviewers** need the page link and to be signed in to their work Google account in that browser. Submit opens a Google tab that says Saved. A reviewer signed in to a personal account, or to none, gets "Not saved".
-- **A second Submit** from the same account replaces that account's row.
+- **A second Submit** from the same account, under the same name, is joined into that account's row: each card keeps its latest edit, so answers from a second browser add to the first. Under another name it replaces the row. So does a Submit from a page built before 0.4.0.
 - **When a review is finished**, delete its tab in the Sheet. The script never deletes a row or a tab, and it stops making new tabs at 40.
 - **The watcher** runs only while a session keeps it running and the computer is awake. Nothing is lost while it is off: the rows stay in the Sheet and are picked up at the next run.
 - **Very long notes** do not fit: the answers travel in the link, which has a length limit. The page says so, and the reviewer uses Copy answers instead.
 
-## Changing the script later
+## Updating to 0.4.0
 
-After pasting a newer `Code.gs`: **Deploy > Manage deployments**, edit each of the two, set Version to **New version**, Deploy. The addresses stay the same.
+Version 0.4.0 of the script joins a second browser's answers into the reviewer's row instead of replacing it. Updating keeps both addresses, so pages already sent out keep working.
+
+1. Open the Sheet, then **Extensions > Apps Script**.
+2. Delete what is in `Code.gs`. Paste all of `Code.gs` from this folder. Save.
+3. **Deploy > Manage deployments**. Edit **each** of the two deployments (Submit and Watch): press the pencil, set Version to **New version**, and press **Deploy**. If Google asks for permission again, those clicks are yours.
+4. Never use **Deploy > New deployment** for this. It makes a new address, and pages and the watcher would still use the old one.
+5. Open the submit address in a browser where you are signed in to your work account. It should say "Script version 0.4.0."
+6. Ask the agent to stop the watcher and start it again.
+
+A later version of `Code.gs` updates the same way.
 
 ## Starting over
 
