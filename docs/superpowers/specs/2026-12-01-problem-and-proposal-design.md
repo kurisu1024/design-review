@@ -1,6 +1,6 @@
 # The problem and the proposal come before the questions
 
-Status: waiting for approval. Nothing is built.
+Status: approved by the user on December 1, 2026. Nothing is built.
 
 ## Why
 
