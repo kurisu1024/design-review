@@ -198,6 +198,9 @@ function build(a) {
   let tpl2 = readFileSync(join(here, 'template.html'), 'utf8');
   for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens]]) tpl2 = part(tpl2, name, !!keep);
   tpl2 = tpl2.replace('/*__GITHUB_TEXT__*/', () => readFileSync(join(here, 'github-text.js'), 'utf8'));
+  // Every page gets the merge rule and the draft (edit times, taking in the saved answers, joining tabs).
+  tpl2 = tpl2.replace('/*__MERGE_JS__*/', () => readFileSync(join(here, 'merge.js'), 'utf8'));
+  tpl2 = tpl2.replace('/*__DRAFT_JS__*/', () => readFileSync(join(here, 'draft.js'), 'utf8'));
   const html = tpl2.replace('__TITLE__', () => esc(d.title)).replace('__DATA__', () => json);
   writeFileSync(a.o, html);
   console.log(`Built ${a.o}: ${ids.length} cards, ${d.reviewers.length} reviewers (${d.reviewers.join(', ')}), ${d.addenda.length} addenda, ${(html.length / 1024).toFixed(0)} KB.`);
