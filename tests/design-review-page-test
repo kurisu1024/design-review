@@ -17,7 +17,7 @@ ok "page/draft.js exists" '[ -f "$pg/draft.js" ]'
 node - "$pg/merge.js" "$pg/draft.js" >"$tmp/draft.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
 const src = fs.readFileSync(process.argv[2], 'utf8') + '\n' + fs.readFileSync(process.argv[3], 'utf8');
-const L = new Function(src + '\nreturn { mergeAnswers: mergeAnswers, readTimes: readTimes, stamp: stamp, editEntry: editEntry, draftAnswers: draftAnswers, adopt: adopt, joinDrafts: joinDrafts, shouldAdopt: shouldAdopt, longNotes: longNotes, draftHideOldPick: draftHideOldPick, MERGE_TIME_MAX: MERGE_TIME_MAX, nameEvent: typeof nameEvent === "function" ? nameEvent : undefined, joinStoredDrafts: typeof joinStoredDrafts === "function" ? joinStoredDrafts : undefined };')();
+const L = new Function(src + '\nreturn { mergeAnswers: mergeAnswers, readTimes: readTimes, stamp: stamp, editEntry: editEntry, draftAnswers: draftAnswers, adopt: adopt, joinDrafts: joinDrafts, shouldAdopt: shouldAdopt, longNotes: longNotes, draftHideOldPick: draftHideOldPick, markSent: typeof markSent === "function" ? markSent : undefined, sendCounts: typeof sendCounts === "function" ? sendCounts : undefined, MERGE_TIME_MAX: MERGE_TIME_MAX, nameEvent: typeof nameEvent === "function" ? nameEvent : undefined, joinStoredDrafts: typeof joinStoredDrafts === "function" ? joinStoredDrafts : undefined };')();
 let failed = 0;
 const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } };
 const T = 1790000000000, IDS = ['C1', 'D1', 'F1'];
@@ -302,6 +302,54 @@ check('longNotes names the card whose note is over 4,000 characters', () => {
   assert.deepStrictEqual(L.longNotes(ans), ['C3']);
 });
 
+// What Submit counts. s is the time last sent. An unsent entry is a change until it is sent, then it is waiting to
+// appear. One equal to the saved copy came back the same, so it is neither (R15).
+check('markSent stamps each unsent entry with its own time and leaves the rest', () => {
+  const d = { C1: { pick: 'A', note: '', rev: 1, t: T + 5, u: true }, D1: { pick: 'B', note: '', rev: 1, t: T + 1 }, F1: { pick: '', note: 'x', rev: 1 } };
+  const before = JSON.stringify(d);
+  const out = L.markSent(d);
+  assert.strictEqual(JSON.stringify(d), before, 'the draft passed in is not changed');
+  assert.deepStrictEqual(out, { C1: { pick: 'A', note: '', rev: 1, t: T + 5, u: true, s: T + 5 }, D1: d.D1, F1: { pick: '', note: 'x', rev: 1, s: 0 } });
+});
+check('a new unsent entry is a change; once sent it is waiting; a later edit is a change again', () => {
+  let d = { C1: L.editEntry(undefined, { pick: 'A', note: '', rev: 1 }, T), D1: { pick: 'B', note: '', rev: 1, t: T - 9 } };
+  assert.deepStrictEqual(L.sendCounts(d, IDS, null), { changes: 1, waiting: 0 });
+  d = L.markSent(d);
+  assert.deepStrictEqual(L.sendCounts(d, IDS, null), { changes: 0, waiting: 1 });
+  d.C1 = L.editEntry(d.C1, { pick: 'B', note: '', rev: 1 }, T + 10);
+  assert.deepStrictEqual(L.sendCounts(d, IDS, null), { changes: 1, waiting: 0 });
+});
+check('an entry made by a 0.3.0 page is a change, then waiting once sent', () => {
+  const d = { C1: { pick: 'A', note: '', rev: 1 } };
+  assert.deepStrictEqual(L.sendCounts(d, IDS, null), { changes: 1, waiting: 0 });
+  assert.deepStrictEqual(L.sendCounts(L.markSent(d), IDS, null), { changes: 0, waiting: 1 });
+});
+check('a cleared pick is a change, and counts when sent', () => {
+  const d = { C1: { pick: '', note: '', rev: 1, t: T + 3, u: true } };
+  assert.deepStrictEqual(L.sendCounts(d, IDS, null), { changes: 1, waiting: 0 });
+  assert.deepStrictEqual(L.sendCounts(L.markSent(d), IDS, null), { changes: 0, waiting: 1 });
+});
+check('an entry seen saved, or for a card not on the review, is not counted', () => {
+  const d = { C1: { pick: 'A', note: '', rev: 1, t: T }, X9: { pick: 'A', note: '', rev: 1, t: T + 1, u: true } };
+  assert.deepStrictEqual(L.sendCounts(d, IDS, null), { changes: 0, waiting: 0 });
+});
+check('R15: a sent entry equal to the saved copy came back the same, so it is not waiting, and keeps its later time', () => {
+  const d = L.markSent({ C1: { pick: 'A', note: 'n', rev: 1, t: T + 9, u: true }, D1: { pick: 'B', note: '', rev: 1, t: T + 9, u: true } });
+  const saved = { SYS1: { pick: '', note: 'times1 aaaaaaa C1:' + (T + 2).toString(36), rev: 1 }, C1: { pick: 'A', note: 'n', rev: 1 }, D1: { pick: 'A', note: '', rev: 1 } };
+  assert.deepStrictEqual(L.sendCounts(d, IDS, saved), { changes: 0, waiting: 1 }, 'D1 is different, C1 is the same');
+  assert.strictEqual(d.C1.u, true);
+  assert.strictEqual(d.C1.t, T + 9);
+});
+check('R15: an unsent edit that lands on the saved answer is not a change either', () => {
+  const saved = { C1: { pick: 'A', note: '', rev: 1 } };
+  assert.deepStrictEqual(L.sendCounts({ C1: { pick: 'A', note: '', rev: 1, t: T + 9, u: true } }, IDS, saved), { changes: 0, waiting: 0 });
+});
+check('with no saved answers to compare to, nothing is the same', () => {
+  const d = L.markSent({ C1: { pick: '', note: '', rev: 1, t: T + 3, u: true } });
+  assert.deepStrictEqual(L.sendCounts(d, IDS, undefined), { changes: 0, waiting: 1 });
+  assert.deepStrictEqual(L.sendCounts(d, IDS, {}), { changes: 0, waiting: 0 }, 'a saved copy with nothing for C1 equals a clear');
+});
+
 process.exit(failed ? 1 : 0);
 JS
 ok "draft.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/draft.out"; [ -s "$tmp/draft.out" ] && ! grep -q '^FAIL' "$tmp/draft.out" && cat "$tmp/draft.out"
@@ -310,7 +358,7 @@ ok "draft.js rules" '[ $? -eq 0 ]'; grep '^FAIL' "$tmp/draft.out"; [ -s "$tmp/dr
 ok "page/state.js exists" '[ -f "$pg/state.js" ]'
 node - "$pg/state.js" >"$tmp/state.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
-const S = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { partOf: partOf, cardState: cardState };')();
+const S = new Function(fs.readFileSync(process.argv[2], 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, submitState: submitState, tabCounts: tabCounts, whoLeft: whoLeft };')();
 let failed = 0;
 const check = (name, fn) => { try { fn(); } catch (e) { failed++; console.log('FAIL ' + name + ': ' + e.message); } };
 const d = { reviewers: ['Alex', 'Sam', 'Robin'], parts: { Robin: { asks: 'screens', line: 'Look at the screens only.' }, Sam: { asks: 'all' } } };
@@ -345,6 +393,73 @@ check('two people who count and differ: not agreed; an old version: waiting and 
 });
 check('everyone who counts on an open option is not agreed', () => {
   assert.strictEqual(S.cardState(card, people, { alex: doc('Discuss'), sam: doc('Discuss') }).s, 'open');
+});
+
+// Submit: what it reads and does, from what is to send and where it goes. Each row is one case.
+const sub = (o) => S.submitState(Object.assign({ path: 'store', named: true, changes: 0, waiting: 0, different: null, busy: false, link: null, storageOk: true, canSee: true, altHint: '' }, o));
+const HINT = 'Use Submit on GitHub, or Copy answers.';
+const rows = [
+  ['nothing', {}, 'Nothing to send yet', false, ''],
+  ['3 changes', { changes: 3 }, 'Submit 3 changes', true, ''],
+  ['1 change', { changes: 1 }, 'Submit 1 change', true, ''],
+  ['google, waiting 2', { path: 'google', waiting: 2 }, 'Send again', true, 'Sent. Waiting to appear'],
+  ['google, waiting, canSee false', { path: 'google', waiting: 1, canSee: false }, 'Send again', true, "Sent. This view can't show saved answers, so check that Google's tab said Saved."],
+  ['github, waiting 1', { path: 'github', waiting: 1 }, 'Send again on GitHub', true, 'Sent. Waiting to appear'],
+  ['came back the same', { different: 0 }, 'Nothing to send yet', false, 'Saved'],
+  ['store, came back different', { different: 1 }, 'Send again', true, 'The saved copy is different from yours. Press Send again.'],
+  ['storage blocked, nothing', { storageOk: false }, 'Nothing to send yet', false, 'This browser is not keeping your answers.'],
+  ['storage blocked, 2 changes', { storageOk: false, changes: 2 }, 'Submit 2 changes', true, 'This browser is not keeping your answers.'],
+  ['busy', { busy: true, changes: 3 }, 'Saving', true, ''],
+  ['google, toolong, altHint', { path: 'google', changes: 3, link: 'toolong', altHint: HINT }, 'Submit 3 changes', true, 'Too long to send this way. ' + HINT],
+  ['google, link ok', { path: 'google', changes: 3, link: 'ok' }, 'Submit 3 changes', true, ''],
+  ['google, preparing', { path: 'google', changes: 3, link: 'preparing' }, 'Submit 3 changes', true, 'Still preparing your answers. Press Submit again in a moment.'],
+  ['google, longnote, altHint', { path: 'google', changes: 2, link: 'longnote', altHint: HINT }, 'Submit 2 changes', true, 'A note is too long to send this way. Shorten it. ' + HINT],
+  ['google, toolong, no altHint', { path: 'google', changes: 3, link: 'toolong' }, 'Submit 3 changes', true, 'Too long to send this way.'],
+  ['github, 2 changes', { path: 'github', changes: 2 }, 'Submit 2 changes on GitHub', true, ''],
+  ['github, waiting, canSee false', { path: 'github', waiting: 1, canSee: false }, 'Send again on GitHub', true, "Sent. This view can't show saved answers, so check that your comment is on the issue."],
+  ['new changes while one waits', { path: 'google', changes: 1, waiting: 2 }, 'Submit 1 change', true, 'Earlier changes were sent. Waiting to appear'],
+  ['no name, with changes', { changes: 2, named: false }, 'Submit 2 changes', true, 'Choose your name first.'],
+  ['no name, nothing', { named: false }, 'Nothing to send yet', false, ''],
+  ['copy, 2 changes', { path: 'copy', changes: 2 }, 'Copy 2 changes', true, ''],
+  ['copy, nothing', { path: 'copy' }, 'Nothing to copy yet', false, ''],
+  ['a link state on a store page is ignored', { changes: 1, link: 'toolong', altHint: HINT }, 'Submit 1 change', true, '']
+];
+rows.forEach(([name, o, label, on, line]) => check('submitState: ' + name, () => assert.deepStrictEqual(sub(o), { label, on, line })));
+check('submitState: absent canSee, storageOk and named count as yes', () => {
+  assert.deepStrictEqual(S.submitState({ path: 'google', changes: 0, waiting: 1 }), { label: 'Send again', on: true, line: 'Sent. Waiting to appear' });
+});
+
+// The tab counts: decisions with no pick yet, screens with no note yet. A screens-only reviewer has no decisions.
+const cards = [{ id: 'C1' }, { id: 'D1' }, { id: 'F2' }], screens = [{ id: 'F1' }, { id: 'F3' }];
+const dr = { C1: { pick: 'A', note: '', rev: 1, t: 1 }, D1: { pick: '', note: 'a note but no pick', rev: 1, t: 1 }, F1: { pick: '', note: 'see this', rev: 1, t: 1 } };
+check('tabCounts: a card with no pick, and a screen with no note, are still to do', () => assert.deepStrictEqual(S.tabCounts(cards, screens, dr, 'all'), { decisions: 2, screens: 1 }));
+check('tabCounts: screens only has no decisions to do', () => assert.deepStrictEqual(S.tabCounts(cards, screens, dr, 'screens'), { decisions: 0, screens: 1 }));
+check('tabCounts: no draft, no screens, no asks', () => {
+  assert.deepStrictEqual(S.tabCounts(cards, screens, null, 'all'), { decisions: 3, screens: 2 });
+  assert.deepStrictEqual(S.tabCounts(cards, null, {}, undefined), { decisions: 3, screens: 0 });
+  assert.deepStrictEqual(S.tabCounts(cards, screens, { constructor: { pick: 'A' } }, 'all'), { decisions: 3, screens: 2 });
+});
+
+// Who left something on an id. Names in reviewer order; a record with only a time for the id is nobody.
+const crew = [{ slug: 'alex', name: 'Alex', counts: true }, { slug: 'sam', name: 'Sam', counts: true }, { slug: 'robin', name: 'Robin', counts: false }];
+const rec = (answers) => ({ answers: Object.assign({ SYS1: { pick: '', note: 'times1 aaaaaaa C1:aaaaaaaa D1:aaaaaaaa', rev: 1 } }, answers) });
+check('whoLeft: a pick or a note counts, names in reviewer order, screens-only included', () => {
+  const docs = { robin: rec({ C1: { pick: '', note: 'hm', rev: 1 } }), sam: rec({ C1: { pick: 'A', note: '', rev: 1 } }), alex: rec({ D1: { pick: 'A', note: '', rev: 1 } }) };
+  assert.deepStrictEqual(S.whoLeft('C1', crew, docs), ['Sam', 'Robin']);
+  assert.deepStrictEqual(S.whoLeft('D1', crew, docs), ['Alex']);
+});
+check('whoLeft: a record with only a time for the id, an empty answer, no record, or no answer is nobody', () => {
+  const docs = { alex: rec({}), sam: rec({ C1: { pick: '', note: '', rev: 1 } }) };
+  assert.deepStrictEqual(S.whoLeft('C1', crew, docs), []);
+  assert.deepStrictEqual(S.whoLeft('C1', crew, null), []);
+  assert.deepStrictEqual(S.whoLeft('C1', crew, { alex: { name: 'Alex' } }), []);
+});
+check('whoLeft: SYS1 is never an answer', () => {
+  assert.deepStrictEqual(S.whoLeft('SYS1', crew, { alex: rec({}) }), []);
+});
+check('whoLeft: an id that only an object has is nobody', () => {
+  assert.deepStrictEqual(S.whoLeft('constructor', crew, { alex: rec({}) }), []);
+  assert.deepStrictEqual(S.whoLeft('C1', [{ slug: 'constructor', name: 'X' }], {}), []);
 });
 process.exit(failed ? 1 : 0);
 JS

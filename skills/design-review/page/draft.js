@@ -2,8 +2,8 @@
 // inlines this into the page after merge.js, whose functions it uses; tests load both with new Function. Plain
 // declarations on purpose: no import or export.
 //
-// An entry is {pick, note, rev, t?, u?, stale?}. t is when it was last edited. u means it has not been seen saved yet.
-// stale means its pick was hidden because the card changed. An entry with content and neither t nor u was made by a
+// An entry is {pick, note, rev, t?, u?, s?, stale?}. t is when it was last edited. u means it has not been seen saved
+// yet. s is the t it had when it was last sent (markSent); an edit makes a new entry with no s. stale means its pick was hidden because the card changed. An entry with content and neither t nor u was made by a
 // 0.3.0 page and counts as not yet sent. An entry taken from saved answers that had no time for it gets t: 0.
 
 var DRAFT_NOTE_MAX = 4000; // Google keeps this many characters of a note
@@ -61,6 +61,33 @@ function draftAnswers(draft, ids, browser) {
   var answers = { SYS1: { pick: '', note: packTimes(browser, times), rev: 1 } };
   for (var id in out) if (mergeHas(out, id)) answers[id] = out[id];
   return answers;
+}
+
+/** The draft after a send: each entry not yet seen saved remembers the time it was sent with, in s. A new copy. */
+function markSent(draft) {
+  var out = draftCopy(draft) || {};
+  for (var id in out) if (mergeHas(out, id) && draftUnsent(out[id])) out[id].s = out[id].t > 0 ? out[id].t : 0;
+  return out;
+}
+
+/**
+ * What Submit counts, for these ids: {changes, waiting}. Both are entries that would be sent (they have content or a
+ * time) and are not yet seen saved. A change was never sent, or was edited since (no s, or s is not t). One sent as it
+ * stands is waiting to appear. saved is the saved answers when this view can read them, else null. An entry whose pick
+ * and note equal the saved copy's came back the same, so it is neither, whatever its time (an equal entry keeps its
+ * later time and stays unsent, so it is left out here, not by changing it).
+ */
+function sendCounts(draft, ids, saved) {
+  var changes = 0, waiting = 0, readable = !!saved && typeof saved === 'object';
+  for (var i = 0; i < ids.length; i++) {
+    var a = mergeHas(draft, ids[i]) ? draft[ids[i]] : null;
+    if (!a || typeof a !== 'object' || !draftUnsent(a) || !(a.t > 0 || mergeHasContent(a))) continue;
+    var sa = readable && mergeHas(saved, ids[i]) ? saved[ids[i]] : null;
+    if (readable && (a.pick || '') === ((sa && sa.pick) || '') && (a.note || '') === ((sa && sa.note) || '')) continue;
+    if (mergeHas(a, 's') && (a.s > 0 ? a.s : 0) === (a.t > 0 ? a.t : 0)) waiting++;
+    else changes++;
+  }
+  return { changes: changes, waiting: waiting };
 }
 
 /** A saved answer as a draft entry, with its saved time, or 0. */

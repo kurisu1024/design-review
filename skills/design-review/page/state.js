@@ -41,3 +41,74 @@ function cardState(card, people, docs) {
   else s = 'waiting';
   return { s: s, waiting: waiting, stale: stale, picks: picks };
 }
+
+function submitPlural(n, word) {
+  return n + ' ' + word + (n === 1 ? '' : 's');
+}
+
+/**
+ * What Submit reads and whether it is on. path is where answers go: 'store', 'google', 'github' or 'copy'. changes are
+ * entries never sent or edited since, waiting are ones sent and not yet seen saved, different is the number the saved
+ * copy holds differently after a store save (null when nothing was compared, 0 when it was and nothing differs). link
+ * is the Google link: 'ok', 'preparing', 'toolong', 'longnote' or null. canSee is false where the page cannot read
+ * the saved copy. altHint is the page's other way to send, said when the link is too long, so a plain page need not
+ * hold that way's name here. named, storageOk and canSee are only false when they are false. Returns {label, on, line}.
+ * It is never off while something might be unsaved.
+ */
+function submitState(o) {
+  var changes = o.changes > 0 ? o.changes : 0, waiting = o.waiting > 0 ? o.waiting : 0;
+  var different = o.different > 0 ? o.different : 0, copy = o.path === 'copy', gh = o.path === 'github';
+  var alt = typeof o.altHint === 'string' ? o.altHint : '';
+  if (copy) { waiting = 0; different = 0; }
+  if (o.busy) return { label: 'Saving', on: true, line: '' };
+  var label, line = '';
+  if (changes) label = (copy ? 'Copy ' : 'Submit ') + submitPlural(changes, 'change') + (gh ? ' on GitHub' : '');
+  else if (waiting || different) label = 'Send again' + (gh ? ' on GitHub' : '');
+  else label = copy ? 'Nothing to copy yet' : 'Nothing to send yet';
+  var on = !!(changes || waiting || different);
+  if (o.named === false && on) return { label: label, on: on, line: 'Choose your name first.' };
+  if (o.path === 'google' && (changes || waiting) && o.link === 'toolong') line = 'Too long to send this way.' + (alt ? ' ' + alt : '');
+  else if (o.path === 'google' && (changes || waiting) && o.link === 'longnote') line = 'A note is too long to send this way. Shorten it.' + (alt ? ' ' + alt : '');
+  else if (o.path === 'google' && (changes || waiting) && o.link === 'preparing') line = 'Still preparing your answers. Press Submit again in a moment.';
+  else if (different) line = 'The saved copy is different from yours. Press Send again.';
+  else if (waiting) {
+    var first = changes ? 'Earlier changes were sent. ' : 'Sent. ';
+    if (o.canSee === false) line = first + "This view can't show saved answers, so check that " + (gh ? 'your comment is on the issue.' : "Google's tab said Saved.");
+    else line = first + 'Waiting to appear';
+  }
+  else if (o.storageOk === false) line = 'This browser is not keeping your answers.';
+  else if (o.different === 0 && !on) line = 'Saved';
+  return { label: label, on: on, line: line };
+}
+
+/**
+ * How many items the reviewer still has to do on each tab: cards with no pick yet (none at all when asks is
+ * 'screens', since those decisions are for the others) and screens with no note yet. cards and screens are lists of
+ * {id}, screens may be null, draft holds the reviewer's entries by id.
+ */
+function tabCounts(cards, screens, draft, asks) {
+  var mine = function (id) {
+    return draft && typeof draft === 'object' && Object.prototype.hasOwnProperty.call(draft, id) && draft[id] && typeof draft[id] === 'object' ? draft[id] : null;
+  };
+  var decisions = 0, shots = 0, i, a;
+  if (asks !== 'screens') {
+    for (i = 0; cards && i < cards.length; i++) { a = mine(cards[i].id); if (!a || !a.pick) decisions++; }
+  }
+  for (i = 0; screens && i < screens.length; i++) { a = mine(screens[i].id); if (!a || !a.note) shots++; }
+  return { decisions: decisions, screens: shots };
+}
+
+/**
+ * The names of the people who left a pick or a note on this id, in the order of people. SYS1 holds only times and is
+ * never an answer, and a record with only a time for the id has nothing there. docs is each person's saved record by slug.
+ */
+function whoLeft(id, people, docs) {
+  var names = [], has = Object.prototype.hasOwnProperty;
+  if (id === 'SYS1') return names;
+  for (var i = 0; i < people.length; i++) {
+    var doc = docs && has.call(docs, people[i].slug) ? docs[people[i].slug] : null;
+    var ans = doc && doc.answers && typeof doc.answers === 'object' && has.call(doc.answers, id) ? doc.answers[id] : null;
+    if (ans && ((typeof ans.pick === 'string' && ans.pick) || (typeof ans.note === 'string' && ans.note))) names.push(people[i].name);
+  }
+  return names;
+}
