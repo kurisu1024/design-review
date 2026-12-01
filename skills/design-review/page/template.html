@@ -388,7 +388,10 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // After a name, the page opens on that person's work, unless the address names a place.
   function chooseName(n){delete local.reading;closeAsk();savedNote='';nameChanged(n);/*context{*/
     // On their first visit that is Start, unless the page was opened by an address. An address the page wrote follows.
-    if(!linked&&current&&!begunBy(local.begun,current)){showTab('start',!!location.hash);if(tabList.scrollIntoView)tabList.scrollIntoView({block:'start'});refresh();return}
+    // It scrolls only when the tabs are above the window, as after another person's work: otherwise the top of the
+    // page, with the person's own line, stays in view.
+    if(!linked&&current&&!begunBy(local.begun,current)){showTab('start',!!location.hash);var tr=tabList.getBoundingClientRect?tabList.getBoundingClientRect():null;
+      if(tr&&tr.top<0&&tabList.scrollIntoView)tabList.scrollIntoView({block:'start'});refresh();return}
     /*}context*/if(!location.hash)showTab(defaultTab(),false);refresh()}
   // A typed name that is a reviewer's, in other letters, is that reviewer.
   function useTyped(){var n=ui.other.value.trim(),r=n;if(!slug(n)){ui.other.focus();return}

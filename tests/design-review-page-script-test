@@ -820,8 +820,11 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   }
   await check('choosing a name on a first visit shows Start', async () => {
     const store = {}, p = await open(store);
+    const tabList = p.app.find((e) => e.attrs.role === 'tablist')[0]; let scrolled = 0;
+    tabList.scrollIntoView = () => { scrolled++; }; tabList.getBoundingClientRect = () => ({ top: 260 });
     p.setName('Sam');
     assert.deepStrictEqual([p.selected(), p.location.hash], ['start', '']);
+    assert.strictEqual(scrolled, 0, 'the tabs are in view: the page does not move, so the person\'s own line stays in view');
     assert.deepStrictEqual([p.answeringAs(), goOf(p).textContent], ['Answering as Sam', 'Go to the 2 decisions']);
     p.press(goOf(p));
     assert.deepStrictEqual(kept(store).begun, { sam: true });
@@ -898,7 +901,7 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     const store = asWho(CTX, 'Sam'), p = await open(store);
     p.clickTab('decisions');
     const tabList = p.app.find((e) => e.attrs.role === 'tablist')[0]; let scrolled = [];
-    tabList.scrollIntoView = (o) => { scrolled.push(o.block); };
+    tabList.scrollIntoView = (o) => { scrolled.push(o.block); }; tabList.getBoundingClientRect = () => ({ top: -900 });
     p.setName('Alex');
     assert.deepStrictEqual([p.selected(), p.location.hash], ['start', '#start']);
     assert.deepStrictEqual(scrolled, ['start'], 'the top of Start is shown, wherever Sam had scrolled to');

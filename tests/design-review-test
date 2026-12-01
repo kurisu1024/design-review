@@ -246,6 +246,7 @@ ok "a comment without context names no part" '! grep -q "Part of the proposal\|#
 sk=skills/design-review/SKILL.md; rj=skills/design-review/page/review-json.md
 ok "the version is 0.5.0" '[ "$(jq -r .version .claude-plugin/plugin.json)" = "0.5.0" ]'
 ok "the skill names the notice and the fields" 'grep -qF "NO CONTEXT" "$sk" && grep -qF "start.problem" "$sk" && grep -qF "start.proposal" "$sk" && grep -qF "\`about\`" "$sk"'
+ok "the skill shows the words before any publish that adds or changes them" 'grep -qF "Before the first publish that has them, and before any publish that changes them" "$sk"'
 ok "the field guide names the fields and their limits" 'grep -qF "| \`start.problem\` |" "$rj" && grep -qF "| \`start.proposal\` |" "$rj" && grep -qF "| \`about\` |" "$rj" && grep -qF "at most 600 characters" "$rj" && grep -qF "at most 40 characters" "$rj" && grep -qF "at most 300 characters" "$rj" && grep -qF "One to eight" "$rj"'
 
 [ "$bad" = 0 ] && echo "design-review ok" || exit 1

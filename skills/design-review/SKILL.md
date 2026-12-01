@@ -64,7 +64,7 @@ Write every field in plain words for the design's author, not for the council: p
 
 **6. Build, publish, check.**
 
-**Before the first publish,** show the user the problem, the proposal, and each card's part, as they stand in `review.json`, and wait for a yes. When `build` or `markdown` prints `NO CONTEXT`, the review has no problem, proposal and `about`. Don't publish a new review, or post its comment, without them: go back to step 5. For a review already shared, tell the user and ask whether to add them or to go on without. The same holds at every later build, in any phase.
+**Before the first publish that has them, and before any publish that changes them,** show the user the problem, the proposal, and each card's part, as they stand in `review.json`, and wait for a yes. That includes a review shared before 0.5.0 that gains them, and a later round that changes the problem, a part, or a card's `about`. When `build` or `markdown` prints `NO CONTEXT`, the review has no problem, proposal and `about`. Don't publish a new review, or post its comment, without them: go back to step 5. For a review already shared, tell the user and ask whether to add them or to go on without. The same holds at every later build, in any phase.
 
 **Only if the user wants reviewers to save without a Claude invite: the Google path.** `<google>` is `$DESIGN_REVIEW_GOOGLE_DIR` if it is set, otherwise `<home>/google/`, the user's own settings (`<base>/google/setup.md`). If it has no `submit-url.txt`, hand the user that guide and wait: the Google permission clicks are theirs, and you never type a password or read out the watch key. Otherwise:
 
