@@ -164,6 +164,8 @@ for i in 1 2 3 4; do gh_ "$(comment "row$i" 100)"
   ok "github $i: a good copy already saved stays" '[ "$(jq -r .answers.PQX3.note "$tmp/o/sam.json" | head -1)" = "the good copy" ]'; done
 gh_ "$(comment row1 100; comment stale 200)"
 ok "github: a pin set aside in an older comment is said too" '[ "$(grep -c "^CHECK PIN issue-0000-demo sam PQX3: " "$tmp/out")" = 1 ] && [ "$(jq -c . "$tmp/o/aside.json")" = "{\"sam\":[\"PQX3\"]}" ]'
+gh_ "$(comment row1 100; comment mended 200)"
+ok "github: one that the newest comment holds a good copy of is not said" '! grep -q "CHECK PIN" "$tmp/out" && [ ! -e "$tmp/o/aside.json" ] && [ "$(jq -r .answers.PQX3.note "$tmp/o/sam.json" | head -1)" = mended ]'
 gh_ "$(comment clean 100; comment deleted 200)"
 ok "github: a cleared pin deletes it" '[ "$(jq -c ".answers.PQX1" "$tmp/o/sam.json")" = null ]'
 gh_ "$(comment clean 100; comment deleted 200; comment stale 300)"
@@ -233,6 +235,11 @@ t("a stale copy after it does not bring it back", "PQX1" not in got()["answers"]
 wipe()
 lines = sync.run(PINS, OUT, people=[row("onlybad", 100)])
 t("a bad pin alone is refused, and said", len(pins(lines)) == 1 and any("holds no answers" in x for x in lines) and not os.path.exists(os.path.join(OUT, "sam.json")) and aside() == {"sam": ["PQX3"]})
+for who in ("Nobody", "two"):
+    wipe()
+    rows_ = [dict(row("row1", 100), name="Nobody")] if who == "Nobody" else [row("row1", 100), row("row1", 101)]
+    lines = sync.run(PINS, OUT, people=rows_)
+    t("nothing is set aside for " + who, not pins(lines) and not os.path.exists(os.path.join(OUT, "aside.json")))
 wipe()
 lines = sync.run(NOPINS, OUT, people=[row("clean", 100)])
 t("in a review without pins a pin is refused as today", len(lines) == 1 and "answers a card this review does not have (PQX1)" in lines[0] and not pins(lines))

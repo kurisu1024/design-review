@@ -2509,6 +2509,18 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   });
 
 
+  await check('pins: the reviewer\'s own spot that is built in too is listed once, and as this browser holds it', async () => {
+    const d = JSON.parse(BUILT.DATA), store = withPin(BUILT, 'Sam', { PYY1: { on: 'helpers-2', mark: 'cancel-x', box: [50, 50], hash: SEEN['helpers-2'], words: 'as held here' } }), { p } = await open2('#mockup-helpers-2', { DATA: JSON.stringify(d), CODE: BUILT.CODE }, { noStore: true, store }); arrive(p, PSTEP());
+    assert.deepStrictEqual(rowsOf(p).map((r) => (boxOf(r) ? boxOf(r).value : by(r, 'pin-words')[0].textContent)).filter((t) => /as held here|sam marked/.test(t)), ['as held here']);
+  });
+  await check('hidden: a pick that was left out of the page still puts its person\'s dot in the list', async () => {
+    const g = JSON.parse(BLINDHID.DATA); g.built.alex.answers = { C1: { pick: '', note: '', rev: 1, picked: true } }; const p = load({}, asWho(BLIND, 'Robin'), { DATA: JSON.stringify(g), CODE: BLINDHID.CODE }, '#decisions', true); await tick(); const e = p.entry('Cards', '#c1'); assert.deepStrictEqual([e.who.includes('Alex'), e.dots.length], [true, 1]);
+  });
+  await check('pins: with the keyboard, on a picture, the spot is its middle', async () => {
+    const { p, store, s } = await onPicture('F1'); p.press(markBtn(s)); fire(seenBy(layer(p), 'pin-stop')[0], 'click', { detail: 0 }); assert.deepStrictEqual(draftOf(store, PINS, 'sam')[pinsOf(store, PINS, 'sam')[0]].at.box, [50, 50]);
+  });
+
+
   process.exit(failed ? 1 : 0);
 })();
 JS
