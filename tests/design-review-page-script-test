@@ -83,6 +83,7 @@ Dialog.prototype.close = function () { if (!this.open) return; this.open = false
 // noStore: the view has no store (claude.use('db') gives nothing), as where shared answers are not available.
 // opts.coarse: a touch screen. opts.short: a window under 560 px tall, as browser zoom gives. opts.afterSet(id, hear): runs after each store write, as another browser's write could.
 // opts.cached: the view has only a cached copy of the shared answers.
+// opts.noWrite: the viewer may read the store but not write to it.
 // opts.late: the store's own snapshot of a write comes that many ms after the write is done.
 // opts.clipboard: copying works. opts.blockStorage: browser storage keeps nothing. opts.failSet: every store write fails.
 function load(docs, storage, page, hash, noStore, opts) {
@@ -105,7 +106,7 @@ function load(docs, storage, page, hash, noStore, opts) {
       set: (d) => { if (opts.failSet) return Promise.reject({ code: 'internal' }); docs[id] = JSON.parse(JSON.stringify(d)); if (opts.late) setTimeout(hear, opts.late); else Promise.resolve().then(hear); if (opts.afterSet) opts.afterSet(id, hear); return Promise.resolve(); }
     })
   };
-  const claude = { use: (w) => Promise.resolve(w === 'db' ? (noStore ? null : { collection: () => coll }) : w === 'user' ? { can: () => Promise.resolve(true) } : null) };
+  const claude = { use: (w) => Promise.resolve(w === 'db' ? (noStore ? null : { collection: () => coll }) : w === 'user' ? { can: () => Promise.resolve(!opts.noWrite) } : null) };
   // The address: history.replaceState writes the hash, as in a browser.
   const location = { hash: hash || '' }, history = { replaceState: (s, t, h) => { location.hash = h; } };
   const navigator = opts.clipboard ? { clipboard: { writeText: () => Promise.resolve() } } : {};
@@ -592,9 +593,41 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.strictEqual(local.none('Screens'), 'No screen has a note that this page can read now.');
     local.only('Screens', true);
     assert.strictEqual(local.none('Screens'), 'The screens not seen by you have no notes that this page can read now.');
+    const cached = load({}, asWho(SHOTS, 'Sam'), SHOTS, '', false, { cached: true }); await tick();
+    cached.onlyNotes(true);
+    assert.strictEqual(cached.none('Screens'), 'No screen has a note that this page can read now.', 'only a cached copy');
+    const denied = load({}, asWho(SHOTS, 'Sam'), SHOTS, '', false, { noWrite: true }); await tick();
+    denied.onlyNotes(true);
+    assert.strictEqual(denied.none('Screens'), 'No screen has a note that this page can read now.', 'a view that is not live');
     const live = await openShots({});
     live.onlyNotes(true);
     assert.strictEqual(live.none('Screens'), 'No screen has a note.');
+  });
+  // R1: an empty list takes no room, so the line that says why is in view on a short window too.
+  await check('with nothing left, the empty list is hidden, and comes back with the first entry', async () => {
+    const p = await openShots({}), ol = p.app.find((e) => e.tagName === 'NAV' && e.attrs['aria-label'] === 'Screens')[0].find((e) => e.tagName === 'OL')[0];
+    assert.ok(!ol.hidden, 'shown at first');
+    p.onlyNotes(true);
+    assert.deepStrictEqual([ol.hidden, p.none('Screens')], [true, 'No screen has a note.']);
+    p.noteOn('screen-F1', 'typed');
+    assert.deepStrictEqual([ol.hidden, p.none('Screens')], [false, '']);
+    p.noteOn('screen-F1', ''); p.onlyNotes(false);
+    assert.ok(!ol.hidden, 'unticked');
+    ['F1', 'F2', 'F3'].forEach((id) => p.noteOn('screen-' + id, 'mine'));
+    p.only('Screens', true);
+    assert.ok(ol.hidden, 'the other filter too');
+  });
+  await check('Only ones with notes: an unsent note from a page of 0.3.0, which has no edit time, counts', async () => {
+    const key = 'design-review:' + JSON.parse(SHOTS.DATA).id;
+    const p = load({}, { [key]: JSON.stringify({ who: 'Sam', drafts: { sam: { F3: { pick: '', note: 'old note', rev: 1 } } } }) }, SHOTS, '', true); await tick();
+    p.onlyNotes(true);
+    assert.deepStrictEqual(p.listed(), ['F3']);
+  });
+  await check('the arrow keys go through every screen, filtered or not', async () => {
+    const p = load({}, asWho(SHOTS, 'Sam'), SHOTS, '#screens'); await tick();
+    p.onlyNotes(true);
+    p.docKey('ArrowRight');
+    assert.deepStrictEqual(p.shownScreens(), ['screen-F2']);
   });
   await check('both filters, with something left on every screen: the list says so, not that notes are missing', async () => {
     const p = await openShots({});

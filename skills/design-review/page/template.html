@@ -188,7 +188,7 @@ a.btn[aria-disabled="true"]{background:transparent;color:var(--text-2);border:2p
 @media screen and (min-width:1000px){#panel-screens .withindex{width:min(100vw - 32px,1600px);max-width:none;margin-left:calc((100% - min(100vw - 32px,1600px)) / 2)}}
 /* The screens list has two filters. It stays inside the window less the bar, and its entries scroll under the filters.
    Where the window is too short to keep 96 px of entries, the whole list scrolls, so its end is never under the bar. */
-@media screen{.index.two{display:flex;flex-direction:column;max-height:calc(100vh - 24px - var(--bar-h,140px));overflow-y:auto}
+@media screen{.index.two{display:flex;flex-direction:column;max-height:calc(100vh - 24px - var(--bar-h,140px));max-height:calc(100dvh - 24px - var(--bar-h,140px));overflow-y:auto}
 .index.two>.index-toggle,.index.two .only{flex:none}
 .index.two>.index-body{flex:0 1 auto;min-height:0}
 .index.two ol{flex:0 1 auto;min-height:96px;max-height:none}}
@@ -759,12 +759,13 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     return Object.keys(shared).some(function(s){var sv=savedOf(s);
       return !(mine&&s===current)&&!!sv&&mergeHas(sv,id)&&hasNote(sv[id])})}
   // No entry left: the list says why, in words for the filters that are ticked. Until shared answers can be read, it
-  // does not say there are no notes. It decides alone whether the screens list's line shows.
+  // does not say there are no notes. It decides alone whether the screens list's line shows, and the empty list takes
+  // no room, so that line stays in view on a short window.
   function saidNone(L,left){var seen=L.box.checked,notes=L.notes.checked,
       end=mode==='live'&&canAdopt?'.':' that this page can read now.',
       some=L.entries.some(function(E){return !E.unseen.hidden}),
       t=seen&&!some?'You have left something on every one.':seen?'The screens not seen by you have no notes'+end:'No screen has a note'+end;
-    if(L.none.textContent!==t)L.none.textContent=t;L.none.hidden=!!left||!(seen||notes)}
+    if(L.none.textContent!==t)L.none.textContent=t;L.none.hidden=!!left||!(seen||notes);L.ol.hidden=!L.none.hidden}
   // Screen notes ride with the card answers: the draft, the saved document, Copy answers and both submit paths.
   function screenNotesRead(d,now){shots.forEach(function(s){d[s.x.id]=editEntry(d[s.x.id],{pick:'',note:s.note.value.trim(),rev:1},now)})}
   function screenNotesLoad(d){shots.forEach(function(s){var a=d[s.x.id],note=a?(a.note||''):'';if(s.note.value.trim()!==note)s.note.value=note})}
