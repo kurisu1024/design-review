@@ -5,6 +5,8 @@ set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 b=skills/design-review/page/build.mjs; ex=skills/design-review/page/review.example.json
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+# The tests run on the example without the problem, the proposal and what each card is about. $full has them.
+jq 'del(.start) | del(.groups[].cards[].about)' skills/design-review/page/review.example.json >"$tmp/ex.json"; full="$PWD/skills/design-review/page/review.example.json"; ex="$tmp/ex.json"
 bad=0
 ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
 answers(){ # dir, alex C1, alex D1, sam C1, sam D1, [sam D1 rev]
@@ -170,5 +172,52 @@ cp "$pr" "$tmp/pt/rv.json"
 node "$b" revoke "$tmp/pt/rv.json" --login robindev >"$tmp/out" 2>&1
 ok "revoking Robin removes her part" 'grep -q "^Revoked Robin" "$tmp/out" && [ "$(jq -c "[.reviewers, has(\"parts\")]" "$tmp/pt/rv.json")" = "[[\"Alex\",\"Sam\"],false]" ]'
 ok "and the review still builds" 'node "$b" build "$tmp/pt/rv.json" -o "$tmp/pt/rv.html" >/dev/null 2>&1'
+
+# the problem, the proposal and what each card is about: all or none
+node "$b" build "$full" -o "$tmp/ctx.html" >"$tmp/out" 2>&1
+ok "a review with context builds and prints no notice" '[ $? -eq 0 ] && ! grep -q "NO CONTEXT" "$tmp/out"'
+node "$b" build "$ex" -o "$tmp/none.html" >"$tmp/out" 2>&1
+ok "a review without context builds, with one notice" '[ $? -eq 0 ] && [ "$(grep -c "^NO CONTEXT" "$tmp/out")" = 1 ]'
+ok "and the notice is the last line" '[ "$(tail -1 "$tmp/out")" = "NO CONTEXT: this review has no start.problem, start.proposal and about. A new review is not published without them." ]'
+node "$b" markdown "$ex" -o "$tmp/none.md" >"$tmp/out" 2>/dev/null
+ok "markdown without context prints the notice too, on stdout" '[ $? -eq 0 ] && [ "$(grep -c "^NO CONTEXT" "$tmp/out")" = 1 ] && ! grep -q "NO CONTEXT" "$tmp/none.md"'
+node "$b" markdown "$full" -o "$tmp/ctx.md" >"$tmp/out" 2>&1
+ok "markdown with context prints none" '[ $? -eq 0 ] && ! grep -q "NO CONTEXT" "$tmp/out"'
+refuses(){ # what, jq edit of the full example, the message
+  local want="$3"; jq "$2" "$full" >"$tmp/rf.json"; rm -f "$tmp/rf.html"; node "$b" build "$tmp/rf.json" -o "$tmp/rf.html" >"$tmp/err" 2>&1
+  ok "refused: $1" '[ $? -eq 1 ] && [ ! -e "$tmp/rf.html" ] && grep -qF -- "$want" "$tmp/err"'; }
+refuses "no problem" 'del(.start.problem)' 'start.problem: text, at most 600 characters'
+refuses "a blank problem" '.start.problem="  "' 'start.problem: text, at most 600 characters'
+refuses "a problem that is not text" '.start.problem=["x"]' 'start.problem: text, at most 600 characters'
+refuses "a long problem" '.start.problem=("x"*601)' 'start.problem: text, at most 600 characters'
+refuses "no proposal" 'del(.start.proposal)' 'start.proposal: one to eight parts'
+refuses "an empty proposal" '.start.proposal=[]' 'start.proposal: one to eight parts'
+refuses "nine parts" '.start.proposal=[range(9)|{name:"P\(.)",text:"t"}]' 'start.proposal: one to eight parts'
+refuses "a part that is not an object" '.start.proposal[0]=null' 'name, at most 40 characters'
+refuses "a blank name" '.start.proposal[0].name=" "' 'name, at most 40 characters'
+refuses "two parts with one name, in other letters" '.start.proposal[1].name="posting STOCK"' 'start.proposal: two parts share the name'
+refuses "two parts with one name, but for spaces" '.start.proposal[1].name=" Posting stock "' 'start.proposal: two parts share the name'
+refuses "a long name" '.start.proposal[0].name=("n"*41)' 'name, at most 40 characters'
+refuses "a long text" '.start.proposal[0].text=("t"*301)' 'text, at most 300 characters'
+refuses "a part with no text" 'del(.start.proposal[0].text)' 'text, at most 300 characters'
+refuses "a card with no about" 'del(.groups[0].cards[0].about)' 'card C1: about'
+refuses "an empty about" '.groups[0].cards[0].about=[]' 'card C1: about'
+refuses "an about that is not a list" '.groups[0].cards[0].about="Rollout"' 'card C1: about'
+refuses "a name not in the proposal" '.groups[0].cards[0].about=["Elsewhere"]' 'card C1: about names "Elsewhere", which is not in start.proposal'
+refuses "a name in other letters" '.groups[0].cards[0].about=["rollout"]' 'card C1: about names "rollout", which is not in start.proposal'
+refuses "a name every object has" '.groups[0].cards[0].about=["constructor"]' 'card C1: about names "constructor", which is not in start.proposal'
+refuses "a name twice" '.groups[0].cards[0].about=["Rollout","Rollout"]' 'card C1: about names "Rollout" twice'
+refuses "about with no start" 'del(.start)' 'start.problem: text, at most 600 characters'
+refuses "a problem alone" 'del(.start.proposal) | del(.groups[].cards[].about)' 'start.proposal: one to eight parts'
+refuses "a proposal alone" 'del(.start.problem) | del(.groups[].cards[].about)' 'start.problem: text, at most 600 characters'
+refuses "about on one card alone" 'del(.start) | del(.groups[1].cards[0].about)' 'card D1: about'
+refuses "no what" 'del(.start.what)' 'start.what: '
+refuses "a start that is a list" '.start=[]' 'start: an object'
+refuses "markup in the problem" '.start.problem="<b>x</b>"' 'found an HTML tag'
+jq '.start.problem=("x"*600) | .start.proposal[0].text=("t"*300) | .start.proposal[0].name=("n"*40) | .start.proposal += [range(6)|{name:"P\(.)",text:"t"}] | .groups[0].cards[0].about=[("n"*40),"P5"]' "$full" >"$tmp/mx.json"
+ok "the exact limits pass" 'node "$b" build "$tmp/mx.json" -o "$tmp/mx.html" >/dev/null 2>&1'
+jq '.start={what:"What this is."}' "$ex" >"$tmp/w.json"
+ok "start with only what still builds" 'node "$b" build "$tmp/w.json" -o "$tmp/w.html" >/dev/null 2>&1'
+ok "every command checks them: round refuses a partial review too" 'jq "del(.start.problem)" "$full" >"$tmp/rd.json"; ! node "$b" round "$tmp/rd.json" "$tmp/a" >"$tmp/err" 2>&1 && grep -qF "start.problem: text" "$tmp/err"'
 
 [ "$bad" = 0 ] && echo "design-review ok" || exit 1

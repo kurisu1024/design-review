@@ -126,6 +126,7 @@ function check(d, base) {
       need(c.rev == null || (Number.isInteger(c.rev) && c.rev >= 1), `${w}: rev is a whole number from 1`);
     }
   }
+  checkContext(d, need);
   if (d.screens != null) checkScreens(d.screens, ids, base, need);
   const answerable = (d.groups || []).reduce((n, g) => n + (Array.isArray(g?.cards) ? g.cards.length : 0), 0) + (Array.isArray(d.screens?.items) ? d.screens.items.length : 0);
   need(answerable <= ANSWERS_MAX, `cards and screens: at most ${ANSWERS_MAX}, because the Google path keeps 200 answers`);
@@ -148,6 +149,41 @@ function checkParts(d, need) {
     need(line == null || (typeof line === 'string' && line.length <= PART_LINE_MAX), `parts.${name}.line: plain text, at most ${PART_LINE_MAX} characters`);
   }
   need(!(d.reviewers || []).length || !(d.reviewers || []).every((r) => screensOnly(d, r)), 'parts: nobody counts; at least one reviewer must be asked for "all"');
+}
+
+// What a reviewer reads before the questions: the problem, the proposal in named parts, and on each card the parts it
+// is about. All or none: a review with any of them has all of them, on every card. One with none is from before them.
+const PROBLEM_MAX = 600, PARTS_MAX = 8, NAME_MAX = 40, TEXT_MAX = 300;
+const hasContext = (d) => !!d.start?.problem;
+function checkContext(d, need) {
+  const start = d.start && typeof d.start === 'object' ? d.start : {};
+  const cards = (Array.isArray(d.groups) ? d.groups : []).flatMap((g) => (Array.isArray(g?.cards) ? g.cards : []));
+  if (start.problem == null && start.proposal == null && cards.every((c) => c?.about == null)) return;
+  const filled = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length <= max;
+  need(filled(start.problem, PROBLEM_MAX), `start.problem: text, at most ${PROBLEM_MAX} characters: who has the problem, and what they can't do today`);
+  const parts = Array.isArray(start.proposal) ? start.proposal : [];
+  need(parts.length >= 1 && parts.length <= PARTS_MAX, 'start.proposal: one to eight parts, each {"name", "text"}');
+  const keys = new Set(), names = new Set();
+  parts.forEach((x, i) => {
+    const w = `start.proposal[${i}]`;
+    need(filled(x?.text, TEXT_MAX), `${w}: text, at most ${TEXT_MAX} characters`);
+    if (!filled(x?.name, NAME_MAX)) return need(false, `${w}: name, at most ${NAME_MAX} characters`);
+    const key = x.name.trim().toLowerCase();
+    need(!keys.has(key), `start.proposal: two parts share the name "${x.name.trim()}"`);
+    keys.add(key); names.add(x.name);
+  });
+  for (const c of cards) {
+    const w = `card ${c?.id || '(no id)'}: about`;
+    if (!Array.isArray(c?.about) || !c.about.length) { need(false, `${w}: the proposal parts this card is about, one or more names from start.proposal`); continue; }
+    const used = new Set();
+    for (const n of c.about) {
+      need(names.has(n), `${w} names ${JSON.stringify(n)}, which is not in start.proposal`);
+      need(!used.has(n), `${w} names ${JSON.stringify(n)} twice`); used.add(n);
+    }
+  }
+}
+function noContext(d) {
+  if (!hasContext(d)) console.log('NO CONTEXT: this review has no start.problem, start.proposal and about. A new review is not published without them.');
 }
 
 // A screen takes a note, never a pick. Its note is stored in the reviewer's answers under the screen's id, so screen ids
@@ -244,6 +280,7 @@ function build(a) {
   }
   // The same on every publish: leaving capabilities out of a republish keeps the ones the page had, comments included.
   console.log('Publish with capabilities {"db": {}, "user": {}}.');
+  noContext(d);
 }
 
 // ---- markdown (the issue comment) ----
@@ -296,6 +333,7 @@ function markdown(a) {
   console.log(`Wrote ${a.o} (${body.length} characters).`);
   for (const f of files) console.log(`Wrote ${f} (${statSync(f).size} bytes): post it as its own comment, after the main one.`);
   for (const f of [a.o, ...files]) if (statSync(f).size > 64000) console.log(`WARNING: ${basename(f)} is over GitHub's 65,536 character comment limit. Split it or link the page instead.`);
+  noContext(d);
 }
 
 // ---- round ----

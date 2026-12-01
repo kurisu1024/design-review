@@ -7,6 +7,8 @@ set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 b="$PWD/skills/design-review/page/build.mjs"; ex="$PWD/skills/design-review/page/review.example.json"; pg="$PWD/skills/design-review/page"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+# The tests run on the example without the problem, the proposal and what each card is about. $full has them.
+jq 'del(.start) | del(.groups[].cards[].about)' skills/design-review/page/review.example.json >"$tmp/ex.json"; full="$PWD/skills/design-review/page/review.example.json"; ex="$tmp/ex.json"
 bad=0
 ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
 script_of(){ node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8").match(/<script>([\s\S]*?)<\/script>/);if(!s)process.exit(1);process.stdout.write(s[1])' "$1"; }
