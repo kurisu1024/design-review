@@ -148,6 +148,10 @@ function load(docs, storage, page, hash, noStore, opts) {
     shown(id) { const r = radios(id).filter((x) => x.checked)[0]; return { pick: r ? r.value : '', note: note(id).value }; },
     submit() { btn.listeners.click.forEach((f) => f({ target: btn, preventDefault() {} })); },
     submitGh() { gh.listeners.click.forEach((f) => f({ target: gh, preventDefault() {} })); },
+    copy() { const c = bar.find((e) => e.tagName === 'BUTTON' && /\bcopy\b/.test(e.className))[0]; c.listeners.click.forEach((f) => f({ target: c, preventDefault() {} })); },
+    copyEl: () => bar.find((e) => e.tagName === 'BUTTON' && /\bcopy\b/.test(e.className))[0],
+    // The GitHub button on Start, shown there in place of the bar's on a phone.
+    ghStart: () => { const p = app.find((e) => /\bgh-start\b/.test(e.className))[0]; return p && { shown: !p.hidden, on: isOn(p.children[0]) }; },
     // A key pressed with the focus on target (none: the page itself). Says whether the page took it.
     docKey(k, target, mods) {
       const e = Object.assign({ key: k, target: target || document.body, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }, mods || {});
@@ -489,10 +493,15 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     let race = true;
     // Another browser's write lands just after this one's and does not hold C1.
     const afterSet = (id, hear) => { if (!race) return; race = false; setTimeout(() => { docs[id] = JSON.parse(JSON.stringify(raced)); hear(); }, 1); };
-    const p = load(docs, asWho(PLAIN, 'Sam'), PLAIN, '', false, { afterSet }); await tick();
+    const kept = asWho(PLAIN, 'Sam'), p = load(docs, kept, PLAIN, '', false, { afterSet, clipboard: true }); await tick();
     p.pick('C1', 'Accept'); p.submit(); await tick(); await tick();
     assert.deepStrictEqual(strip(docs.sam.answers), { D1: a('', 'from another browser') }, 'the store lost C1');
-    assert.deepStrictEqual(p.sendState(), { label: 'Send again', on: true, line: 'The saved copy is different from yours. Press Send again.' });
+    const differs = { label: 'Send again', on: true, line: 'The saved copy is different from yours. Press Send again.' };
+    assert.deepStrictEqual(p.sendState(), differs);
+    p.copy(); await tick();
+    assert.deepStrictEqual(p.sendState(), differs, 'a warning is never hidden by what the last press said');
+    const again = load(docs, kept, PLAIN); await tick();
+    assert.deepStrictEqual(again.sendState(), differs, 'after a reload: sent to the store and not there is different, never waiting');
     p.submit(); await tick(); await tick();
     assert.deepStrictEqual(strip(docs.sam.answers), { C1: a('Accept', ''), D1: a('', 'from another browser') });
     assert.deepStrictEqual(p.sendState(), { label: 'Nothing to send yet', on: false, line: 'Saved' });
@@ -526,6 +535,35 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.deepStrictEqual([live.submitEl().hidden, live.sendState('gh').label, live.sendState('gh').on], [false, 'Submit on GitHub', false], 'off with Submit');
     live.pick('C1', 'Accept'); await tick();
     assert.deepStrictEqual([live.sendState().label, live.sendState('gh').label, live.sendState('gh').on], ['Submit 1 change', 'Submit on GitHub', true]);
+  });
+  await check('a note from the last press shows when no warning applies', async () => {
+    const p = load({}, asWho(PLAIN, 'Sam'), PLAIN, '', false, { clipboard: true }); await tick();
+    p.pick('C1', 'Accept'); await tick();
+    p.copy(); await tick();
+    assert.strictEqual(p.sendState().line, 'Copied.');
+  });
+  await check('sent on GitHub from a store page: after a reload it still waits to appear', async () => {
+    const kept = asWho(GITHUB, 'Sam'), p = load({}, kept, GITHUB, '', false, { clipboard: true }); await tick();
+    p.pick('C1', 'Accept'); await tick();
+    p.submitGh(); await tick();
+    const again = load({}, kept, GITHUB); await tick();
+    assert.deepStrictEqual(again.sendState(), { label: 'Send again', on: true, line: 'Sent. Waiting to appear' });
+  });
+  await check('with no way to send, an answer marked sent is still one to copy', async () => {
+    const id = JSON.parse(PLAIN.DATA).id, e = { pick: 'Accept', note: '', rev: 1, t: T + 9, u: true, s: T + 9 };
+    const p = load({}, { ['design-review:' + id]: JSON.stringify({ who: 'Sam', drafts: { sam: { C1: e } } }) }, PLAIN, '', true); await tick();
+    assert.deepStrictEqual([p.copyEl().long, p.copyEl().disabled], ['Copy 1 change', false]);
+  });
+  // R21: the second way to send, Submit on GitHub, also shows on Start, where a phone shows it in place of the bar's.
+  await check('a second GitHub button is also on Start, on and off with Submit; none there when GitHub is the way to send', async () => {
+    const p = load({}, asWho(GITHUB, 'Sam'), GITHUB); await tick();
+    assert.deepStrictEqual(p.ghStart(), { shown: true, on: false });
+    assert.ok(/\bsecond\b/.test(p.gh.className), 'the bar\'s is marked second');
+    p.pick('C1', 'Accept'); await tick();
+    assert.deepStrictEqual(p.ghStart(), { shown: true, on: true });
+    const q = load({}, asWho(GITHUB, 'Sam'), GITHUB, '', true); await tick();
+    assert.deepStrictEqual([q.ghStart().shown, /\bsecond\b/.test(q.gh.className)], [false, false]);
+    assert.strictEqual(load({}, asWho(PLAIN, 'Sam')).ghStart(), undefined, 'a plain page has none');
   });
   // Previous and Next for the tab that is open.
   await check('Previous and Next: on Start Previous is off and Next opens the reviewer\'s own tab', async () => {

@@ -179,6 +179,7 @@ a.btn[aria-disabled="true"]{background:transparent;color:var(--text-2);border:2p
 /*}google*//*github{*/a.gh{display:inline-block;min-height:44px;font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer;text-decoration:none}
 a.gh[hidden]{display:none}
 a.gh[aria-disabled="true"]{background:transparent;color:var(--text-2);border:2px dashed var(--border-strong);cursor:default}
+.gh-start{display:none}
 /*}github*/#out{width:100%;min-height:160px;font-family:var(--mono);font-size:17px}
 /*screens{*/.shot-list{min-width:0}
 /* The Screens tab uses the window's width: from 1000 px its list and screen grow past the 1040 px column to the window
@@ -216,6 +217,9 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   .bar .long{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .bar .short{display:inline}
   .bar .arrow{font-size:24px;line-height:1}
+  /* Two rows of controls at most: a second way to send leaves the bar and shows on Start, in Send your answers. */
+  /*github{*/.bar a.gh.second{display:none}
+  .gh-start{display:block}/*}github*/
 }
 /* Printing shows every tab and leaves out the controls that only work on screen. */
 @media print{
@@ -247,7 +251,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // noStore: the last write to browser storage failed or was not kept, so a reload or a closed tab loses the answers.
   var noStore=false;
   // sentBy: per name, how this page last sent ('store', 'google' or 'github'). sentLog: per name, each entry as this
-  // page sent it. Both last until the page reloads. ALT: the other way to send, said when the Google link is too long.
+  // page sent it and how. Both last until the page reloads; each marked entry keeps how it was sent in browser storage
+  // (via). ALT: the other way to send, said when the Google link is too long.
   var sentBy={},sentLog={},ALT='Use Copy answers.';
   var local=(function(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){return {}}})();
   local.drafts=local.drafts||{}; local.who=local.who||'';
@@ -443,7 +448,10 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 
     // The text Copy answers copies stays on Start, where it can be read and selected.
     var an=section('answers','Send your answers');ui.how=el('p','prose');add(an,ui.how);
-    ui.out=document.createElement('textarea');ui.out.id='out';ui.out.readOnly=true;ui.out.setAttribute('aria-label','Summary of your answers');add(an,ui.out);start.appendChild(an);
+    ui.out=document.createElement('textarea');ui.out.id='out';ui.out.readOnly=true;ui.out.setAttribute('aria-label','Summary of your answers');add(an,ui.out);
+    // Where GitHub is a second way to send, a phone shows its button here rather than in the bar.
+    /*github{*/ui.ghStart=el('p','gh-start');ui.gh2=el('a','gh','Submit on GitHub');ui.gh2.target='_blank';ui.gh2.rel='noopener';ui.gh2.setAttribute('role','link');add(an,add(ui.ghStart,ui.gh2));/*}github*/
+    start.appendChild(an);
     tabs.forEach(function(x){placeIds(x.panel,x.name)});
     app.appendChild(buildBar())
   }
@@ -459,7 +467,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     ui.prev=setTwo(el('button','ghost barprev'),'Previous','\u2190','arrow');ui.next=setTwo(el('button','ghost barnext'),'Next','\u2192','arrow');ui.prev.type=ui.next.type='button';
     ui.prev.addEventListener('click',function(){stepNav(-1)});ui.next.addEventListener('click',function(){stepNav(1)});
     /*google{*/if(GOOGLE){ui.submit=el('a','btn submit','Submit answers');ui.submit.target='_blank';ui.submit.rel='noopener';ui.submit.setAttribute('role','link')}else{/*}google*/ui.submit=el('button','submit','Submit answers');ui.submit.type='button'/*google{*/}/*}google*/;
-    ui.copy=setTwo(el('button','ghost'),'Copy answers','Copy');ui.copy.type='button';
+    ui.copy=setTwo(el('button','ghost copy'),'Copy answers','Copy');ui.copy.type='button';
     /*github{*/ui.gh=el('a','gh','Submit on GitHub');ui.gh.target='_blank';ui.gh.rel='noopener';ui.gh.setAttribute('role','link');/*}github*/
     add(inner,add(whoBox,ui.as,ui.notYou),add(ui.text,ui.outsider,ui.line),add(nav,ui.prev,ui.next),add(send,ui.submit,/*github{*/ui.gh,/*}github*/ui.copy));bar.appendChild(inner);
     // The page keeps the bar's height in --bar-h, so its foot and a control scrolled into view stay clear of it. Not
@@ -535,10 +543,12 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function sentEntries(answers){var d=draft(),t=readTimes(answers),out={};
     IDS.forEach(function(id){if(mergeHas(d,id)&&(mergeHas(answers,id)||(t&&mergeHas(t.times,id))))out[id]=draftCopy(d[id])});return out}
   function markSentAs(name,sent,how){var log=sentLog[name]=sentLog[name]||{};sentBy[name]=how;
-    for(var id in sent)if(mergeHas(sent,id))log[id]=sent[id];if(remark(name))save()}
-  function remark(name){var d=local.drafts[name],log=sentLog[name],n=false,id,a;if(!d||!log)return false;
-    for(id in log){if(!mergeHas(log,id)||!mergeHas(d,id))continue;a=d[id];
-      if(draftUnsent(a)&&draftSame(a,log[id])&&(a.t||0)===(log[id].t||0)&&a.s!==(a.t>0?a.t:0)){d[id]=markSent({x:a}).x;n=true}}
+    for(var id in sent)if(mergeHas(sent,id))log[id]={e:sent[id],via:how};if(remark(name))save()}
+  // A marked entry keeps how it was sent (via), so after a reload one sent to the store that the saved copy lacks is
+  // still different, and one sent by Google or GitHub still waits to appear.
+  function remark(name){var d=local.drafts[name],log=sentLog[name],n=false,id,a,e;if(!d||!log)return false;
+    for(id in log){if(!mergeHas(log,id)||!mergeHas(d,id))continue;a=d[id];e=log[id].e;
+      if(draftUnsent(a)&&draftSame(a,e)&&(a.t||0)===(e.t||0)&&(a.s!==(a.t>0?a.t:0)||a.via!==log[id].via)){d[id]=markSent({x:a}).x;d[id].via=log[id].via;n=true}}
     return n}
   function savedOf(id){var sv=shared[id];return sv&&sv.answers&&typeof sv.answers==='object'?sv.answers:null}
   // A name was chosen in the dialog ('' for Just reading), through draft.js nameEvent's change: typing a name moves
@@ -585,10 +595,12 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function sendPath(){/*google{*/if(GOOGLE)return 'google';/*}google*/if(mode==='live')return 'store';/*github{*/if(ISSUE)return 'github';/*}github*/return 'copy'}
   // An off link has no address and says it is off.
   function anchorOn(a,on,href){a.off=!on;if(on){a.setAttribute('href',href);a.removeAttribute('aria-disabled')}else{a.removeAttribute('href');a.setAttribute('aria-disabled','true')}}
-  function paintSend(){var path=sendPath(),see=mode==='live'&&canAdopt,c=sendCounts(draft(),IDS,see?(savedOf(current)||{}):null),waiting=c.waiting,different=null,link=null,via=sentBy[current];
-    // Saved, or different, only after this page sent and then read the saved copy. After a store write, an answer sent
-    // that the saved copy does not hold is different. After Google or GitHub it may still be on its way.
-    if(see&&via){if(via==='store'&&path==='store'){different=waiting;waiting=0}else if(!waiting&&!c.changes)different=0}
+  function paintSend(){var path=sendPath(),see=mode==='live'&&canAdopt,d=draft(),saved=see?(savedOf(current)||{}):null,c=sendCounts(d,IDS,saved),link=null,stored={},id;
+    // After a read of the saved copy, an answer sent to the store that the copy does not hold is different. One sent
+    // by Google or GitHub may still be on its way. Saved only after this page sent, in this visit, and nothing is left.
+    for(id in d)if(mergeHas(d,id)&&d[id]&&d[id].via==='store')stored[id]=d[id];
+    var gone=see&&path==='store'?sendCounts(stored,IDS,saved).waiting:0,waiting=c.waiting-gone,different=gone||null;
+    if(!gone&&see&&sentBy[current]&&!waiting&&!c.changes)different=0;
     /*google{*/if(GOOGLE)link=linkState==='long'?'longnote':(linkState==='ok'||linkState==='preparing'||linkState==='toolong')?linkState:null;/*}google*/
     var st=submitState({path:path,named:!!current&&current===slug(who()),changes:c.changes,waiting:waiting,different:different,busy:saving,link:link,storageOk:!noStore,canSee:see,altHint:ALT});
     var main=path==='copy'?ui.copy:ui.submit;/*github{*/if(path==='github')main=ui.gh;/*}github*/
@@ -599,9 +611,12 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     if(ui.submit.tagName==='BUTTON')ui.submit.disabled=!st.on;
     /*google{*/if(GOOGLE)anchorOn(ui.submit,st.on,linkState==='ok'?linkUrl:'#');/*}google*/
     // The GitHub button, as a second way to send, keeps its name and is off with Submit.
-    /*github{*/if(main===ui.gh)setTwo(ui.gh,st.label,st.label);else setTwo(ui.gh,'Submit on GitHub','GitHub');anchorOn(ui.gh,st.on,ISSUE+'#new_comment_field');/*}github*/
-    // What the reviewer's last press did comes first, and a browser that keeps nothing is always said.
-    var line=savedNote?savedNote+(noStore?' This browser is not keeping your answers.':''):st.line;
+    // A second way to send, the GitHub button keeps its name, is on and off with Submit, and on a phone shows on Start.
+    /*github{*/var ghLabel=main===ui.gh?st.label:'Submit on GitHub';setTwo(ui.gh,ghLabel,ghLabel);ui.gh.classList.toggle('second',main!==ui.gh);ui.ghStart.hidden=main===ui.gh;
+    anchorOn(ui.gh,st.on,ISSUE+'#new_comment_field');anchorOn(ui.gh2,st.on,ISSUE+'#new_comment_field');/*}github*/
+    // A warning always shows: different, a browser keeping nothing, a link too long. What the last press did shows
+    // only when no warning applies.
+    var warn=different>0||noStore||link==='toolong'||link==='longnote',line=(!warn&&savedNote)||st.line;
     if(ui.line.textContent!==line)ui.line.textContent=line;ui.line.hidden=!line;ui.text.hidden=!line&&ui.outsider.hidden}
   // ---- Previous and Next in the bar, for the tab that is open. On Start, Next opens the reviewer's own tab and
   // Previous is off. On Decisions they step through the cards, and on Screens through the screens. One that turns off
@@ -771,7 +786,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // Every keystroke is kept in browser storage, so a reload (a republish too) restores the note being typed. Where the
   // browser keeps nothing, closing the page while anything is unsent asks first.
   window.addEventListener('beforeunload',function(e){if(!noStore||!anyUnsent())return;e.preventDefault();e.returnValue=''});
-/*github{*/  ui.gh.addEventListener('click',submitGithub);
+/*github{*/  ui.gh.addEventListener('click',submitGithub);ui.gh2.addEventListener('click',submitGithub);
 /*}github*/  ui.submit.addEventListener('click',/*google{*/GOOGLE?submitGoogle:/*}google*/submit);
   ui.copy.addEventListener('click',function(){
     function fallback(){showTab('start',true);ui.out.focus();ui.out.select();savedNote='Text selected in Send your answers. Press copy on your keyboard.';refresh()}

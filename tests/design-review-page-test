@@ -454,6 +454,9 @@ const rows = [
   ['no name, nothing', { named: false }, 'Nothing to send yet', false, ''],
   ['copy, 2 changes', { path: 'copy', changes: 2 }, 'Copy 2 changes', true, ''],
   ['copy, nothing', { path: 'copy' }, 'Nothing to copy yet', false, ''],
+  // With no way to send, an answer marked sent somewhere else is still unsaved here: it is one to copy.
+  ['copy, waiting counts as a change', { path: 'copy', waiting: 1 }, 'Copy 1 change', true, ''],
+  ['copy, changes and waiting', { path: 'copy', changes: 1, waiting: 2 }, 'Copy 3 changes', true, ''],
   ['a link state on a store page is ignored', { changes: 1, link: 'toolong', altHint: HINT }, 'Submit 1 change', true, '']
 ];
 rows.forEach(([name, o, label, on, line]) => check('submitState: ' + name, () => assert.deepStrictEqual(sub(o), { label, on, line })));
@@ -707,6 +710,17 @@ check('the page keeps the bar\'s height clear at its foot and when it scrolls to
   const body = ruleWith('body')[0], root = ruleWith('html')[0];
   assert.ok(/calc\(var\(--bar-h[^)]*\) \+ 16px\)/.test(prop(body, 'padding-block') || prop(body, 'padding-bottom') || ''), 'body: ' + body.body);
   assert.ok(root && /calc\(var\(--bar-h[^)]*\) \+ 16px\)/.test(prop(root, 'scroll-padding-bottom') || ''), 'html: ' + (root && root.body));
+});
+// R21: on a phone the bar holds two rows of controls. A second way to send (Submit on GitHub) leaves the bar there and
+// shows in Start's Send your answers instead.
+check('on a phone, a second GitHub button leaves the bar and shows on Start', () => {
+  const at = css.indexOf('@media (max-width:760px){'); assert.ok(at >= 0, 'no phone rule');
+  let depth = 0, j = css.indexOf('{', at);
+  do { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; } while (depth);
+  const P = rules(css.slice(css.indexOf('{', at) + 1, j - 1)), with_ = (x) => P.filter((r) => r.sel.split(',').map((y) => y.trim()).includes(x));
+  assert.ok(with_('.bar a.gh.second').some((r) => prop(r, 'display') === 'none'), 'the bar keeps it on a phone');
+  assert.ok(with_('.gh-start').some((r) => prop(r, 'display') === 'block'), 'Start does not show it on a phone');
+  assert.ok(ruleWith('.gh-start').some((r) => prop(r, 'display') === 'none'), 'Start shows it on a computer too');
 });
 check('the bar steps aside with display none', () => {
   assert.ok(ruleWith('.bar.away').some((r) => prop(r, 'display') === 'none'), 'no .bar.away rule');

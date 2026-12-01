@@ -59,7 +59,8 @@ function submitState(o) {
   var changes = o.changes > 0 ? o.changes : 0, waiting = o.waiting > 0 ? o.waiting : 0;
   var different = o.different > 0 ? o.different : 0, copy = o.path === 'copy', gh = o.path === 'github';
   var alt = typeof o.altHint === 'string' ? o.altHint : '';
-  if (copy) { waiting = 0; different = 0; }
+  // With no way to send, nothing sent elsewhere is known to be saved: it is one more to copy.
+  if (copy) { changes += waiting; waiting = 0; different = 0; }
   if (o.busy) return { label: 'Saving', on: true, line: '' };
   var label, line = '';
   if (changes) label = (copy ? 'Copy ' : 'Submit ') + submitPlural(changes, 'change') + (gh ? ' on GitHub' : '');
