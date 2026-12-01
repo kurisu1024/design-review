@@ -214,3 +214,13 @@ function picksHidden(d, people, docs) {
     return p.counts !== false && d.reviewers.indexOf(p.name) >= 0 && !hasSubmitted(cards, doc);
   });
 }
+
+/** Names in a sentence: Sam, Sam and Alex, or Sam, Alex and Kim. */
+function nameList(names) {
+  return names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+}
+
+/** What hidden picks wait for: Sam has submitted, Sam and Alex have both submitted, or Sam, Alex and Kim have all submitted. */
+function waitsFor(names) {
+  return nameList(names) + (names.length === 1 ? ' has' : names.length === 2 ? ' have both' : ' have all') + ' submitted';
+}

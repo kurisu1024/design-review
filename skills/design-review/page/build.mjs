@@ -2,7 +2,7 @@
 // Design review page tools. No dependencies. Every command reads the same review.json:
 //   node build.mjs build    <review.json> -o <page.html> [--addendum "Title=file.md"]... [--previous <folder of the last publish>] [--answers <answers dir>] [--aside <folder>]...
 //   node build.mjs markdown <review.json> -o <comment.md> [--mention @login] [--page-url <url>] [--addendum "Title=file.md"]...
-//   node build.mjs round    <review.json> <answers dir or .json> [-o <round.md>] [--round <n>]
+//   node build.mjs round    <review.json> <answers dir or .json> [-o <round.md>] [--round <n>] [--show]
 //   node build.mjs enter    <review.json> <pasted.txt> --name <First name> -o <reviewer.json> [--page <answers dir>]
 //   node build.mjs github   <review.json> <comments.json> -o <dir> [--page <answers dir>]
 //   node build.mjs invite   <review.json> --name <First name> --login <GitHub login>
@@ -25,7 +25,7 @@ const optValue = (o) => o.value || o.label;
 // The merge rule (merge.js), shared with the page and the Google script. SYS ids are kept for the page's own entries.
 const { readTimes, mergeRecord, mergeTimeOf } = new Function(readFileSync(join(here, 'merge.js'), 'utf8') + '\nreturn { readTimes: readTimes, mergeRecord: mergeRecord, mergeTimeOf: mergeTimeOf };')();
 // Each person's part and where a card stands (state.js), shared with the page.
-export const { partOf, cardState, hasSubmitted, picksHidden } = new Function(readFileSync(join(here, 'state.js'), 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, hasSubmitted: hasSubmitted, picksHidden: picksHidden };')();
+export const { partOf, cardState, hasSubmitted, picksHidden, waitsFor } = new Function(readFileSync(join(here, 'state.js'), 'utf8') + '\nreturn { partOf: partOf, cardState: cardState, hasSubmitted: hasSubmitted, picksHidden: picksHidden, waitsFor: waitsFor };')();
 // What a pin is (pins.js), shared with the page.
 const { isPin, pinRead, pinPlace } = new Function(readFileSync(join(here, 'merge.js'), 'utf8') + readFileSync(join(here, 'pins.js'), 'utf8') + '\nreturn { isPin: isPin, pinRead: pinRead, pinPlace: pinPlace };')();
 const PINS_ANSWERS_MAX = 159; // so two full browsers of one person, at least 20 pins each, fit in ANSWERS_MAX
@@ -50,6 +50,7 @@ function args(argv) {
     else if (a === '--mention') out.mention = argv[++i];
     else if (a === '--page-url') out.pageUrl = argv[++i];
     else if (a === '--previous') out.previous = argv[++i];
+    else if (a === '--show') out.show = true;
     else if (a === '--aside') out.aside.push(argv[++i]);
     else if (a === '--answers') out.answers = argv[++i];
     else if (a === '--round') out.round = argv[++i];
@@ -372,8 +373,9 @@ function build(a) {
   // context, the problem and the proposal on Start and the line on each card. guide, the rules a demo, pins, and new or
   // changed areas on a picture need. demo, the Mock-up tab. pins, spots and notes on steps and pictures. comments,
   // the Comments tab. remarks, the list of every comment, in that tab or in All notes. built, other people's answers.
+  // blind, hidden picks.
   let tpl2 = readFileSync(join(here, 'template.html'), 'utf8');
-  for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['owner', d.submitUrl || d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens], ['context', hasContext(d)], ['guide', d.demo || hasBoxes(d) || d.pins], ['demo', d.demo], ['pins', d.pins], ['comments', d.comments], ['remarks', d.pins || d.comments], ['built', d.built]]) tpl2 = part(tpl2, name, !!keep);
+  for (const [name, keep] of [['google', d.submitUrl], ['github', d.issueUrl], ['owner', d.submitUrl || d.issueUrl], ['designurl', d.designUrl], ['screens', d.screens], ['context', hasContext(d)], ['guide', d.demo || hasBoxes(d) || d.pins], ['demo', d.demo], ['pins', d.pins], ['comments', d.comments], ['remarks', d.pins || d.comments], ['built', d.built], ['blind', d.blind]]) tpl2 = part(tpl2, name, !!keep);
   tpl2 = tpl2.replace('/*__GITHUB_TEXT__*/', () => readFileSync(join(here, 'github-text.js'), 'utf8'));
   // Every page gets the merge rule, the draft (edit times, taking in the saved answers, joining tabs) and the tally.
   tpl2 = tpl2.replace('/*__MERGE_JS__*/', () => readFileSync(join(here, 'merge.js'), 'utf8'));
@@ -520,6 +522,7 @@ function markedSpots(d, base, people, docs) {
 }
 function round(a) {
   const d = load(a._[1]); check(d);
+  if (a.show && a.o) die('--show prints picks that are hidden, so it writes no file. Leave -o out.');
   const docs = readAnswers(a._[2]);
   // A person asked for the screens only does not count: no column, never waited on, their picks listed apart.
   const people = d.reviewers.map((n) => ({ slug: slug(n), name: n, counts: !screensOnly(d, n) }));
@@ -537,8 +540,18 @@ function round(a) {
   }
   const extra = people.filter((p) => p.extra).map((p) => p.name);
   const missing = d.reviewers.filter((r) => !docs[slug(r)]).map((r) => (screensOnly(d, r) ? `${r} (screens only)` : r));
-  const done = n.agreed === cards.length;
+  // Picks that are hidden (picksHidden in state.js) are in nothing this prints or writes, until --show.
+  const hidden = !a.show && picksHidden(d, people, docs);
+  const done = !hidden && n.agreed === cards.length;
   const out = [];
+  if (hidden) {
+    const decide = counting.filter((p) => d.reviewers.includes(p.name)), has = (p) => hasSubmitted(cards, docs[p.slug]);
+    out.push(`**Picks are hidden until ${waitsFor(decide.map((p) => p.name))}, or the review's owner shows them.**`, '');
+    out.push(`Submitted: ${people.filter(has).map((p) => `${p.name} (${docs[p.slug].submittedAt || 'no time recorded'}${docs[p.slug].enteredBy ? `, entered by ${docs[p.slug].enteredBy}` : ''})`).join(', ') || 'nobody yet'}.`);
+    if (decide.some((p) => !has(p))) out.push(`Not submitted yet: ${decide.filter((p) => !has(p)).map((p) => p.name).join(', ')}.`);
+    out.push('', mdTable({ columns: ['Card', 'Title', 'Status'], rows: cards.map((c) => { const left = counting.filter((p) => !docs[p.slug]?.answers?.[c.id]?.pick).map((p) => p.name); return [c.id, c.title, left.length ? `Waiting on ${left.join(', ')}` : 'Answered']; }) }), '');
+    open.length = 0;
+  } else {
   out.push(done ? `**All ${cards.length} cards are agreed.**` : `**${n.agreed} of ${cards.length} agreed, ${n.open} not agreed, ${n.waiting} waiting${waitingOn.size ? ` on ${[...waitingOn].join(', ')}` : ''}.**`, '');
   out.push(`Submitted: ${people.filter((p) => docs[p.slug]).map((p) => `${p.name} (${docs[p.slug].submittedAt || 'no time recorded'}${docs[p.slug].enteredBy ? `, entered by ${docs[p.slug].enteredBy}` : ''})`).join(', ') || 'nobody yet'}.`);
   if (missing.length) out.push(`Not submitted yet: ${missing.join(', ')}.`);
@@ -550,6 +563,7 @@ function round(a) {
     if (picked.length) out.push(`Not counted, asked for screens only: ${p.name} picked ${picked.join('; ')}.`);
   }
   out.push('', mdTable({ columns: ['Card', 'Title', ...counting.map((p) => p.name), 'Status'], rows }), '');
+  }
   if (d.comments === true) {
     const general = people.map((p) => [p.name, docs[p.slug]?.answers?.[GENERAL]?.note]).filter(([, n]) => typeof n === 'string' && n);
     if (general.length) out.push('### General comments', '', ...general.map(([name, n]) => `- **${name}:** ${oneLine(n)}`), '');
@@ -566,7 +580,7 @@ function round(a) {
   console.log(out.join('\n'));
   // The file is the comment for the issue: a heading, the tally, no RESULT line. Add your own checks under a note before posting.
   if (a.o) { writeFileSync(a.o, [`## Design review answers${a.round ? `, round ${a.round}` : ''}`, '', ...out].join('\n')); console.log(`Wrote ${a.o}`); }
-  console.log(`RESULT: ${done ? 'CONSENSUS' : 'OPEN'} agreed=${n.agreed} open=${n.open} waiting=${n.waiting} cards=${cards.length}`);
+  console.log(hidden ? `RESULT: OPEN hidden=1 cards=${cards.length}` : `RESULT: ${done ? 'CONSENSUS' : 'OPEN'} agreed=${n.agreed} open=${n.open} waiting=${n.waiting} cards=${cards.length}`);
 }
 
 // The checks a reviewer's answers pass before they are entered, from pasted text or a GitHub comment. `data` is the

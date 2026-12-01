@@ -286,4 +286,24 @@ console.log('ran');
 JS
 node "$tmp/hide.js" >"$tmp/hide.out" 2>&1; ok "who has submitted and when picks are hidden" '[ "$(cat "$tmp/hide.out")" = ran ] || { cat "$tmp/hide.out"; false; }'
 
+# round while picks are hidden
+jq '.blind=true' "$ex" >"$tmp/bl.json"; mkdir -p "$tmp/bl"; answers "$tmp/bl" "Keep as designed" "B: whatever" "" ""
+jq '.answers.F1={"pick":"","note":"x","rev":1} | .answers.C1.note="alex says"' "$tmp/bl/reviewers/alex.json" >"$tmp/x"; mv "$tmp/x" "$tmp/bl/reviewers/alex.json"
+node "$b" round "$tmp/bl.json" "$tmp/bl" -o "$tmp/bl.md" >"$tmp/bl.out" 2>&1
+ok "round hidden: RESULT has no counts" '[ "$(tail -1 "$tmp/bl.out")" = "RESULT: OPEN hidden=1 cards=2" ]'
+ok "round hidden: no pick, and no Not agreed" '! grep -qi "Keep as designed\|whatever\|agreed" "$tmp/bl.out" "$tmp/bl.md"'
+ok "round hidden: it says so, and who has submitted" 'grep -qF "Picks are hidden until Alex and Sam have both submitted, or the review'"'"'s owner shows them." "$tmp/bl.out" && grep -q "^Submitted: Alex (2026-01-01T10:00:00.000Z).$" "$tmp/bl.out" && grep -q "^Not submitted yet: Sam.$" "$tmp/bl.out"'
+ok "round hidden: each card says who has no pick on it" 'grep -q "^| C1 | .* | Waiting on Sam |$" "$tmp/bl.out"'
+ok "round hidden: the card notes are there" 'grep -qF -- "- **C1, Alex:** alex says" "$tmp/bl.out" && grep -qF -- "- **D1, Alex:** Behind a flag anyway." "$tmp/bl.out"'
+ok "round hidden: the file is the same" '[ "$(sed 1,2d "$tmp/bl.md")" = "$(sed "/^Wrote /d;/^RESULT/d" "$tmp/bl.out")" ]'
+node "$b" round "$ex" "$tmp/bl" >"$tmp/pl.out" 2>&1; node "$b" round "$tmp/bl.json" "$tmp/bl" --show >"$tmp/sh.out" 2>&1
+ok "round --show prints today's report" 'cmp -s "$tmp/pl.out" "$tmp/sh.out"'
+rm -f "$tmp/no.md"; ok "--show refuses to write a file" '! node "$b" round "$tmp/bl.json" "$tmp/bl" --show -o "$tmp/no.md" >"$tmp/out" 2>&1 && [ ! -e "$tmp/no.md" ] && grep -qF -- "--show prints picks that are hidden, so it writes no file." "$tmp/out"'
+answers "$tmp/bl" Accept "B: whatever" "Keep as designed" ""; node "$b" round "$ex" "$tmp/bl" -o "$tmp/a.md" >"$tmp/pl.out" 2>&1; node "$b" round "$tmp/bl.json" "$tmp/bl" -o "$tmp/a2.md" >"$tmp/sh.out" 2>&1
+ok "once everyone has submitted it is byte-identical to a review with no blind" 'cmp -s "$tmp/a.md" "$tmp/a2.md" && [ "$(sed "/^Wrote/d" "$tmp/pl.out")" = "$(sed "/^Wrote/d" "$tmp/sh.out")" ]'
+jq '.parts={"Sam":{"asks":"screens"}} | .screens={items:[{id:"F1",title:"A",image:"screens/F1.png"}]}' "$tmp/bl.json" >"$tmp/bl3.json"; answers "$tmp/bl" "" "" "Keep as designed" "x"; node "$b" round "$tmp/bl3.json" "$tmp/bl" >"$tmp/bl.out" 2>&1
+ok "round hidden: a screens-only person's picks are not listed either" '! grep -q "Keep as designed" "$tmp/bl.out" && grep -qF "Picks are hidden until Alex has submitted" "$tmp/bl.out"'
+node "$b" build "$ex" -o "$tmp/nb.html" >/dev/null 2>&1; ok "a page without blind carries none of it" '! grep -qE "blind\{|\}blind|are hidden until" "$tmp/nb.html"'
+jq '.reveal=true' "$tmp/bl.json" >"$tmp/rv.json"; node "$b" round "$tmp/rv.json" "$tmp/bl" >"$tmp/rv.out" 2>&1; node "$b" round "$ex" "$tmp/bl" >"$tmp/pl.out" 2>&1; ok "round revealed prints today's report" 'cmp -s "$tmp/rv.out" "$tmp/pl.out"'
+
 [ "$bad" = 0 ] && echo "design-review ok" || exit 1

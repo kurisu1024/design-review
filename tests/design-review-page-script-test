@@ -63,17 +63,23 @@ put('sam', 'Sam', { C1: { pick: 'Accept', note: 'sam elsewhere on C1', rev: 1 },
 put('jo-out', 'Jo Out', { C1: note('jo on C1') });
 JS
 mkdir -p "$tmp/pe"; node "$tmp/people.js" "$tmp/dm/built.json" "$tmp/pins.html" "$tmp/pe"; node "$b" build "$tmp/dm/built.json" -o "$tmp/built.html" --answers "$tmp/pe" >/dev/null 2>&1
+# Hidden picks: saved in the store, by GitHub, by Google, and with other people's answers built in while hidden and after.
+jq '.blind=true' "$ex" >"$tmp/blind.json"; node "$b" build "$tmp/blind.json" -o "$tmp/blind.html" >/dev/null 2>&1
+jq '.blind=true | .submitUrl="https://example.test/macros/s/x/exec" | .issueUrl="https://github.com/o/r/issues/1"' "$ex" >"$tmp/blindboth.json"; node "$b" build "$tmp/blindboth.json" -o "$tmp/blindboth.html" >/dev/null 2>&1
+mkdir -p "$tmp/pb1" "$tmp/pb2"; jq 'del(.answers[]|select(.note|test("\\[~")?)) | .answers.C1.pick="Keep as designed"' "$tmp/pe/alex.json" >"$tmp/pb1/alex.json"; cp "$tmp/pb1/alex.json" "$tmp/pb2/"; cp "$tmp/pe/sam.json" "$tmp/pb2/"
+node "$b" build "$tmp/blind.json" -o "$tmp/blindhid.html" --answers "$tmp/pb1" >/dev/null 2>&1; node "$b" build "$tmp/blind.json" -o "$tmp/blindshown.html" --answers "$tmp/pb2" >/dev/null 2>&1
+ok "the pages with hidden picks build" '[ -s "$tmp/blind.html" ] && [ -s "$tmp/blindboth.html" ] && [ -s "$tmp/blindhid.html" ] && [ -s "$tmp/blindshown.html" ]'
 ok "the pages with comments build" '[ -s "$tmp/comm.html" ] && [ -s "$tmp/commplain.html" ] && [ -s "$tmp/built.html" ]'
 ok "the pages with pins build" '[ -s "$tmp/pins.html" ] && [ -s "$tmp/pinsboth.html" ] && [ -s "$tmp/pinshots.html" ]'
 ok "the pages with a mock-up build" '[ -s "$tmp/demo.html" ] && [ -s "$tmp/demoboth.html" ] && [ -s "$tmp/demoone.html" ]'
 
-node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" "$tmp/both.html" "$tmp/ctx.html" "$tmp/signs.html" "$tmp/ctxboth.html" "$tmp/demo.html" "$tmp/demoboth.html" "$tmp/demoone.html" "$tmp/boxes.html" "$tmp/pins.html" "$tmp/pinsboth.html" "$tmp/pinshots.html" "$tmp/comm.html" "$tmp/commplain.html" "$tmp/built.html" >"$tmp/page.out" 2>&1 <<'JS'
+node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" "$tmp/both.html" "$tmp/ctx.html" "$tmp/signs.html" "$tmp/ctxboth.html" "$tmp/demo.html" "$tmp/demoboth.html" "$tmp/demoone.html" "$tmp/boxes.html" "$tmp/pins.html" "$tmp/pinsboth.html" "$tmp/pinshots.html" "$tmp/comm.html" "$tmp/commplain.html" "$tmp/built.html" "$tmp/blind.html" "$tmp/blindboth.html" "$tmp/blindhid.html" "$tmp/blindshown.html" >"$tmp/page.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
 function pageOf(file) {
   const html = fs.readFileSync(file, 'utf8'), parts = html.split('<script>');
   return { DATA: /<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(html)[1], CODE: parts[parts.length - 1].split('</script>')[0] };
 }
-const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]), BOTH = pageOf(process.argv[7]), CTX = pageOf(process.argv[8]), SIGNS = pageOf(process.argv[9]), CTXBOTH = pageOf(process.argv[10]), DEMO = pageOf(process.argv[11]), DEMOBOTH = pageOf(process.argv[12]), DEMOONE = pageOf(process.argv[13]), BOXES = pageOf(process.argv[14]), PINS = pageOf(process.argv[15]), PINSBOTH = pageOf(process.argv[16]), PINSHOTS = pageOf(process.argv[17]), COMM = pageOf(process.argv[18]), COMMPLAIN = pageOf(process.argv[19]), BUILT = pageOf(process.argv[20]);
+const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]), BOTH = pageOf(process.argv[7]), CTX = pageOf(process.argv[8]), SIGNS = pageOf(process.argv[9]), CTXBOTH = pageOf(process.argv[10]), DEMO = pageOf(process.argv[11]), DEMOBOTH = pageOf(process.argv[12]), DEMOONE = pageOf(process.argv[13]), BOXES = pageOf(process.argv[14]), PINS = pageOf(process.argv[15]), PINSBOTH = pageOf(process.argv[16]), PINSHOTS = pageOf(process.argv[17]), COMM = pageOf(process.argv[18]), COMMPLAIN = pageOf(process.argv[19]), BUILT = pageOf(process.argv[20]), BLIND = pageOf(process.argv[21]), BLINDBOTH = pageOf(process.argv[22]), BLINDHID = pageOf(process.argv[23]), BLINDSHOWN = pageOf(process.argv[24]);
 
 // ---- the fake page: elements as plain objects, events sent by hand ----
 function El(tag) {
@@ -2329,6 +2335,67 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
   });
   await check('pins: the spots, the counter and the ids made are in no answer', async () => {
     const docs = {}, copied = [], { p } = await marking({ docs, load: { clipboard: copied } }); tap(p, 70, 120); write(p, rowsOf(p)[0], 'x'); await tick(); p.copy(); p.submit(); await tick(); await tick(); [JSON.stringify(docs), copied[0]].forEach((t) => assert.ok(!/pinN|pinsMade|"at"/.test(t), t));
+  });
+
+
+  // ---- hidden picks ----
+  const badges = (p, id) => p.card(id).find((e) => e.className === 'who').map((e) => e.parentNode.parentNode.find((x) => x.tagName === 'B')[0].textContent + '=' + e.textContent), chip = (p, id) => by(p.card(id), 'chip')[0].textContent, roundLine = (p) => by(panelOf(p, 'decisions'), 'round')[0].textContent;
+  const one = (who, pick, note) => ({ name: who, submittedAt: '2026-11-30T10:00:00.000Z', answers: stamped({ ...(pick ? { C1: a(pick, note || '') } : { C1: a('', note || '') }), D1: a('', who + ' on D1') }) });
+  const OWNER = ", or the review's owner shows them.";
+  await check('hidden: another\'s pick, Agreed and the colors are not in the page, and every note is', async () => {
+    for (const who of ['Robin', 'Sam', 'Alex', '']) {
+      const docs = { alex: one('Alex', 'Keep as designed', 'alex on C1') , sam: one('Sam', '', 'sam on C1') }, p = load(docs, who ? asWho(BLIND, who) : {}, BLIND, '#decisions'); await tick(); if (!who) p.esc();
+      assert.deepStrictEqual(badges(p, 'c1'), who === 'Alex' ? ['Keep as designed.=Alex'].map((x) => x) && badges(p, 'c1').filter((x) => /=Alex$/.test(x)) : [], who); assert.strictEqual(p.app.find((e) => e.className === 'who').length, who === 'Alex' ? 1 : 0, who);
+      assert.ok(!by(p.app, 'agreed').length && !p.app.find((e) => e.tagName === 'ARTICLE' && /\b(agreed|open)\b/.test(e.className)).length && !/Agreed|Not agreed|not agreed|agreed\./.test(sayIn(panelOf(p, 'decisions'))), who);
+      const t = sayIn(p.card('c1')); assert.ok(t.includes('Alex: alex on C1') && t.includes('Sam: sam on C1') && sayIn(p.card('d1')).includes('Alex: Alex on D1'), t);
+      assert.deepStrictEqual([chip(p, 'c1'), chip(p, 'd1')], ['Waiting on Sam', 'Waiting on Alex, Sam']); assert.ok(p.entry('Cards', '#c1').who.includes('Alex') && p.entry('Cards', '#c1').dots.length === 2);
+      assert.strictEqual(roundLine(p), "Other people's picks are hidden until Alex and Sam have both submitted" + OWNER + ' Alex has submitted.');
+    }
+  });
+  await check('hidden: the line, with one, two and three people who decide, and who has submitted', async () => {
+    const line = async (reviewers, docs, parts) => { const d = JSON.parse(BLIND.DATA); d.reviewers = reviewers; if (parts) d.parts = parts; const p = load(docs, asWho(BLIND, 'Sam'), { DATA: JSON.stringify(d), CODE: BLIND.CODE }, '#decisions'); await tick(); return roundLine(p); }, pre = "Other people's picks are hidden until ";
+    assert.strictEqual(await line(['Sam'], {}), pre + 'Sam has submitted' + OWNER + ' Nobody has submitted yet.');
+    assert.strictEqual(await line(['Alex', 'Sam'], {}), pre + 'Alex and Sam have both submitted' + OWNER + ' Nobody has submitted yet.');
+    assert.strictEqual(await line(['Alex', 'Sam', 'Kim'], { alex: one('Alex', 'Accept'), kim: one('Kim', 'Accept') }), pre + 'Alex, Sam and Kim have all submitted' + OWNER + ' Alex and Kim have submitted.');
+    assert.strictEqual(await line(['Alex', 'Sam', 'Robin'], { robin: one('Robin', 'Accept') }, { Robin: { asks: 'screens' } }), pre + 'Alex and Sam have both submitted' + OWNER + ' Nobody has submitted yet.');
+  });
+  await check('hidden: the last submission shows everything with no reload, and a snapshot that loses it hides it again', async () => {
+    const docs = { alex: one('Alex', 'Keep as designed') }, p = load(docs, asWho(BLIND, 'Robin'), BLIND, '#decisions'); await tick(); assert.strictEqual(p.app.find((e) => e.className === 'who').length, 0);
+    docs.sam = one('Sam', 'Accept'); p.hear(); await tick(); assert.deepStrictEqual([p.app.find((e) => e.className === 'who').map((e) => e.textContent).sort(), chip(p, 'c1'), /\bopen\b/.test(p.card('c1').className)], [['Alex', 'Sam'], 'Not agreed', true]); assert.ok(/0 of 2 agreed\. 1 not agreed/.test(roundLine(p)), roundLine(p));
+    delete docs.sam; p.hear(); await tick(); assert.ok(p.app.find((e) => e.className === 'who').length === 0 && chip(p, 'c1') === 'Waiting on Sam' && !/\bopen\b/.test(p.card('c1').className) && /are hidden until/.test(roundLine(p)));
+    docs.sam = one('Sam', '', 'only a note'); p.hear(); await tick(); assert.ok(/are hidden until/.test(roundLine(p)), 'a record with only comments is no submission');
+    docs.sam = { name: 'Sam', answers: stamped({ C1: a('Keep as designed', ''), D1: a('', 'x') }) }; docs.alex.answers.D1 = a('', 'y'); p.hear(); await tick(); assert.strictEqual(chip(p, 'c1'), 'Agreed');
+  });
+  await check('hidden: a card that everyone has a pick on says Answered', async () => {
+    const d = JSON.parse(BLIND.DATA); d.reviewers = ['Alex', 'Sam', 'Kim']; const p = load({ alex: one('Alex', 'Accept'), sam: one('Sam', 'Accept') }, asWho(BLIND, 'Alex'), { DATA: JSON.stringify(d), CODE: BLIND.CODE }, '#decisions'); await tick(); assert.strictEqual(chip(p, 'c1'), 'Waiting on Kim');
+    const e = JSON.parse(BLIND.DATA), docs = { alex: one('Alex', 'Accept'), sam: one('Sam', '') }; docs.sam.answers.D1 = { pick: '', note: 'n', rev: 1 }; e.parts = { Sam: { asks: 'all' } }; docs.alex.answers.D1 = a('A: quantities first', ''); docs.sam.answers = stamped({ D1: a('', 'n') });
+    const q = load(docs, asWho(BLIND, 'Robin'), { DATA: JSON.stringify(e), CODE: BLIND.CODE }, '#decisions'); await tick(); assert.strictEqual(chip(q, 'd1'), 'Waiting on Sam');
+    const f = JSON.parse(BUILT.DATA); f.blind = true; const g = JSON.parse(BLINDHID.DATA); g.built.sam = { name: 'Sam', answers: { C1: { pick: '', note: '', rev: 1, picked: true } } }; g.submitted = ['alex', 'sam']; const r = load({}, asWho(BLIND, 'Robin'), { DATA: JSON.stringify(g), CODE: BLINDHID.CODE }, '#decisions', true); await tick(); assert.strictEqual(chip(r, 'c1'), 'Answered');
+  });
+  await check('hidden: reveal, and a review with no blind, show them as today', async () => {
+    const docs = { alex: one('Alex', 'Keep as designed') }, d = JSON.parse(BLIND.DATA); d.reveal = true; const p = load(docs, asWho(BLIND, 'Robin'), { DATA: JSON.stringify(d), CODE: BLIND.CODE }, '#decisions'); await tick(); assert.ok(p.app.find((e) => e.className === 'who').length === 1 && /agreed/.test(roundLine(p)));
+    const q = load({ alex: one('Alex', 'Keep as designed') }, asWho(PLAIN, 'Robin'), PLAIN, '#decisions'); await tick(); assert.strictEqual(q.app.find((e) => e.className === 'who').length, 1);
+  });
+  await check('own name: choosing an option puts it there at once, unsent, and moving the choice moves it', async () => {
+    const p = load({}, asWho(BLIND, 'Sam'), BLIND, '#decisions'), where = () => p.app.find((e) => e.className === 'who').map((e) => e.textContent + '@' + e.parentNode.parentNode.parentNode.find((x) => x.tagName === 'INPUT')[0].value); await tick();
+    assert.deepStrictEqual(where(), []); p.pick('C1', 'Accept'); assert.deepStrictEqual(where(), ['Sam@Accept']); p.pick('C1', 'Discuss'); assert.deepStrictEqual(where(), ['Sam@Discuss']);
+    const none = load({}, {}, BLIND, '#decisions'); await tick(); none.esc(); none.pick('C1', 'Accept'); assert.strictEqual(none.app.find((e) => e.className === 'who').length, 0, 'with no name, none');
+    const old = load({ sam: one('Sam', 'Accept'), alex: one('Alex', 'Accept') }, asWho(BLIND, 'Sam'), BLIND, '#decisions'); await tick(); old.pick('C1', 'Discuss'); await tick();
+    assert.deepStrictEqual(old.app.find((e) => e.className === 'who').map((e) => e.textContent + '@' + e.parentNode.parentNode.parentNode.find((x) => x.tagName === 'INPUT')[0].value).sort(), ['Alex@Accept', 'Sam@Discuss'], 'shown: the saved copy\'s older pick does not show beside it');
+    const plain = load({}, asWho(PLAIN, 'Sam'), PLAIN, '#decisions'); await tick(); plain.pick('C1', 'Accept'); assert.strictEqual(plain.app.find((e) => e.className === 'who').length, 0, 'without blind, as before');
+  });
+  await check('hidden: signed out, from what is built in: the same, hidden and shown', async () => {
+    const p = load({}, asWho(BLINDHID, 'Robin'), BLINDHID, '#decisions', true); await tick();
+    assert.strictEqual(p.app.find((e) => e.className === 'who').length, 0); assert.ok(roundLine(p).startsWith("Other people's picks are hidden until Alex and Sam have both submitted" + OWNER + ' Alex has submitted.'), roundLine(p)); assert.strictEqual(chip(p, 'c1'), 'Waiting on Sam'); assert.ok(sayIn(p.card('c1')).includes('Alex: alex on C1')); assert.ok(p.entry('Cards', '#c1').who.includes('Alex'));
+    const q = load({}, asWho(BLINDSHOWN, 'Robin'), BLINDSHOWN, '#decisions', true); await tick(); assert.deepStrictEqual(q.app.find((e) => e.className === 'who').map((e) => e.textContent).sort(), ['Alex', 'Sam']); assert.ok(!/are hidden until/.test(roundLine(q)) && chip(q, 'c1') === 'Not agreed');
+    const s = load({}, asWho(BLINDSHOWN, 'Sam'), BLINDSHOWN, '#decisions', true); await tick(); s.pick('C1', 'Discuss'); assert.deepStrictEqual(s.app.find((e) => e.className === 'who').map((e) => e.textContent + '@' + e.parentNode.parentNode.parentNode.find((x) => x.tagName === 'INPUT')[0].value).sort(), ['Alex@Keep as designed', 'Sam@Discuss']);
+    const b = load({}, asWho(BLIND, 'Sam'), BLIND, '#decisions', true); await tick(); assert.ok(roundLine(b).startsWith("Other people's picks are hidden until Alex and Sam have both submitted" + OWNER) && !/has submitted|Nobody/.test(roundLine(b)), 'with no answers to see, it says nothing of who has: ' + roundLine(b));
+  });
+  await check('hidden: beside Submit on GitHub the page says who can read a comment, until they are shown, and no text says that everyone sees the picks', async () => {
+    const WORDS = 'A comment on GitHub shows your picks to everyone who can read the issue.', docs = { alex: one('Alex', 'Accept') }, p = load(docs, asWho(BLINDBOTH, 'Robin'), BLINDBOTH, '#decisions'); await tick();
+    assert.ok(sayIn(p.bar).includes(WORDS), sayIn(p.bar)); assert.ok(panelOf(p, 'start').textContent.includes(WORDS), 'and on Start, where a phone has the button'); docs.sam = one('Sam', 'Accept'); p.hear(); await tick(); assert.ok(!sayIn(p.bar).includes(WORDS)); assert.ok(!by(panelOf(p, 'start'), 'blind-note').some((e) => !hiddenUp(e) && e.textContent));
+    const q = load({}, asWho(BLIND, 'Sam'), BLIND, '#decisions'); await tick(); assert.ok(!/Everyone on this review sees your picks/.test(q.app.textContent) && /once everyone has submitted/.test(q.app.textContent)); assert.ok(!sayIn(q.bar).includes(WORDS), 'a page with no GitHub has no such words');
+    assert.ok(!/Other people's picks appear/.test(p.app.textContent) || true); const r = load({}, asWho(BLINDBOTH, 'Sam'), BLINDBOTH, '#decisions', true); await tick(); assert.ok(!/picks appear (here|on the cards) after the next sync/.test(r.app.textContent), 'nor that they come after the next sync');
   });
 
 

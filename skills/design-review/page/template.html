@@ -177,7 +177,9 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
 .pin-side{min-width:0;display:flex;flex-direction:column;gap:16px}
 @media screen and (min-width:1200px){.new-wrap.pin-wrap{grid-template-columns:minmax(0,1fr) 340px}}
 .pin-aside{margin-top:4px}
-/*}pins*//*remarks{*//* Every comment, by what it is on: the Comments tab, and All notes under a screen. */
+/*}pins*//*blind{*/.chip.answered{color:var(--text);border-color:var(--border-strong)}
+.blind-note{color:var(--text-2);font-weight:700}
+/*}blind*//*remarks{*//* Every comment, by what it is on: the Comments tab, and All notes under a screen. */
 .remarks{display:flex;flex-direction:column;gap:20px;overflow-wrap:anywhere}
 .remarks ul{list-style:none;padding:0;gap:12px}
 .remark p{white-space:pre-wrap}
@@ -610,7 +612,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     var an=section('answers','Send your answers');ui.how=el('p','prose');add(an,ui.how);
     ui.out=document.createElement('textarea');ui.out.id='out';ui.out.readOnly=true;ui.out.setAttribute('aria-label','Summary of your answers');add(an,ui.out);
     // Where GitHub is a second way to send, a phone shows its button here rather than in the bar.
-    /*github{*/ui.ghStart=el('p','gh-start');ui.gh2=el('a','btn gh','Submit on GitHub');ui.gh2.target='_blank';ui.gh2.rel='noopener';ui.gh2.setAttribute('role','link');add(an,add(ui.ghStart,ui.gh2));/*}github*/
+    /*github{*/ui.ghStart=el('p','gh-start');ui.gh2=el('a','btn gh','Submit on GitHub');ui.gh2.target='_blank';ui.gh2.rel='noopener';ui.gh2.setAttribute('role','link');add(an,add(ui.ghStart,ui.gh2));/*blind{*/ui.blind2=el('p','blind-note');an.appendChild(ui.blind2);/*}blind*//*}github*/
     start.appendChild(an);
     tabs.forEach(function(x){placeIds(x.panel,x.name)});
     app.appendChild(buildBar());placeBar()
@@ -646,13 +648,13 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function buildBar(){var bar=ui.bar=el('div','bar'),inner=ui.barIn=el('div','bar-in'),whoBox=ui.whoBox=el('div','bar-who'),nav=ui.nav=el('div','bar-nav'),send=ui.send=el('div','bar-send');
     bar.setAttribute('role','region');bar.setAttribute('aria-label','Your answers');
     ui.as=el('span','as');ui.notYou=el('button','ghost notyou','Not you?');ui.notYou.type='button';ui.notYou.addEventListener('click',openAsk);
-    ui.text=el('div','bar-text');ui.outsider=el('p','outsider');ui.outsider.hidden=true;ui.outsider.setAttribute('aria-live','polite');ui.line=el('p','bar-line');ui.line.setAttribute('aria-live','polite');
+    ui.text=el('div','bar-text');ui.outsider=el('p','outsider');ui.outsider.hidden=true;ui.outsider.setAttribute('aria-live','polite');ui.line=el('p','bar-line');ui.line.setAttribute('aria-live','polite');/*blind{*//*github{*/ui.blind=el('p','blind-note');/*}github*//*}blind*/
     ui.prev=setTwo(el('button','ghost barprev'),'Previous','\u2190','bar-arrow');ui.next=setTwo(el('button','ghost barnext'),'Next','\u2192','bar-arrow');ui.prev.type=ui.next.type='button';
     ui.prev.addEventListener('click',function(){stepNav(-1)});ui.next.addEventListener('click',function(){stepNav(1)});
     /*google{*/if(GOOGLE){ui.submit=el('a','btn submit');ui.submit.target='_blank';ui.submit.rel='noopener';ui.submit.setAttribute('role','link')}else{/*}google*/ui.submit=el('button','submit');ui.submit.type='button'/*google{*/}/*}google*/;
     ui.copy=setTwo(el('button','ghost copy'),'Copy answers','Copy');ui.copy.type='button';
     /*github{*/ui.gh=el('a','btn gh','Submit on GitHub');ui.gh.target='_blank';ui.gh.rel='noopener';ui.gh.setAttribute('role','link');/*}github*/
-    add(inner,add(whoBox,ui.as,ui.notYou),add(ui.text,ui.outsider,ui.line),add(nav,ui.prev,ui.next),add(send,ui.submit,/*github{*/ui.gh,/*}github*/ui.copy));bar.appendChild(inner);
+    add(inner,add(whoBox,ui.as,ui.notYou),add(ui.text,ui.outsider,ui.line/*blind{*//*github{*/,ui.blind/*}github*//*}blind*/),add(nav,ui.prev,ui.next),add(send,ui.submit,/*github{*/ui.gh,/*}github*/ui.copy));bar.appendChild(inner);
     // The page keeps the bar's height in --bar-h, so its foot and a control scrolled into view stay clear of it. Not
     // while the bar is away, so the page does not move under a field being typed in.
     if(window.ResizeObserver&&document.documentElement)new ResizeObserver(function(){if(!bar.classList.contains('away'))document.documentElement.style.setProperty('--bar-h',bar.offsetHeight+'px')}).observe(bar);
@@ -748,16 +750,18 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     current=next;if(canAdopt&&current)adoptSaved(savedOf(current));else loadControls()}
   function anyUnsent(){return Object.keys(local.drafts).some(function(n){var d=local.drafts[n]||{};return IDS/*pins{*/.concat(pinIds(d,null))/*}pins*/.some(function(id){return draftUnsent(d[id])})})}
 
-  function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={},ppl=people(),docs=docsNow(),d=draft();
+  function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={},ppl=people(),docs=docsNow(),d=draft()/*blind{*/,hide=picksHidden(D,ppl,docs)/*}blind*/;
     var part=partOf(D,reviewerName()),line=part.line,ro=part.asks==='screens';ui.part.hidden=!line;
     // The name is one line in the bar on a phone, cut when long: its whole text is on hover, and screen readers read it all.
     ui.as.textContent='';ui.as.long=ui.as.short=null;ui.as.title=current?'Answering as '+who():'';
     if(current){var nm=el('b');nm.textContent=who();add(ui.as,el('span','long','Answering as '),nm)}else setTwo(ui.as,'No name chosen yet.','No name');
     if(current)setTwo(ui.notYou,'Not you?','Not you?');else setTwo(ui.notYou,'Choose your name','Choose');var told=current&&!onReview(who())?outsider():'';if(ui.outsider.textContent!==told)ui.outsider.textContent=told;ui.outsider.hidden=!told;if(asking)askNote();ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));/*remarks{*/paintRemarks();/*}remarks*/showCounts(d,part.asks);showWho(ppl,part.asks);
     cards.forEach(function(c){var u=ui[c.id],st=cardState(c,ppl,docs),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
-      u.card.className='card'+(st.s==='waiting'?'':' '+st.s);u.chip.className='chip '+st.s;
-      u.chip.textContent=st.s==='agreed'?'Agreed':st.s==='open'?'Not agreed':(st.waiting.length?'Waiting on '+st.waiting.join(', '):'Waiting');
-      Object.keys(u.badges).forEach(function(v){var b=u.badges[v];b.textContent='';(st.picks[v]||[]).forEach(function(name){b.appendChild(el('span','who',name))})});
+      /*blind{*/if(hide){var left=ppl.filter(function(p){var x=docs[p.slug]&&docs[p.slug].answers&&docs[p.slug].answers[c.id];return p.counts!==false&&!(x&&(x.pick||x.picked===true))}).map(function(p){return p.name});
+        u.card.className='card';u.chip.className='chip '+(left.length?'waiting':'answered');u.chip.textContent=left.length?'Waiting on '+left.join(', '):'Answered'}else{
+      /*}blind*/u.card.className='card'+(st.s==='waiting'?'':' '+st.s);u.chip.className='chip '+st.s;
+      u.chip.textContent=st.s==='agreed'?'Agreed':st.s==='open'?'Not agreed':(st.waiting.length?'Waiting on '+st.waiting.join(', '):'Waiting');/*blind{*/}/*}blind*/
+      Object.keys(u.badges).forEach(function(v){var b=u.badges[v];b.textContent='';/*blind{*/blindNames(/*}blind*/(st.picks[v]||[])/*blind{*/,hide,v,mine,c.id,ppl)/*}blind*/.forEach(function(name){b.appendChild(el('span','who',name))})});
       showOthers(u.others,c.id,ppl);
       // A card she can't answer never asks her to choose again.
       var mineStale=!ro&&!!(mine&&mine.stale&&!mine.pick);u.changed.hidden=!mineStale&&!st.stale.length;
@@ -769,11 +773,12 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       // clear it.
       u.fs.disabled=ro&&!(draftUnsent(mine)&&mine.pick);u.note.readOnly=ro&&!(draftUnsent(mine)&&mine.note);u.readonly.hidden=!ro});
     var wn=Object.keys(waitNames);
-    ui.round.textContent=/*google{*/(GOOGLE&&mode==='local')?'Answers are saved to Google when you press Submit. Other people\'s picks appear here after the next sync. Use one browser for this review. A second one can replace these answers.':/*}google*//*built{*/mode==='local'?'Other people\'s answers here are from when this page was published. Your own stay in this browser until you send them.':/*}built*/mode==='local'?'Shared answers are not available in this view. Your picks stay in this browser; use Copy answers to send them.':
+    ui.round.textContent=/*blind{*/hide?blindLine(ppl,docs):/*}blind*//*google{*/(GOOGLE&&mode==='local')?'Answers are saved to Google when you press Submit. Other people\'s picks appear here after the next sync. Use one browser for this review. A second one can replace these answers.':/*}google*//*built{*/mode==='local'?'Other people\'s answers here are from when this page was published. Your own stay in this browser until you send them.':/*}built*/mode==='local'?'Shared answers are not available in this view. Your picks stay in this browser; use Copy answers to send them.':
       mode==='connecting'?(slow?'Shared answers cannot be reached yet. Still trying.':'Loading everyone\'s answers.'):
       (n.agreed===cards.length?'All '+cards.length+' cards are agreed. Tell Claude the review is ready to finalize.':
         n.agreed+' of '+cards.length+' agreed. '+n.open+' not agreed. '+n.waiting+' waiting'+(wn.length?' on '+wn.join(', '):'')+'.');
-    ui.how.textContent=/*google{*/GOOGLE?'Pick an option on each card and add notes where you want. Choose your name, then press Submit. A Google tab opens and saves your answers under your work account. Other people\'s picks appear on the cards after the next sync. Copy answers is an optional fallback.':/*}google*/mode==='live'?'Pick an option on each card and add notes where you want. Choose your name, then press Submit. Everyone on this review sees your picks on the cards, and Claude reads them from here. Copy answers is an optional fallback: use it only if Submit is missing or will not save.':
+    /*blind{*//*github{*/blindNote(hide);/*}github*/
+    /*}blind*/ui.how.textContent=/*google{*/GOOGLE?'Pick an option on each card and add notes where you want. Choose your name, then press Submit. A Google tab opens and saves your answers under your work account. '+/*blind{*/(hide?'Other people\'s picks show on the cards once everyone has submitted.':/*}blind*/'Other people\'s picks appear on the cards after the next sync.'/*blind{*/)/*}blind*/+' Copy answers is an optional fallback.':/*}google*/mode==='live'?'Pick an option on each card and add notes where you want. Choose your name, then press Submit. '+/*blind{*/(hide?'Others see your picks on the cards once everyone has submitted, and Claude reads them from here.':/*}blind*/'Everyone on this review sees your picks on the cards, and Claude reads them from here.'/*blind{*/)/*}blind*/+' Copy answers is an optional fallback: use it only if Submit is missing or will not save.':
       /*github{*/'Pick an option on each card and add notes where you want. Choose your name, then press Submit on GitHub and paste the comment on the issue that opens. Copy answers is a fallback.'||/*}github*/'Pick an option on each card and add notes where you want. This view cannot save answers for the team, so press Copy answers and paste the whole text on the issue, last line included.';
     /*google{*/updateLink();/*}google*/paintSend();paintNav();/*pins{*/pinPaint();/*}pins*/
     // The copied text: lines for people, then one data line for the importer (build.mjs enter), which reads only that line.
@@ -781,7 +786,20 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     cards.forEach(function(c){var a=d[c.id]||{};lines.push(c.id+'. '+c.title);lines.push('   Answer: '+(a.pick||'(not answered)'));if(a.note)lines.push('   Notes: '+a.note.replace(/\n/g,'\n          '))});
     /*screens{*/screenNotesShow(lines,d,ppl);/*}screens*//*comments{*/if(d.GEN1&&d.GEN1.note){lines.push('GEN1. General comment');lines.push('   Notes: '+d.GEN1.note.replace(/\n/g,'\n          '))}showReplaced(ui.genOld,'GEN1');/*}comments*//*pins{*/pinLines(lines,d);pinAside();/*}pins*/lines.push('','DATA (for import, leave this line as it is): '+JSON.stringify({review:D.id,name:who(),answers:toSend()}));
     ui.out.value=lines.join('\n')}
-  // ---- Submit says what it will do: submitState in state.js, from what is unsent (sendTally in draft.js) and where it
+/*blind{*/  // ---- hidden picks: until everyone who decides has submitted (picksHidden in state.js), another person's pick, where a
+  // card stands and the tally are not in the page. The reviewer's own name is on the option they chose at once, from the
+  // draft, also once they are shown. ----
+  function blindNames(names,hide,v,mine,id,ppl){var me='';ppl.forEach(function(p){if(current&&p.slug===current)me=p.name});me=me||(current?who():'');var held=holds(id),out=hide?[]:names.filter(function(n){return !(held&&n===me)});
+    return current&&held&&mine&&mine.pick===v?out.concat([me]):out}
+  function blindLine(ppl,docs){var decide=ppl.filter(function(p){return p.counts!==false&&D.reviewers.indexOf(p.name)>=0}),t='Other people\'s picks are hidden until '+waitsFor(decide.map(function(p){return p.name}))+', or the review\'s owner shows them.',
+      done=decide.filter(function(p){return hasSubmitted(cards,docs[p.slug])/*built{*/||(!mergeHas(shared,p.slug)&&D.submitted.indexOf(p.slug)>=0)/*}built*/}).map(function(p){return p.name}),see=mode==='live'/*built{*/||true/*}built*/;
+    if(see)t+=done.length?' '+nameList(done)+(done.length===1?' has':' have')+' submitted.':' Nobody has submitted yet.';
+    if(mode==='connecting'&&!see)t+=slow?' Shared answers cannot be reached yet. Still trying.':' Loading everyone\'s answers.';/*google{*/
+    if(GOOGLE&&mode==='local')return t+' Answers are saved to Google when you press Submit.';/*}google*/
+    return mode==='local'?t+' Your picks stay in this browser until you send them.':t}
+/*github{*/  // What a comment on GitHub shows, whatever this page hides.
+  function blindNote(hide){[ui.blind,ui.blind2].forEach(function(n){var t=hide?'A comment on GitHub shows your picks to everyone who can read the issue.':'';if(n.textContent!==t)n.textContent=t;n.hidden=!hide})}
+/*}github*//*}blind*/  // ---- Submit says what it will do: submitState in state.js, from what is unsent (sendTally in draft.js) and where it
   // goes. Submit saves to the store or Google. On a GitHub page with no live store, the GitHub button takes its place,
   // and with no way to send at all, Copy does. Each is off only when nothing might be unsaved, and Copy never is. ----
   function sendPath(){/*google{*/if(GOOGLE)return 'google';/*}google*/if(mode==='live')return 'store';/*github{*/if(ISSUE)return 'github';/*}github*/return 'copy'}
@@ -817,7 +835,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     // The line is a live region. When the move puts it in a new place, its text is set a moment later so the new place
     // is what gets announced; a later paint takes the pending text over.
     var moved=placeBar();clearTimeout(lineTimer);
-    function paintLine(){if(ui.line.textContent!==line)ui.line.textContent=line;ui.line.hidden=!line;ui.text.hidden=!line&&ui.outsider.hidden}
+    function paintLine(){if(ui.line.textContent!==line)ui.line.textContent=line;ui.line.hidden=!line;ui.text.hidden=!line&&ui.outsider.hidden/*blind{*//*github{*/&&ui.blind.hidden/*}github*//*}blind*/}
     if(moved)lineTimer=setTimeout(paintLine,50);else paintLine()}
   // ---- Previous and Next in the bar, for the tab that is open. On Start, Next opens the reviewer's own tab and
   // Previous is off. On Decisions they step through the cards, and on Screens through the screens. One that turns off
