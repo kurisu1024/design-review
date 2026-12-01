@@ -369,18 +369,22 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function encode(obj){var json=JSON.stringify(obj);
     if(!window.CompressionStream)return Promise.resolve('z=0&d='+b64u(new TextEncoder().encode(json)));
     return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer().then(function(buf){return 'z=1&d='+b64u(new Uint8Array(buf))})}
-  var linkSeq=0,longIds=[];
-  // The link is cleared while the new one is made, so it can never send older answers than the ones on screen.
-  function updateLink(){if(!GOOGLE)return;var seq=++linkSeq,name=who();
-    if(!current||current!==slug(name)){linkState='noname';ui.submit.href='#';return}
+  var linkSeq=0,longIds=[],linkKey='';
+  // The link is cleared while a new one is made, so it can never send older answers than the ones on screen. When the
+  // answers are the ones last encoded, the link is left as it is: the blur of a note box when Submit is tapped must not
+  // throw away a ready link.
+  function noLink(state){linkSeq++;linkState=state;linkKey='';ui.submit.href='#'} // a pending encode is dropped too
+  function updateLink(){if(!GOOGLE)return;var name=who();
+    if(!current||current!==slug(name)){noLink('noname');return}
     var answers=toSend();
-    if(!Object.keys(answers).length){linkState='empty';ui.submit.href='#';return}
-    longIds=longNotes(answers);if(longIds.length){linkState='long';ui.submit.href='#';return}
-    linkState='preparing';ui.submit.href='#';
-    encode({review:D.id,name:name,answers:answers}).then(function(q){if(seq!==linkSeq)return;
+    if(!Object.keys(answers).length){noLink('empty');return}
+    longIds=longNotes(answers);if(longIds.length){noLink('long');return}
+    var obj={review:D.id,name:name,answers:answers},key=JSON.stringify(obj);if(key===linkKey)return;
+    var seq=++linkSeq;linkKey=key;linkState='preparing';ui.submit.href='#';
+    encode(obj).then(function(q){if(seq!==linkSeq)return;
       var url=GOOGLE+(GOOGLE.indexOf('?')<0?'?':'&')+q;
       if(url.length>MAX_LINK){linkState='toolong';ui.submit.href='#'}else{linkState='ok';ui.submit.href=url}
-      ui.submit.setAttribute('data-link-length',String(url.length))})}
+      ui.submit.setAttribute('data-link-length',String(url.length))},function(){if(seq===linkSeq)linkKey=''})} // a failed encode is tried again
   function submitGoogle(e){
     if(linkState==='noname'){e.preventDefault();savedNote='Choose your name first.';refresh();ui.who.focus();return}
     if(linkState==='empty'){e.preventDefault();savedNote='Nothing to send yet.';refresh();return}
@@ -479,7 +483,9 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
         if(!snap||!snap.metadata||snap.metadata.fromCache){saving=false;savedNote='Shared answers can\'t be reached yet. Your answers are kept here. Try again.';refresh();return}
         var v=snap.exists?snap.data():null,saved=v&&v.answers&&typeof v.answers==='object'?v.answers:null;
         var doc={name:name,submittedAt:new Date().toISOString(),answers:mergeAnswers(saved,answers,0)};
-        ref.set(doc).then(function(){saving=false;if(current===id)adoptSaved(doc.answers);savedNote='Saved for the team at '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+'.';refresh()},failed)},
+        return ref.set(doc).then(function(){saving=false;savedNote='Saved for the team at '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+'.';
+          // It is saved whatever happens next: a failure taking the saved copy in must not report a failed save.
+          try{if(current===id)adoptSaved(doc.answers)}catch(x){}refresh()},failed)},
       failed).then(null,failed)}
     go()}
 

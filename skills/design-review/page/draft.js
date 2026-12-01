@@ -78,8 +78,8 @@ function draftFromSaved(a, times, id) {
  * The saved answers (or null when there are none) taken into the draft, for these ids. Entries not yet sent merge
  * with the saved ones by the merge rule: one equal to the saved one takes its time and is no longer unsent, a newer
  * one stays unsent, and an older one is replaced, its note listed in replaced so the page can show it. An entry seen
- * saved takes the saved one, or is marked unsent when the saved answers no longer mention it. With no saved answers,
- * every entry with content is marked unsent.
+ * saved takes the saved one, or is marked unsent when the saved answers no longer mention it or hold an older time
+ * for it. With no saved answers, every entry with content is marked unsent.
  */
 function adopt(draft, saved, ids) {
   var out = draftCopy(draft) || {}, replaced = [], id, i;
@@ -101,7 +101,10 @@ function adopt(draft, saved, ids) {
     var a = mergeHas(out, id) ? out[id] : undefined, sa = mergeHas(saved, id) ? saved[id] : undefined;
     var mentioned = mergeHas(saved, id) || mergeHas(savedTimes, id);
     if (!draftUnsent(a)) {
-      if (mentioned) out[id] = draftFromSaved(sa, savedTimes, id);
+      // A seen entry later than the saved time was undone by a write that raced it (the store has no transactions):
+      // it is kept and sent again. Saved answers without SYS1 replace everything, so they win whatever the times.
+      if (mentioned && st && a && a.t > (mergeHas(savedTimes, id) ? savedTimes[id] : 0)) a.u = true;
+      else if (mentioned) out[id] = draftFromSaved(sa, savedTimes, id);
       else if (mergeHasContent(a)) a.u = true;
       continue;
     }

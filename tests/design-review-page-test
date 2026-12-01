@@ -141,6 +141,20 @@ check('adopt: a seen entry the saved record no longer mentions is kept and marke
   assert.deepStrictEqual(r.draft.C1, { pick: 'A', note: '', rev: 1, t: T, u: true });
   assert.deepStrictEqual(r.draft.D1, { pick: 'B', note: '', rev: 1, t: T });
 });
+// R12: the store has no transactions. Two browsers of one reviewer both saw C1 X@100. A saved C1 Y@200; B then wrote
+// its merge, still holding C1 X@100, over A's write. A's seen Y@200 is later than the saved time, so it is kept and
+// marked unsent, never silently reverted.
+check('adopt: a seen entry later than the saved one is kept and marked unsent (R12)', () => {
+  const r = L.adopt({ C1: { pick: 'Y', note: '', rev: 1, t: T + 200 } }, { SYS1: sys({ C1: T + 100, D1: T + 150 }), C1: { pick: 'X', note: '', rev: 1 }, D1: { pick: 'B', note: '', rev: 1 } }, IDS);
+  assert.deepStrictEqual(r.draft.C1, { pick: 'Y', note: '', rev: 1, t: T + 200, u: true });
+  assert.deepStrictEqual(r.draft.D1, { pick: 'B', note: '', rev: 1, t: T + 150 });
+  const clear = L.adopt({ C1: { pick: '', note: '', rev: 1, t: T + 200 } }, { SYS1: sys({ C1: T + 100 }), C1: { pick: 'X', note: '', rev: 1 } }, IDS);
+  assert.deepStrictEqual(clear.draft.C1, { pick: '', note: '', rev: 1, t: T + 200, u: true }, 'a later seen clear is kept too');
+});
+check('adopt: saved answers without SYS1 replace seen entries, whatever their time (Decision 4)', () => {
+  const r = L.adopt({ C1: { pick: 'Y', note: '', rev: 1, t: T + 200 } }, { C1: { pick: 'X', note: '', rev: 1 } }, IDS);
+  assert.deepStrictEqual(r.draft.C1, { pick: 'X', note: '', rev: 1, t: 0 });
+});
 check('adopt: a saved clear replaces a seen pick', () => {
   const r = L.adopt({ C1: { pick: 'A', note: '', rev: 1, t: T } }, { SYS1: sys({ C1: T + 5 }) }, IDS);
   assert.deepStrictEqual(r.draft.C1, { pick: '', note: '', rev: 1, t: T + 5 });
