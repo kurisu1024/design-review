@@ -229,7 +229,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 }
 /* A window under 560 px tall, as browser zoom gives (R23): the bar is one row of buttons, Submit and Copy, and Submit on
    GitHub where it is in the bar. The page moves the rest to the top of the open tab, so the bar stays near 30% of the
-   window down to 210 px tall. Its buttons keep 44 px. */
+   window down to 210 px tall. Its buttons keep 44 px. While a failure or next-step note shows, the bar may grow past that
+   on a very short window, because seeing the whole note matters more than room, and the note clears on the next edit. */
 @media (max-height:560px){
   .bar{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
   .bar button/*owner{*/,.bar a.btn/*}owner*/{padding-top:7px;padding-bottom:7px}
@@ -475,11 +476,24 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // answering, what is unsent and Previous and Next move to the block at the top of the open tab, and back to the bar
   // when the window is tall again. Nothing is hidden, and the focus stays where it was. While a failure or next-step
   // note is showing, the line stays in the bar beside Submit so it is not out of view, and goes back when the note clears.
-  var SHORT=window.matchMedia?window.matchMedia('(max-height:560px)'):null, placed='';
-  function placeBar(){var short=!!(SHORT&&SHORT.matches),f=document.activeElement,keep=short&&!!savedNote&&!QUIET_NOTES[savedNote],at=!short?'tall':keep?'note':'short';
-    if(at===placed)return;placed=at;
-    if(keep){add(ui.top,ui.whoBox,ui.nav);add(ui.barIn,ui.text,ui.send)}else if(short)add(ui.top,ui.whoBox,ui.text,ui.nav);else add(ui.barIn,ui.whoBox,ui.text,ui.nav,ui.send);ui.top.hidden=!short;
-    if(f&&f!==document.activeElement&&f.focus){try{f.focus({preventScroll:true})}catch(e){}}}
+  var SHORT=window.matchMedia?window.matchMedia('(max-height:560px)'):null, placed='', lineTimer=0;
+  // Put a node in a place only when it is not already there, so a button that has the focus is not detached.
+  function seat(parent,node,before){if(node.parentNode!==parent||node.nextSibling!==(before||null))parent.insertBefore(node,before||null)}
+  // Answers whether it moved anything.
+  function placeBar(){var short=!!(SHORT&&SHORT.matches),f=document.activeElement,at;
+    if(!short)at='tall';
+    else if(savedNote&&!QUIET_NOTES[savedNote])at='note';
+    else at='short';
+    if(at===placed)return false;
+    placed=at;
+    if(at==='tall'){seat(ui.barIn,ui.send);seat(ui.barIn,ui.nav,ui.send);seat(ui.barIn,ui.text,ui.nav);seat(ui.barIn,ui.whoBox,ui.text)}
+    else{
+      seat(ui.barIn,ui.send);
+      if(at==='note'){seat(ui.top,ui.nav);seat(ui.top,ui.whoBox,ui.nav);seat(ui.barIn,ui.text,ui.send)}
+      else{seat(ui.top,ui.nav);seat(ui.top,ui.text,ui.nav);seat(ui.top,ui.whoBox,ui.text)}}
+    ui.top.hidden=!short;
+    if(f&&f!==document.activeElement&&f.focus){try{f.focus({preventScroll:true})}catch(e){}}
+    return true}
   // ---- the bar, fixed at the bottom of the window on every tab: who is answering (Not you? opens the dialog again)
   // and what a name not on the review is told, what is unsent, Previous and Next for the tab that is open, Submit and
   // Copy. A label too long for a phone keeps its long form for screen readers and shows a short one there. ----
@@ -644,7 +658,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     // first. Only a plain success note gives way to a warning: a failure or a next step shows with it, never hidden.
     var warn=c.different>0||noStore||link==='toolong'||link==='longnote',line=st.line;
     if(savedNote&&!(warn&&QUIET_NOTES[savedNote]))line=!warn?savedNote:st.line.indexOf(savedNote)===0?st.line:savedNote+' '+st.line;
-    if(ui.line.textContent!==line)ui.line.textContent=line;ui.line.hidden=!line;ui.text.hidden=!line&&ui.outsider.hidden;placeBar()}
+    // The line is a live region. When the move puts it in a new place, its text is set a moment later so the new place
+    // is what gets announced; a later paint takes the pending text over.
+    var moved=placeBar();clearTimeout(lineTimer);
+    function paintLine(){if(ui.line.textContent!==line)ui.line.textContent=line;ui.line.hidden=!line;ui.text.hidden=!line&&ui.outsider.hidden}
+    if(moved)lineTimer=setTimeout(paintLine,50);else paintLine()}
   // ---- Previous and Next in the bar, for the tab that is open. On Start, Next opens the reviewer's own tab and
   // Previous is off. On Decisions they step through the cards, and on Screens through the screens. One that turns off
   // hands the focus to the other. ----
