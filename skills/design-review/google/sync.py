@@ -7,10 +7,16 @@ For each reviewer's row it checks the answers against the review, with no judgme
   - every pick is one of that card's options, or empty
   - every answer names a version of the card that exists
   - an answer under a screen's id is a note of at most 4,000 characters, with no pick, at version 1
+  - SYS1, the save times a page from 0.4.0 sends first, can be read; the times of ids this review lacks are dropped,
+    and a row with SYS1 holds an answer or a time
 
-A row that passes becomes <out>/<name>.json, ready to be written to the page as it is, and a WRITE line is
-printed. A row that fails any check is not turned into a record: a CHECK line says why, and the row is saved as
-<out>/check-row-<n>.json for a person or an agent to look at. A reviewer whose row has gone prints a GONE line.
+A row that passes is merged (merge.py beside this file) into the record the page holds, read from --page, and the
+record this sync wrote before, at the time the row was saved: the later edit of each answer wins, so a second
+browser's row or a newer paste is not lost. A row without SYS1 comes from a page built before 0.4.0 and replaces the
+record, unless the record is newer. The result becomes <out>/<name>.json, ready to be written to the page as it is,
+and a WRITE line is printed, or a KEEP line when the page already has these answers. A row that fails any check is
+not turned into a record: a CHECK line says why, and the row is saved as <out>/check-row-<n>.json for a person or an
+agent to look at. A reviewer whose row has gone prints a GONE line.
 
 Nothing a reviewer typed is printed: lines carry the review, a cleaned name, card ids and reasons only.
 
@@ -19,10 +25,16 @@ $DESIGN_REVIEW_GOOGLE_DIR, else $DESIGN_REVIEW_HOME/google/, else ~/.design-revi
 watch-key.local.txt). setup.md beside this file says how
 they get there.
 
-Usage: sync.py <review.json> [--out <dir>] [--all]
-  --all   print a WRITE line for every clean row, not only the ones that changed since the last run
+Usage: sync.py <review.json> [--out <dir>] [--all] [--page <answers dir>]
+  --all    print a WRITE or KEEP line for every clean row, not only the ones that changed since the last run
+  --page   the page's records, as ArtifactData saved them: <dir>/reviewers/<name>.json or <dir>/<name>.json
 """
 import hashlib, json, os, re, sys, urllib.parse, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:  # python3 -I leaves the script's folder off the path
+    sys.path.insert(0, HERE)
+import merge
 
 ENTERED_BY = "Sync script, from the Google Sheet row this reviewer saved"
 
@@ -73,8 +85,15 @@ def check(review, people):
         if not isinstance(answers, dict) or not answers:
             bad.append("the answers could not be read")
             answers = {}
-        doc = {}
+        doc, timed, ours = {}, merge.read_times(answers), []
+        if timed is False:
+            bad.append("SYS1: the save times could not be read")
+        elif timed:  # first, with the times of this review's ids only: a card the review no longer has refuses nothing
+            ours = [i for i in sorted(timed["times"]) if i in cards or i in screens]
+            doc["SYS1"] = {"pick": "", "note": merge.pack_times(timed["browser"], dict((i, timed["times"][i]) for i in ours)), "rev": 1}
         for card_id in sorted(answers):
+            if card_id == "SYS1":
+                continue
             a = answers[card_id] if isinstance(answers[card_id], dict) else {}
             if card_id in screens:
                 pick, note, rev = a.get("pick", ""), a.get("note", ""), a.get("rev", 1)
@@ -102,6 +121,8 @@ def check(review, people):
             elif rev < card["rev"] and pick:
                 older.append(card_id)
             doc[card_id] = {"pick": pick, "note": note, "rev": rev}
+        if timed and not bad and not ours and not any(merge.has_content(a) for i, a in doc.items() if i != "SYS1"):
+            bad.append("the row holds no answers")
         if bad:
             problems[n] = bad
             continue
@@ -170,8 +191,39 @@ def fetch(review_id):
     return data["people"]
 
 
-def run(review_path, out=None, everything=False, people=None):
-    """Checks the rows and writes the record files. Returns the lines to print."""
+def page_record(page, key):
+    """The record the page holds for this reviewer, from <page>/reviewers/<key>.json or <page>/<key>.json, or None."""
+    for path in (os.path.join(page, "reviewers", key + ".json"), os.path.join(page, key + ".json")):
+        if os.path.exists(path):
+            v = json.load(open(path))
+            r = v.get("data") or v if isinstance(v, dict) else None
+            return r if isinstance(r, dict) else None
+    return None
+
+
+def same_answers(x, y):
+    """Every answer and every save time equal, whichever browser saved them last."""
+    def flat(a):
+        a = a if isinstance(a, dict) else {}
+        t = merge.read_times(a)
+        return (sorted(t["times"].items()) if t else [],
+                [(i, (a[i] or {}).get("pick") or "", (a[i] or {}).get("note") or "", (a[i] or {}).get("rev"))
+                 for i in sorted(a) if i != "SYS1"])
+    return flat(x) == flat(y)
+
+
+def ordered(x):
+    """Keys sorted, as 0.3.0 wrote them, but SYS1 first: the Google script keeps the first 200 answers."""
+    if isinstance(x, dict):
+        return dict((k, ordered(x[k])) for k in sorted(x, key=lambda k: (k != "SYS1", k)))
+    if isinstance(x, list):
+        return [ordered(v) for v in x]
+    return x
+
+
+def run(review_path, out=None, everything=False, people=None, page=None):
+    """Checks the rows and writes the record files. Each record folds the page's record (from page), the one this sync
+    wrote before, then the row, at the time it was saved. Returns the lines to print."""
     review = json.load(open(review_path))
     review_id = review["id"]
     out = out or os.path.join(os.path.dirname(os.path.abspath(review_path)), "sync-" + review_id)
@@ -184,13 +236,21 @@ def run(review_path, out=None, everything=False, people=None):
     lines = []
     row_of = {slug(p.get("name")): n for n, p in enumerate(people, 1)}
     for key in sorted(records):
-        text = json.dumps(records[key], indent=2, ensure_ascii=False, sort_keys=True)
-        mark = hashlib.sha256(text.encode("utf-8")).hexdigest()
         path = os.path.join(out, key + ".json")
+        mine = page_record(page, key) if page else None
+        record = mine
+        if os.path.exists(path):
+            record = merge.merge_record(record, json.load(open(path)))
+        record = merge.merge_record(record, records[key])
+        text = json.dumps(ordered(record), indent=2, ensure_ascii=False)
+        mark = hashlib.sha256(text.encode("utf-8")).hexdigest()
         if everything or state.get(key) != mark or not os.path.exists(path):
             open(path, "w").write(text + "\n")
-            extra = "".join(" (" + t + ")" for t in notes.get(row_of.get(key), []))
-            lines.append("WRITE %s %s %s%s" % (review_id, key, path, extra))
+            if mine is not None and same_answers(record.get("answers"), mine.get("answers")):
+                lines.append("KEEP %s %s: the page already has these answers" % (review_id, key))
+            else:
+                extra = "".join(" (" + t + ")" for t in notes.get(row_of.get(key), []))
+                lines.append("WRITE %s %s %s%s" % (review_id, key, path, extra))
         state[key] = mark
     for n in sorted(problems):
         path = os.path.join(out, "check-row-%d.json" % n)
@@ -215,8 +275,9 @@ if __name__ == "__main__":
         print(__doc__)
         sys.exit(0)
     out = args[args.index("--out") + 1] if "--out" in args else None
+    page = args[args.index("--page") + 1] if "--page" in args else None
     try:
-        lines = run(args[0], out, "--all" in args)
+        lines = run(args[0], out, "--all" in args, page=page)
     except SettingsError as err:
         sys.exit("design-review google: %s" % err)
     for line in lines:

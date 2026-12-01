@@ -3,7 +3,8 @@
 
 Every 15 seconds it asks the watch address how many rows each review's tab has and when the last was saved.
 When a review on the live list changes, it runs sync.py for it and prints what sync found:
-  WRITE  a checked record is ready; write that file to the page as that reviewer's record, nothing to decide
+  WRITE  a checked record is ready, merged with the record the sync wrote before but not with the page's: get that
+         reviewer's page record, run sync.py with --page and --all, and write the file its line names
   CHECK  a row failed a check and was not turned into a record; someone has to look
   GONE   a reviewer's row went away while the page still shows their record
 For a review that is not on the list, it prints one line saying its answers changed.

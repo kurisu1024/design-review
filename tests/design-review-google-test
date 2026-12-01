@@ -147,4 +147,161 @@ PY
 ok "sync checks" '[ $? -eq 0 ]'
 cat "$tmp/py"
 
+# the merge: each clean row is folded into the record the page holds (--page) and the one this sync wrote before, at
+# the time the row was saved, so a second browser's row or a newer paste is never replaced. A row without SYS1 comes
+# from a page built before 0.4.0 and replaces the record, unless the record is newer.
+DESIGN_REVIEW_GOOGLE_DIR="$tmp/s" python3 - "$g" "tests/fixtures/0.3.0/sync.py" >"$tmp/py2" 2>&1 <<'PY'
+import importlib.util, json, os, shutil, sys, tempfile
+from datetime import datetime, timezone
+sys.path.insert(0, sys.argv[1])
+import sync, merge
+
+spec = importlib.util.spec_from_file_location("sync030", sys.argv[2])
+sync030 = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sync030)
+
+REVIEW = {"id": "t-review", "reviewers": ["Alex", "Sam"], "groups": [{"cards": [
+    {"id": "C1", "rev": 1, "options": [{"value": "Accept"}, {"value": "Discuss"}]},
+    {"id": "D1", "rev": 1, "options": [{"value": "A"}, {"value": "B"}]},
+    {"id": "D7", "rev": 2, "options": [{"value": "A: every change"}, {"value": "C: first run"}]}]}],
+    "screens": {"items": [{"id": "F1", "title": "Checklist", "image": "screens/F1.png"}]}}
+T = 1790000000000
+failed = []
+
+
+def ok(label, cond):
+    if not cond:
+        failed.append(label)
+        print("FAIL " + label)
+
+
+def iso(ms):
+    return datetime.fromtimestamp(ms // 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.") + "%03dZ" % (ms % 1000)
+
+
+def pick(p, note=""):
+    return {"pick": p, "note": note, "rev": 1}
+
+
+def timed(browser, times, **answers):
+    """Answers from a 0.4.0 page: SYS1 first, with each id's save time as an offset from T."""
+    out = {"SYS1": {"pick": "", "note": merge.pack_times(browser, dict((i, T + t) for i, t in times.items())), "rev": 1}}
+    out.update(answers)
+    return out
+
+
+def row(at, answers, name="Alex"):
+    return {"name": name, "savedAt": iso(T + at), "answers": answers}
+
+
+def times_of(record):
+    got = merge.read_times(record["answers"])
+    return dict((i, t - T) for i, t in got["times"].items()) if got else None
+
+
+tmp = tempfile.mkdtemp()
+try:
+    path = os.path.join(tmp, "review.json")
+    json.dump(REVIEW, open(path, "w"))
+    held = lambda out, key="alex": json.load(open(os.path.join(out, key + ".json")))
+
+    # check: SYS1 as the page's checks treat it
+    rec, problems, _ = sync.check(REVIEW, [row(100, timed("aaaaaaa", {"C1": 50, "Z9": 60}, C1=pick("Accept")))])
+    ok("a SYS1 row is a clean row, keeping SYS1 first with the times of this review's ids only",
+       not problems and list(rec["alex"]["answers"]) == ["SYS1", "C1"] and times_of(rec["alex"]) == {"C1": 50})
+    bad_sys1 = {"SYS1": {"pick": "", "note": "times1 aaaaaaa C1:zz", "rev": 1}, "C1": pick("Accept")}
+    rec, problems, _ = sync.check(REVIEW, [row(100, bad_sys1)])
+    ok("an unreadable SYS1 is refused, never a record",
+       not rec and problems == {1: ["SYS1: the save times could not be read"]})
+    rec, problems, _ = sync.check(REVIEW, [row(100, timed("aaaaaaa", {"Z9": 60}))])
+    ok("a SYS1 row with no answers and no times of this review is refused", not rec and problems == {1: ["the row holds no answers"]})
+    rec, problems, _ = sync.check(REVIEW, [row(100, timed("aaaaaaa", {"C1": 60}))])
+    ok("a SYS1 row that only clears is a clean row", not problems and times_of(rec["alex"]) == {"C1": 60})
+
+    # two rows in turn, from two browsers: the record this sync holds keeps both
+    out = os.path.join(tmp, "two")
+    sync.run(path, out, people=[row(100, timed("aaaaaaa", {"C1": 100}, C1=pick("Accept")))])
+    lines = sync.run(path, out, people=[row(200, timed("bbbbbbb", {"D1": 200}, D1=pick("B")))])
+    got = held(out)
+    ok("a second browser's row is written beside the first's", len(lines) == 1 and lines[0].startswith("WRITE t-review alex "))
+    ok("and the record holds both answers, with both times",
+       got["answers"]["C1"] == pick("Accept") and got["answers"]["D1"] == pick("B") and times_of(got) == {"C1": 100, "D1": 200})
+    ok("SYS1 is the record file's first answer", list(got["answers"])[0] == "SYS1")
+    ok("an unchanged row after the merge prints nothing",
+       sync.run(path, out, people=[row(200, timed("bbbbbbb", {"D1": 200}, D1=pick("B")))]) == [])
+
+    # runbook 3: a newer paste reaches the page through enter, then the sync runs with --all over an older row
+    def paste(page, where="reviewers"):
+        folder = os.path.join(page, where) if where else page
+        os.makedirs(folder, exist_ok=True)
+        rec = {"name": "Alex", "submittedAt": iso(T + 500), "enteredBy": "Claude, from pasted text",
+               "answers": timed("ccccccc", {"C1": 400}, C1=pick("Discuss"))}
+        json.dump(rec, open(os.path.join(folder, "alex.json"), "w"))
+        return rec
+
+    out, page = os.path.join(tmp, "rb3"), os.path.join(tmp, "rb3-page")
+    older = row(100, timed("aaaaaaa", {"C1": 100}, C1=pick("Accept")))
+    sync.run(path, out, people=[older])
+    pasted = paste(page)
+    lines = sync.run(path, out, everything=True, people=[older], page=page)
+    ok("runbook 3: an older SYS1 row after a newer paste prints KEEP",
+       lines == ["KEEP t-review alex: the page already has these answers"])
+    ok("and the paste stays in the record this sync holds", held(out)["answers"]["C1"] == pick("Discuss") and times_of(held(out)) == {"C1": 400})
+
+    out, page = os.path.join(tmp, "rb3old"), os.path.join(tmp, "rb3old-page")
+    older = row(100, {"C1": pick("Accept")})
+    sync.run(path, out, people=[older])
+    paste(page, where=None)
+    lines = sync.run(path, out, everything=True, people=[older], page=page)
+    ok("an older row without SYS1 after a newer paste keeps the paste (page record at <page>/<key>.json)",
+       lines == ["KEEP t-review alex: the page already has these answers"] and held(out)["answers"]["C1"] == pick("Discuss"))
+
+    newer = row(600, {"C1": pick("Accept"), "D1": pick("A")})
+    lines = sync.run(path, out, everything=True, people=[newer], page=page)
+    ok("a newer row without SYS1 replaces the record",
+       len(lines) == 1 and lines[0].startswith("WRITE t-review alex ") and held(out)["answers"] == newer["answers"]
+       and held(out)["submittedAt"] == newer["savedAt"] and held(out)["enteredBy"] == sync.ENTERED_BY)
+
+    out, page = os.path.join(tmp, "two-pages"), os.path.join(tmp, "two-pages-page")
+    paste(page)
+    lines = sync.run(path, out, people=[row(600, timed("aaaaaaa", {"D1": 550}, D1=pick("B")))], page=page)
+    got = held(out)
+    ok("a newer SYS1 row merges into the page record: WRITE with both answers",
+       len(lines) == 1 and lines[0].startswith("WRITE t-review alex ")
+       and got["answers"]["C1"] == pick("Discuss") and got["answers"]["D1"] == pick("B") and times_of(got) == {"C1": 400, "D1": 550})
+
+    # old watcher, new page: 0.3.0's sync refuses a SYS1 row without a crash, and the row waits in the Sheet
+    out = os.path.join(tmp, "old-watcher")
+    sys1_row = row(100, timed("aaaaaaa", {"C1": 100}, C1=pick("Accept")))
+    lines = sync030.run(path, out, people=[sys1_row])
+    ok("0.3.0's sync gives a SYS1 row a CHECK line and writes no record",
+       len(lines) == 1 and lines[0].startswith("CHECK t-review row 1 name=Alex: answers a card this review does not have (SYS1)")
+       and not os.path.exists(os.path.join(out, "alex.json"))
+       and json.load(open(os.path.join(out, "check-row-1.json"))) == sys1_row)
+
+    # new watcher, old page: rows without SYS1 give what 0.3.0 printed and wrote, run after run
+    def tree(out):
+        return dict((f, open(os.path.join(out, f), "rb").read()) for f in sorted(os.listdir(out)))
+
+    runs = [
+        ([row(100, {"C1": pick("Accept"), "F1": pick("", "needs a skip")}), row(100, {"D1": pick("B")}, "Sam"), row(100, {"C1": pick("Accept")}, "Nobody")], False),
+        ([row(100, {"C1": pick("Accept"), "F1": pick("", "needs a skip")}), row(100, {"D1": pick("B")}, "Sam"), row(100, {"C1": pick("Accept")}, "Nobody")], False),
+        ([row(100, {"C1": pick("Discuss"), "F1": pick("", "needs a skip")}), row(300, {"D1": pick("A")}, "Sam")], False),
+        ([row(400, {"C1": pick("", "later"), "D7": {"pick": "A: every change", "note": "", "rev": 1}}), row(300, {"D1": pick("A")}, "Sam")], False),
+        ([row(400, {"C1": pick("Maybe")}), row(300, {"D1": pick("A")}, "Sam")], False),
+        ([row(500, {"C1": pick("Accept")}), row(300, {"D1": pick("A")}, "Sam")], True),
+    ]
+    new_out, old_out = os.path.join(tmp, "new"), os.path.join(tmp, "old")
+    for n, (people, everything) in enumerate(runs, 1):
+        new = [l.replace(new_out, "<out>") for l in sync.run(path, new_out, everything, people)]
+        old = [l.replace(old_out, "<out>") for l in sync030.run(path, old_out, everything, people)]
+        ok("rows without SYS1, run %d: the lines are 0.3.0's" % n, new == old)
+        ok("rows without SYS1, run %d: the files are 0.3.0's" % n, tree(new_out) == tree(old_out))
+finally:
+    shutil.rmtree(tmp)
+sys.exit(1 if failed else 0)
+PY
+ok "sync merges" '[ $? -eq 0 ]'
+cat "$tmp/py2"
+
 [ "$bad" = 0 ] && echo "design-review google ok" || exit 1
