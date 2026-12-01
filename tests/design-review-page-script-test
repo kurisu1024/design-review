@@ -27,15 +27,16 @@ ok "the page with three screens builds" '[ -s "$tmp/shots.html" ]'
 # The same review saved through Google, and through GitHub, for what a name not on the review is told.
 jq '.submitUrl="https://example.test/macros/s/x/exec"' "$ex" >"$tmp/google.json"; node "$b" build "$tmp/google.json" -o "$tmp/google.html" >/dev/null 2>&1
 jq '.issueUrl="https://github.com/o/r/issues/1"' "$ex" >"$tmp/github.json"; node "$b" build "$tmp/github.json" -o "$tmp/github.html" >/dev/null 2>&1
-ok "the Google and GitHub pages build" '[ -s "$tmp/google.html" ] && [ -s "$tmp/github.html" ]'
+jq '.submitUrl="https://example.test/macros/s/x/exec" | .issueUrl="https://github.com/o/r/issues/1"' "$ex" >"$tmp/both.json"; node "$b" build "$tmp/both.json" -o "$tmp/both.html" >/dev/null 2>&1
+ok "the Google and GitHub pages build" '[ -s "$tmp/google.html" ] && [ -s "$tmp/github.html" ] && [ -s "$tmp/both.html" ]'
 
-node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" >"$tmp/page.out" 2>&1 <<'JS'
+node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" "$tmp/both.html" >"$tmp/page.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
 function pageOf(file) {
   const html = fs.readFileSync(file, 'utf8'), parts = html.split('<script>');
   return { DATA: /<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(html)[1], CODE: parts[parts.length - 1].split('</script>')[0] };
 }
-const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]);
+const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]), BOTH = pageOf(process.argv[7]);
 
 // ---- the fake page: elements as plain objects, events sent by hand ----
 function El(tag) {
@@ -70,12 +71,12 @@ Dialog.prototype.close = function () { if (!this.open) return; this.open = false
 // One browser's page. docs is the store, shared by every browser; storage is this browser's own browser storage.
 // noStore: the view has no store (claude.use('db') gives nothing), as where shared answers are not available.
 // opts.coarse: a touch screen. opts.afterSet(id, hear): runs after each store write, as another browser's write could.
-// opts.clipboard: copying works.
+// opts.clipboard: copying works. opts.blockStorage: browser storage keeps nothing. opts.failSet: every store write fails.
 function load(docs, storage, page, hash, noStore, opts) {
   opts = opts || {};
   const { DATA, CODE } = page || PLAIN;
   const app = new El('div'), docL = {}, store = storage;
-  const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+  const localStorage = { getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null), setItem: (k, v) => { if (!opts.blockStorage) store[k] = String(v); } };
   const document = {
     getElementById: (id) => (id === 'app' ? app : { textContent: DATA }), createElement: (t) => (t === 'dialog' ? new Dialog() : new El(t)),
     get activeElement() { return active; },
@@ -88,7 +89,7 @@ function load(docs, storage, page, hash, noStore, opts) {
     onSnapshot: (cb) => { subs.push(cb); Promise.resolve().then(() => cb(snap())); },
     doc: (id) => ({
       get: () => Promise.resolve({ exists: !!docs[id], metadata: { fromCache: false }, data: () => docs[id] }),
-      set: (d) => { docs[id] = JSON.parse(JSON.stringify(d)); Promise.resolve().then(hear); if (opts.afterSet) opts.afterSet(id, hear); return Promise.resolve(); }
+      set: (d) => { if (opts.failSet) return Promise.reject({ code: 'internal' }); docs[id] = JSON.parse(JSON.stringify(d)); Promise.resolve().then(hear); if (opts.afterSet) opts.afterSet(id, hear); return Promise.resolve(); }
     })
   };
   const claude = { use: (w) => Promise.resolve(w === 'db' ? (noStore ? null : { collection: () => coll }) : w === 'user' ? { can: () => Promise.resolve(true) } : null) };
@@ -528,6 +529,7 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.strictEqual(p.gh.attrs.href, undefined, 'off: no address');
     p.pick('C1', 'Accept'); await tick();
     assert.deepStrictEqual(p.sendState('gh'), { label: 'Submit 1 change on GitHub', on: true, line: '' });
+    assert.strictEqual(p.gh.short, 'Submit 1 change', 'a phone shows it without "on GitHub", so the bar keeps two rows');
     assert.strictEqual(p.gh.attrs.href, 'https://github.com/o/r/issues/1#new_comment_field');
     p.submitGh(); await tick();
     assert.deepStrictEqual(p.sendState('gh'), { label: 'Send again on GitHub', on: true, line: 'Copied. Paste it as a comment on the issue that just opened, and press Comment.' });
@@ -535,6 +537,23 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.deepStrictEqual([live.submitEl().hidden, live.sendState('gh').label, live.sendState('gh').on], [false, 'Submit on GitHub', false], 'off with Submit');
     live.pick('C1', 'Accept'); await tick();
     assert.deepStrictEqual([live.sendState().label, live.sendState('gh').label, live.sendState('gh').on], ['Submit 1 change', 'Submit on GitHub', true]);
+  });
+  // A failure, or a next step to take, shows with any warning. Only a plain success note gives way to one.
+  await check('a failed save shows with the warning that this browser keeps nothing', async () => {
+    const p = load({}, asWho(PLAIN, 'Sam'), PLAIN, '', false, { blockStorage: true, failSet: true }); await tick();
+    p.pick('C1', 'Accept'); await tick();
+    assert.deepStrictEqual(p.sendState(), { label: 'Submit 1 change', on: true, line: 'This browser is not keeping your answers.' });
+    p.submit(); await tick(); await tick();
+    assert.strictEqual(p.sendState().line, 'Could not save. Try Submit again in a moment. This browser is not keeping your answers.', 'after the failed save');
+  });
+  await check('GitHub\'s paste instruction shows with the warning that the Google link is too long', async () => {
+    const p = load({}, asWho(BOTH, 'Sam'), BOTH, '', true, { clipboard: true }); await tick();
+    const long = (n) => require('crypto').randomBytes(n).toString('base64').slice(0, n);
+    p.type('C1', long(3500)); p.type('D1', long(3500)); await tick(); await tick();
+    const tooLong = 'Too long to send this way. Use Submit on GitHub, or Copy answers.';
+    assert.strictEqual(p.sendState().line, tooLong, 'before copying');
+    p.submitGh(); await tick();
+    assert.strictEqual(p.sendState().line, 'Copied. Paste it as a comment on the issue that just opened, and press Comment. ' + tooLong, 'after copying');
   });
   await check('a note from the last press shows when no warning applies', async () => {
     const p = load({}, asWho(PLAIN, 'Sam'), PLAIN, '', false, { clipboard: true }); await tick();

@@ -254,6 +254,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // page sent it and how. Both last until the page reloads; each marked entry keeps how it was sent in browser storage
   // (via). ALT: the other way to send, said when the Google link is too long.
   var sentBy={},sentLog={},ALT='Use Copy answers.';
+  // Notes from the last press that only say it worked, and give way to a warning.
+  var QUIET_NOTES={'Copied.':1,'Nothing to send yet.':1};
   var local=(function(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){return {}}})();
   local.drafts=local.drafts||{}; local.who=local.who||'';
   var seen=draftCopy(local.drafts); // the drafts as this tab last wrote or read them in browser storage
@@ -612,11 +614,13 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     /*google{*/if(GOOGLE)anchorOn(ui.submit,st.on,linkState==='ok'?linkUrl:'#');/*}google*/
     // The GitHub button, as a second way to send, keeps its name and is off with Submit.
     // A second way to send, the GitHub button keeps its name, is on and off with Submit, and on a phone shows on Start.
-    /*github{*/var ghLabel=main===ui.gh?st.label:'Submit on GitHub';setTwo(ui.gh,ghLabel,ghLabel);ui.gh.classList.toggle('second',main!==ui.gh);ui.ghStart.hidden=main===ui.gh;
+    // As the way to send, a phone shows its label without "on GitHub", so the bar keeps two rows of controls.
+    /*github{*/var ghLabel=main===ui.gh?st.label:'Submit on GitHub';setTwo(ui.gh,ghLabel,main===ui.gh?ghLabel.replace(/ on GitHub$/,''):ghLabel);ui.gh.classList.toggle('second',main!==ui.gh);ui.ghStart.hidden=main===ui.gh;
     anchorOn(ui.gh,st.on,ISSUE+'#new_comment_field');anchorOn(ui.gh2,st.on,ISSUE+'#new_comment_field');/*}github*/
     // A warning always shows: different, a browser keeping nothing, a link too long. What the last press did shows
-    // only when no warning applies.
-    var warn=different>0||noStore||link==='toolong'||link==='longnote',line=(!warn&&savedNote)||st.line;
+    // first. Only a plain success note gives way to a warning: a failure or a next step shows with it, never hidden.
+    var warn=different>0||noStore||link==='toolong'||link==='longnote',line=st.line;
+    if(savedNote&&!(warn&&QUIET_NOTES[savedNote]))line=!warn?savedNote:st.line.indexOf(savedNote)===0?st.line:savedNote+' '+st.line;
     if(ui.line.textContent!==line)ui.line.textContent=line;ui.line.hidden=!line;ui.text.hidden=!line&&ui.outsider.hidden}
   // ---- Previous and Next in the bar, for the tab that is open. On Start, Next opens the reviewer's own tab and
   // Previous is off. On Decisions they step through the cards, and on Screens through the screens. One that turns off
