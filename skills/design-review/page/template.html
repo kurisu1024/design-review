@@ -113,8 +113,11 @@ summary{cursor:pointer;font-weight:700;padding-block:9px}
 .bar-in{max-width:1040px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 .bar-who,.bar-nav,.bar-send{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .bar-text{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:2px}
-.bar .as{font-weight:700}
-.bar .short{display:none}
+.as{font-weight:700}
+/* A label's short form shows only in the bar on a phone. */
+.short{display:none}
+/* On a short window the bar keeps its buttons, and the rest of it sits here, under the tabs, at the top of the open tab. */
+.bar-top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--surface-2);border:2px solid var(--border-strong);border-radius:16px;padding:10px 14px}
 button{font:inherit;font-weight:700;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:999px;padding:10px 20px;cursor:pointer}
 button.ghost{background:transparent;color:var(--text);border-color:var(--border-strong)}
 button:disabled{background:transparent;color:var(--text-2);border:2px dashed var(--border-strong);cursor:default}
@@ -221,11 +224,18 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   /*github{*/.bar a.gh.second{display:none}
   .gh-start{display:block}/*}github*/
 }
+/* A window under 560 px tall, as browser zoom gives (R23): the bar is one row of buttons, Submit and Copy, and Submit on
+   GitHub where it is in the bar. The page moves the rest to the top of the open tab, so the bar stays near 30% of the
+   window down to 210 px tall. Its buttons keep 44 px. */
+@media (max-height:560px){
+  .bar{padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+  .bar button/*google{*/,.bar a.btn/*}google*//*github{*/,.bar a.gh/*}github*/{padding-top:7px;padding-bottom:7px}
+}
 /* Printing shows every tab and leaves out the controls that only work on screen. */
 @media print{
   main .tabpanel[hidden]{display:flex!important;content-visibility:visible!important}
   /*screens{*/main .shot[hidden]{display:flex!important;content-visibility:visible!important;margin-top:20px}/*}screens*/
-  .tabs,.bar,dialog{display:none!important}
+  .tabs,.bar,.bar-top,dialog{display:none!important}
   body{padding-bottom:0}
 }
 </style>
@@ -399,7 +409,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     app.appendChild(buildAsk());
     var head=el('header','stack');ui.part=el('p','partline');ui.part.hidden=true;add(head,el('p','meta',D.meta),el('h1',null,D.heading||D.title),ui.part);app.appendChild(head);
     tabList=el('div','tabs');tabList.setAttribute('role','tablist');tabList.setAttribute('aria-label','Parts of this review');tabList.addEventListener('keydown',moveTab);
-    panels=el('div');add(app,tabList,panels);
+    ui.top=el('div','bar-top');ui.top.hidden=true;panels=el('div');add(app,tabList,ui.top,panels);
     var start=addTab('start','Start'),decide=addTab('decisions','Decisions');/*screens{*/var shotsTab=addTab('screens','Screens');/*}screens*/
 
     if(D.start){var sb=el('div','panel startbox');add(sb,el('p','prose',D.start.what));
@@ -455,14 +465,21 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     /*github{*/ui.ghStart=el('p','gh-start');ui.gh2=el('a','gh','Submit on GitHub');ui.gh2.target='_blank';ui.gh2.rel='noopener';ui.gh2.setAttribute('role','link');add(an,add(ui.ghStart,ui.gh2));/*}github*/
     start.appendChild(an);
     tabs.forEach(function(x){placeIds(x.panel,x.name)});
-    app.appendChild(buildBar())
+    app.appendChild(buildBar());placeBar()
   }
+  // A short window (browser zoom gives one): the bar keeps only its buttons, so it never covers the page. Who is
+  // answering, what is unsent and Previous and Next move to the block at the top of the open tab, and back to the bar
+  // when the window is tall again. Nothing is hidden, and the focus stays where it was.
+  var SHORT=window.matchMedia?window.matchMedia('(max-height:560px)'):null;
+  function placeBar(){var short=!!(SHORT&&SHORT.matches),f=document.activeElement;
+    if(short)add(ui.top,ui.whoBox,ui.text,ui.nav);else add(ui.barIn,ui.whoBox,ui.text,ui.nav,ui.send);ui.top.hidden=!short;
+    if(f&&f!==document.activeElement&&f.focus){try{f.focus({preventScroll:true})}catch(e){}}}
   // ---- the bar, fixed at the bottom of the window on every tab: who is answering (Not you? opens the dialog again)
   // and what a name not on the review is told, what is unsent, Previous and Next for the tab that is open, Submit and
   // Copy. A label too long for a phone keeps its long form for screen readers and shows a short one there. ----
   function setTwo(b,long,short,cls){if(b.long===long&&b.short===short)return b;b.long=long;b.short=short;b.textContent='';
     var t=el('span','short'+(cls?' '+cls:''),short);t.setAttribute('aria-hidden','true');add(b,el('span','long',long),t);return b}
-  function buildBar(){var bar=ui.bar=el('div','bar'),inner=el('div','bar-in'),whoBox=el('div','bar-who'),nav=el('div','bar-nav'),send=el('div','bar-send');
+  function buildBar(){var bar=ui.bar=el('div','bar'),inner=ui.barIn=el('div','bar-in'),whoBox=ui.whoBox=el('div','bar-who'),nav=ui.nav=el('div','bar-nav'),send=ui.send=el('div','bar-send');
     bar.setAttribute('role','region');bar.setAttribute('aria-label','Your answers');
     ui.as=el('span','as');ui.notYou=el('button','ghost notyou','Not you?');ui.notYou.type='button';ui.notYou.addEventListener('click',openAsk);
     ui.text=el('div','bar-text');ui.outsider=el('p','outsider');ui.outsider.hidden=true;ui.line=el('p','bar-line');ui.line.setAttribute('aria-live','polite');
@@ -808,6 +825,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   var navQueued=false;window.addEventListener('scroll',function(){if(navQueued||tab!=='decisions')return;navQueued=true;
     var f=function(){navQueued=false;paintNav()};if(window.requestAnimationFrame)window.requestAnimationFrame(f);else setTimeout(f,50)});
   window.addEventListener('resize',paintNav);
+  if(SHORT){if(SHORT.addEventListener)SHORT.addEventListener('change',placeBar);else if(SHORT.addListener)SHORT.addListener(placeBar)}
   refresh();if(needsName(local))openAsk();connect();
 })();
 </script>

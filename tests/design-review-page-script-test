@@ -49,7 +49,12 @@ function El(tag) {
     contains(c) { return list().includes(c); }, add(c) { this.toggle(c, true); }, remove(c) { this.toggle(c, false); }
   };
 }
-El.prototype.appendChild = function (c) { if (c && c.isFrag) { c.children.forEach((x) => this.children.push(x)); return c; } this.children.push(c); return c; };
+// An element appended where it already is, or somewhere else, moves there, as in a browser.
+El.prototype.appendChild = function (c) {
+  if (c && c.isFrag) { c.children.slice().forEach((x) => this.appendChild(x)); c.children = []; return c; }
+  const from = c && c.parentNode; if (from && from.children) { const i = from.children.indexOf(c); if (i >= 0) from.children.splice(i, 1); }
+  if (c) c.parentNode = this; this.children.push(c); return c;
+};
 Object.defineProperty(El.prototype, 'textContent', {
   get() { return this._text + this.children.map((c) => c.textContent || '').join(''); },
   set(v) { this.children = []; this._text = String(v); }
@@ -70,7 +75,7 @@ Dialog.prototype.close = function () { if (!this.open) return; this.open = false
 
 // One browser's page. docs is the store, shared by every browser; storage is this browser's own browser storage.
 // noStore: the view has no store (claude.use('db') gives nothing), as where shared answers are not available.
-// opts.coarse: a touch screen. opts.afterSet(id, hear): runs after each store write, as another browser's write could.
+// opts.coarse: a touch screen. opts.short: a window under 560 px tall, as browser zoom gives. opts.afterSet(id, hear): runs after each store write, as another browser's write could.
 // opts.clipboard: copying works. opts.blockStorage: browser storage keeps nothing. opts.failSet: every store write fails.
 function load(docs, storage, page, hash, noStore, opts) {
   opts = opts || {};
@@ -98,14 +103,15 @@ function load(docs, storage, page, hash, noStore, opts) {
   const location = { hash: hash || '' }, history = { replaceState: (s, t, h) => { location.hash = h; } };
   const navigator = opts.clipboard ? { clipboard: { writeText: () => Promise.resolve() } } : {};
   new Function('window', 'document', 'localStorage', 'navigator', 'Option', 'crypto', 'location', 'history', CODE)(
-    { claude, addEventListener() {}, localStorage, matchMedia: (q) => ({ matches: !!opts.coarse && /coarse/.test(q) }) }, document, localStorage, navigator, Option, require('crypto').webcrypto, location, history);
+    { claude, addEventListener() {}, localStorage, matchMedia: (q) => ({ matches: (!!opts.coarse && /coarse/.test(q)) || (!!opts.short && /max-height/.test(q)) }) }, document, localStorage, navigator, Option, require('crypto').webcrypto, location, history);
   const ev = (type, target) => (docL[type] || []).forEach((f) => f({ target }));
   // Who are you: the dialog at the top of the page, its buttons by name, its box for Someone else, and in the bar the
   // name answering and the button that reopens the dialog.
   const ask = app.find((e) => e.tagName === 'DIALOG')[0], bar = app.find((e) => e.className === 'bar')[0];
   const other = ask.find((e) => e.tagName === 'INPUT' && e.type === 'text')[0];
   const askButton = (n) => ask.find((e) => e.tagName === 'BUTTON' && e.textContent === n)[0];
-  const reopen = bar.find((e) => e.tagName === 'BUTTON' && /\bnotyou\b/.test(e.className))[0];
+  // On a short window the name, the line and Previous and Next sit at the top of the tab: they are found on the page.
+  const reopen = app.find((e) => e.tagName === 'BUTTON' && /\bnotyou\b/.test(e.className))[0];
   const press = (el) => el.listeners.click.forEach((f) => f({ target: el, preventDefault() {} }));
   const keyOn = (el, k) => (el.listeners.keydown || []).forEach((f) => f({ key: k, target: el, preventDefault() {} }));
   const opened = () => { if (!ask.open) press(reopen); };
@@ -114,8 +120,8 @@ function load(docs, storage, page, hash, noStore, opts) {
   // Submit: a button, or on a Google page a link. Off is disabled for a button, aria-disabled and no address for a link.
   const btn = bar.find((e) => /\bsubmit\b/.test(e.className))[0], gh = bar.find((e) => e.tagName === 'A' && /\bgh\b/.test(e.className))[0];
   const isOn = (el) => (el.tagName === 'A' ? el.attrs['aria-disabled'] !== 'true' : el.disabled !== true);
-  const line = bar.find((e) => /\bbar-line\b/.test(e.className))[0];
-  const navBtn = (which) => bar.find((e) => e.tagName === 'BUTTON' && e.className.split(' ').includes('bar' + which))[0];
+  const line = app.find((e) => /\bbar-line\b/.test(e.className))[0];
+  const navBtn = (which) => app.find((e) => e.tagName === 'BUTTON' && e.className.split(' ').includes('bar' + which))[0];
   const tabEls = () => app.find((e) => e.attrs.role === 'tab'), tablist = app.find((e) => e.attrs.role === 'tablist')[0];
   const on = () => tabEls().filter((t) => t.attrs['aria-selected'] === 'true');
   return {
@@ -140,9 +146,9 @@ function load(docs, storage, page, hash, noStore, opts) {
     typeName(n, enter) { opened(); for (let i = 1; i <= n.length; i++) { other.value = n.slice(0, i); ev('input', other); } if (enter !== false) keyOn(other, 'Enter'); },
     ask, askButton, press, reopen, esc: () => keyOn(ask, 'Escape'), leaveBox: () => ev('change', other),
     askNames: () => ask.find((e) => e.tagName === 'BUTTON').map((e) => e.textContent),
-    answeringAs: () => bar.find((e) => e.className === 'as')[0].textContent,
+    answeringAs: () => app.find((e) => e.className === 'as')[0].textContent,
     // What a name not on the review is told: in the dialog while it is typed, and in the bar after. '' when hidden.
-    told: (where) => { const t = (where === 'bar' ? bar : ask).find((e) => e.className === 'outsider')[0]; return t.hidden ? '' : t.textContent; },
+    told: (where) => { const t = (where === 'bar' ? app.find((e) => e.className === 'outsider' && !ask.find((x) => x === e).length) : ask.find((e) => e.className === 'outsider'))[0]; return t.hidden ? '' : t.textContent; },
     card: (id) => app.find((e) => e.tagName === 'ARTICLE' && e.id === id)[0],
     pick(id, v) { radios(id).forEach((r) => { r.checked = r.value === v; }); ev('change', radios(id)[0]); },
     type(id, t) { note(id).value = t; ev('input', note(id)); },
@@ -618,6 +624,24 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     assert.deepStrictEqual([p.shownScreens(), p.nav(), p.location.hash], [['screen-F3'], [true, false], '#screen-F3']);
     p.docKey('ArrowLeft');
     assert.deepStrictEqual([p.shownScreens(), p.nav()], [['screen-F2'], [true, true]], 'the arrow keys keep the bar in step');
+  });
+  // R23: a window under 560 px tall (browser zoom gives one) keeps one row of buttons in the bar. Who is answering, the
+  // line and Previous and Next move to a block at the top of the open tab, under the tabs. Nothing is hidden.
+  await check('a short window: the bar keeps Submit and Copy, and the rest moves to the top of the tab', async () => {
+    const parts = (el) => el.find((e) => /\b(notyou|barprev|barnext|bar-line|submit|copy|as)\b/.test(e.className)).map((e) => e.className.split(' ').filter((c) => /^(notyou|barprev|barnext|bar-line|submit|copy|as)$/.test(c))[0]);
+    const topOf = (p) => p.app.find((e) => /\bbar-top\b/.test(e.className))[0];
+    const tall = load({}, asWho(PLAIN, 'Sam'), PLAIN, '#decisions'); await tick();
+    assert.deepStrictEqual([parts(tall.bar).sort(), topOf(tall).hidden, parts(topOf(tall))], [['as', 'bar-line', 'barnext', 'barprev', 'copy', 'notyou', 'submit'], true, []], 'a tall window: all in the bar');
+    const p = load({}, asWho(PLAIN, 'Sam'), PLAIN, '#decisions', false, { short: true }); await tick();
+    const top = topOf(p);
+    assert.deepStrictEqual([parts(p.bar).sort(), top.hidden, parts(top).sort()], [['copy', 'submit'], false, ['as', 'bar-line', 'barnext', 'barprev', 'notyou']]);
+    const kids = p.app.children, at = kids.indexOf(top);
+    assert.ok(at > 0 && kids[at - 1].attrs.role === 'tablist' && /^DIV/.test(kids[at + 1].tagName) && kids[at + 1].find((e) => e.attrs.role === 'tabpanel').length, 'under the tabs, above the open tab');
+    assert.strictEqual(p.answeringAs(), 'Answering as Sam');
+    p.pick('C1', 'Accept'); p.submit(); await tick(); await tick();
+    assert.deepStrictEqual(p.sendState(), { label: 'Nothing to send yet', on: false, line: 'Saved' }, 'the line is still said, at the top');
+    p.press(p.navBtn('next'));
+    assert.strictEqual(p.location.hash, '#c1', 'Previous and Next still work from the top');
   });
   await check('the bar steps aside while a text field has the focus on a touch screen, and comes back after', async () => {
     const p = load({}, asWho(PLAIN, 'Sam'), PLAIN, '#decisions', false, { coarse: true }); await tick();

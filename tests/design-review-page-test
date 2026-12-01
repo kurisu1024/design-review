@@ -724,6 +724,16 @@ check('on a phone, a second GitHub button leaves the bar and shows on Start', ()
   assert.ok(with_('.gh-start').some((r) => prop(r, 'display') === 'block'), 'Start does not show it on a phone');
   assert.ok(ruleWith('.gh-start').some((r) => prop(r, 'display') === 'none'), 'Start shows it on a computer too');
 });
+// R23: under 560 px of window height the bar is one row. Its padding is smaller there, and its buttons keep 44 px.
+check('a window under 560 px tall has its own rule for the bar, which keeps the 44 px controls', () => {
+  const at = css.indexOf('@media (max-height:560px){'); assert.ok(at >= 0, 'no rule for a short window');
+  let depth = 0, j = css.indexOf('{', at);
+  do { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; } while (depth);
+  const P = rules(css.slice(css.indexOf('{', at) + 1, j - 1));
+  assert.ok(P.some((r) => r.sel === '.bar' && /6px/.test(prop(r, 'padding-top') || '')), 'the bar is not made shorter');
+  assert.ok(P.every((r) => prop(r, 'min-height') === undefined && prop(r, 'height') === undefined), 'a short window must not shrink a control below 44 px');
+  assert.ok(css.lastIndexOf('@media (max-height:560px){') > css.indexOf('@media (max-width:760px){'), 'it comes after the phone rule, so it wins on a short phone');
+});
 check('the bar steps aside with display none', () => {
   assert.ok(ruleWith('.bar.away').some((r) => prop(r, 'display') === 'none'), 'no .bar.away rule');
 });
