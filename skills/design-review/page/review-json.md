@@ -202,6 +202,14 @@ demo/files/...          fonts and pictures that they use
 
 `build --previous <folder>` compares with the last publish, where the folder holds its `review.json` and `demo/`. It prints `UNTAGGED <step>` for a step whose visible text changed with no `data-changed` in it, and refuses a mark that kept its name and changed its label in a step that kept its `rev`.
 
+**Another word for a job.** When the people on a review call the jobs something else, `review.json` can say so next to `"demo"`:
+
+```json
+"noun": { "one": "use case", "many": "use cases" }
+```
+
+The page then says that word wherever it would say job: the list's heading, a job's page and its buttons, "Use case 2 of 9" and **All use cases** in the bar, and what the bar says at the end. It's capitalized at the start of a sentence or a label. Each word has only lowercase letters, digits, spaces and hyphens, starts with a letter, and has at most 30 characters. `build` refuses anything else, and a `noun` in a review with no demo. Without the field, the page says job and jobs. The words in `demo.json`, the addresses and `build`'s own messages still say job.
+
 **What the reviewer sees.** A Mock-up tab between Decisions and Screens, which says how many jobs are left. `#mockup` in the address opens the list of jobs (with one job, its page), and `#mockup-<step>` opens a step. A job's page says who they are, what happened, the goal with the facts, how they know they are done, and what to judge, with **Start the job**. A step shows what to do now in a bar over the screen, with a pointer at it, and beside it the step's name, what is happening, the actions, the question and the facts. Doing an action ticks it. The step's last one goes on. A press too early, or on something else, says what to do next. Back, **Skip to next step** and the arrow keys move between steps. **Full window** shows the screen larger, and on a phone at its actual size.
 
 A job is done when its last step was reached in this browser. What is typed stays there until the job is started again or the page is closed, and through a republish where the viewer can hand it on. None of it is an answer: finished jobs, What's new and typed text are in no record, link or comment, and typed text is not in browser storage either. A person asked for the screens only lands on Mock-up after Start, and a part with `screens` still needs `screens`.

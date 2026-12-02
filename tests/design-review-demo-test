@@ -166,6 +166,22 @@ html "a mark name of 31 characters" helpers-2 's/data-mark="cancel-x"/data-mark=
 html "an empty reason" helpers-1 's/data-new="The Booths section is new."/data-new=""/' 'data-new'
 review "a demo at another path" '.demo="other/demo.json"' 'demo: "demo/demo.json" is the one value allowed'
 review "a demo that is not text" '.demo={}' 'demo: "demo/demo.json" is the one value allowed'
+review "a noun without a demo" 'del(.demo) | .noun={"one":"use case","many":"use cases"}' 'noun: the word for a mock-up'"'"'s jobs needs a demo'
+review "a noun that is text" '.noun="use case"' 'noun: {"one": "use case", "many": "use cases"}, or left out'
+review "a noun with another field" '.noun={"one":"use case","many":"use cases","few":"x"}' 'noun: {"one": "use case", "many": "use cases"}, or left out'
+review "a noun with no plural" '.noun={"one":"use case"}' 'noun.many: lowercase letters, digits, spaces and hyphens'
+review "an empty noun" '.noun={"one":"","many":"use cases"}' 'noun.one: lowercase letters, digits, spaces and hyphens'
+review "a noun with markup" '.noun={"one":"<b>case</b>","many":"cases"}' 'noun.one: lowercase letters, digits, spaces and hyphens'
+review "a noun with a quote" '.noun={"one":"user'"'"'s case","many":"cases"}' 'noun.one: lowercase letters, digits, spaces and hyphens'
+review "a noun with a capital" '.noun={"one":"Use case","many":"use cases"}' 'noun.one: lowercase letters, digits, spaces and hyphens'
+review "a noun too long" '.noun={"one":"use case","many":"a very long name for these use cases"}' 'at most 30 characters'
+review "a noun with a line break" '.noun={"one":"use\ncase","many":"use cases"}' 'noun.one: lowercase letters, digits, spaces and hyphens'
+copy; jq '.noun={"one":"use case","many":"use cases"}' "$fx/review.json" >"$c/review.json"
+ok "a noun builds" 'node "$b" build "$c/review.json" -o "$c/o.html" >"$c/err" 2>&1'
+for w in "'About this job'" "'All jobs'" "'Jobs'" "'Open this job'" "'Open this job: '" "'Go on with the job'" "'Start the job'" "'Job '" "'Job done.'" "'The job is done. '" "'Next job: '" "'Start the job again'" "'The job is done. Use Back to look again.'" "\"That isn't part of this job. Next: \""; do
+  ok "with a noun, the page has no $w" '! grep -qF -- "$w" "$c/o.html"'
+done
+ok "with a noun, the page says it, capitalized where the old words were" 'grep -qF "'"'"'All use cases'"'"'" "$c/o.html" && grep -qF "'"'"'Use case '"'"'" "$c/o.html" && grep -qF "'"'"'The use case is done. Use Back to look again.'"'"'" "$c/o.html"'
 review "a box that goes past the edge" '.screens.items[0].new[0].box=[90,10,20,5]' 'F1: new box 1 is outside the picture'
 review "a box that starts before it" '.screens.items[0].new[1].box=[-1,10,20,5]' 'F1: new box 2 is outside the picture'
 review "a box with no size" '.screens.items[0].new[0].box=[10,10,0,5]' 'F1: new box 1 has no size'
