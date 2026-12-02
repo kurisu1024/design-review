@@ -121,7 +121,8 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
 .mock-top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:12px;padding:12px 18px}
 .mock-now{flex:1 1 240px;min-width:0;overflow-wrap:anywhere;scroll-margin-top:16px;display:flex;flex-direction:column;gap:4px}
 .mock-jobs{flex:none;min-height:44px;background:var(--surface);color:var(--text);border-color:var(--text)}
-.mock-now:focus{outline:none}.mock-now:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.mock-now:focus{outline:none}.mock-now:focus-visible{outline:3px solid var(--on-action);outline-offset:2px}
+.mock-jobs:focus-visible{outline-color:var(--on-action)}
 .mock-act{font-size:24px;font-weight:800;line-height:1.25}
 .mock-say{align-self:flex-start;background:var(--surface);color:var(--text);border-radius:8px;padding:6px 10px;font-weight:700}
 .mock-holder{min-width:0;border:2px solid var(--border-strong);border-radius:12px;background:var(--surface);overflow:hidden}
@@ -1299,9 +1300,9 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function pinStart(keyed){var V=P.V;if(!V||!V.S||pinLeft()<=0)return;pinSweep('');P.on=true;pinHide(false);app.classList.toggle('pins-marking',true);P.mark.setAttribute('aria-pressed','true');pinHint(window.matchMedia&&window.matchMedia('(pointer: coarse)').matches?PIN_TOUCH:PIN_HINT);pinStops();
     // On a small window the button can be far under the screen: then what is to be marked comes into view.
     var o=V.over().at,r=o&&o.getBoundingClientRect?o.getBoundingClientRect():null;if(r&&(r.top<0||r.top+60>window.innerHeight-(ui.bar.offsetHeight||0))&&o.scrollIntoView)o.scrollIntoView({block:'start'});
-    /*demo{*/if(M.frame)M.frame.setAttribute('tabindex','-1');/*}demo*/if(keyed&&P.stops.children[0])P.stops.children[0].focus()}
+    /*demo{*/M.jobs.tabIndex=-1;if(M.frame)M.frame.setAttribute('tabindex','-1');/*}demo*/if(keyed&&P.stops.children[0])P.stops.children[0].focus()}
   function pinStop(){if(!P.on)return;P.on=false;P.down=null;P.rub.hidden=true;P.stops.textContent='';app.classList.toggle('pins-marking',false);P.mark.setAttribute('aria-pressed','false');
-    /*demo{*/if(M.frame)M.frame.removeAttribute('tabindex');/*}demo*/pinHint('')}
+    /*demo{*/M.jobs.tabIndex=0;if(M.frame)M.frame.removeAttribute('tabindex');/*}demo*/pinHint('')}
   // The help while marking lies over what is above the screen (over, in pinNow), as tall as that or taller, upwards.
   function pinHint(t){P.hint.textContent=t;P.hint.hidden=!t;var o=t&&P.V?P.V.over():null;if(!o)return;if(P.hint.parentNode!==o.box)o.box.appendChild(P.hint);P.hint.style.top=o.top+'px';P.hint.style.minHeight=o.h+'px'}
   function pinSay(t){if(!t)t=pinLimit();if(P.say.textContent!==t)P.say.textContent=t;P.say.hidden=!t}

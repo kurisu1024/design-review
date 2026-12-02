@@ -2426,6 +2426,7 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     const h = seenBy(p.app, 'pin-hint')[0]; assert.ok(by(p.mock(), 'mock-left')[0].children.includes(h), 'over the instruction'); by(p.mock(), 'mock-top')[0].offsetHeight = 88; p.press(markBtn(p.mock())); p.press(markBtn(p.mock())); assert.strictEqual(h.style.minHeight, '88px', 'the whole bar'); p.press(markBtn(p.mock())); assert.deepStrictEqual([row(), seenBy(p.app, 'pin-hint').length], [n, 0]);
     p.goTo('#screen-F1'); p.press(markBtn(shot(p, 'F1'))); assert.ok(shot(p, 'F1').children.includes(seenBy(p.app, 'pin-hint')[0]), 'over the card');
     assert.ok(by(p.app, 'pin-notes')[0].find((e) => e.className === 'pin-say').length === 1, 'what stays is said in the notes');
+    const x = await atStep(), jobs = by(x.p.mock(), 'mock-jobs')[0]; x.p.press(markBtn(x.p.mock())); assert.strictEqual(jobs.tabIndex, -1, 'what lies under the help is no stop'); x.p.docKey('Escape'); assert.strictEqual(jobs.tabIndex, 0);
   });
   await check('pins: an area on no mark is an area of the screen, or of the picture', async () => {
     const { p } = await marking(); drag(p, 700, 400, 900, 600); assert.ok(heads(p)[0] === 'You, on an area of the screen', heads(p)[0]); const x = await onPicture('F1'); x.p.press(markBtn(x.s)); drag(x.p, 100, 100, 300, 300); assert.strictEqual(heads(x.p)[0], 'You, on an area of the picture');
