@@ -1064,6 +1064,7 @@ check('on a phone the words about a GitHub comment are only where its button is'
   const P = rules(css.slice(css.indexOf('{', at) + 1, j - 1)), of = (x) => P.filter((r) => r.sel.split(',').includes(x)).map((r) => prop(r, 'display'));
   assert.deepStrictEqual([of('.bar .blind-note.second').concat(of('.bar .bar-text.only-blind')), of('.blind-start'), ruleWith('.blind-start').map((r) => prop(r, 'display')).sort()], [['none', 'none'], ['block'], ['block', 'none']]);
 });
+check('another person\'s note keeps its line breaks', () => { assert.deepStrictEqual(ruleWith('.others p').map((x) => prop(x, 'white-space')), ['pre-wrap']); });
 // A long word in an author's or a reviewer's text breaks, and never widens the page. Tables keep their own sideways scroll.
 check('running text breaks a word that is too long, and a table\'s cells do not', () => {
   const r = R.filter((x) => prop(x, 'overflow-wrap') === 'anywhere' && sels(x).includes('p')); assert.strictEqual(r.length, 1);
