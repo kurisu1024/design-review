@@ -62,7 +62,7 @@ Write every field in plain words for the design's author, not for the council: p
 
 **When the design has mockups,** add `screens`: one per frame, in reading order, each image rendered at the frame's real width and saved under `<ws>/screens/`, so its path in `review.json` is `screens/<id>.png`. Give screens ids like `F1` that no card uses. Add `designUrl`, the address of the design page, so people can read the whole design beside the screens.
 
-**A guided mock-up** is there for a design whose author wants one: `"demo": "demo/demo.json"`, and the files in `<ws>/demo/` (`review-json.md`, "The mock-up"). The words of each job come from the design and the user. Propose the jobs, and the user picks them.
+**A guided mock-up** is there for a design whose author wants one: `"demo": "demo/demo.json"`, and the files in `<ws>/demo/` (`review-json.md`, "The mock-up"). The words of each job come from the design and the user. Propose the jobs, and the user picks them. If the user calls them something else, such as use cases, add `"noun": {"one": "use case", "many": "use cases"}` (`review-json.md`, "Another word for a job").
 
 **Spots, comments and hidden picks** are three switches in `review.json`. Set them on every new review:
 

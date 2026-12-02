@@ -37,6 +37,19 @@ const SYS_ID = /^SYS[0-9]+$/;
 const ANSWERS_MAX = 199; // the Google script keeps 200 answers, and SYS1 is one of them
 const ISSUE_URL = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/issues\/[0-9]+$/;
 const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+// The word a review uses for a job of its mock-up, such as "use case": lowercase, as it reads inside a sentence.
+const NOUN = /^[a-z](?:[a-z0-9-]| (?=[a-z0-9-])){0,29}$/;
+// Each place the page shows the word job, as the template and guide.js write it, and the same with a review's noun.
+// Code names (the view 'job', the classes) aren't here: they stay. Every pair must be found, or the build stops.
+const nounText = (one, many) => {
+  const cap = (w) => w[0].toUpperCase() + w.slice(1);
+  return [["'About this job'", `'About this ${one}'`], ["'All jobs'", `'All ${many}'`], ["'Jobs'", `'${cap(many)}'`],
+    ["'Open this job'", `'Open this ${one}'`], ["'Open this job: '", `'Open this ${one}: '`], ["'Go on with the job'", `'Go on with the ${one}'`],
+    ["'Start the job'", `'Start the ${one}'`], ["'Job '+(M.job+1)", `'${cap(one)} '+(M.job+1)`], ["'Job done.'", `'${cap(one)} done.'`],
+    ["'The job is done. '", `'The ${one} is done. '`], ["'Next job: '", `'Next ${one}: '`], ["'Start the job again'", `'Start the ${one} again'`],
+    ["'The job is done. Use Back to look again.'", `'The ${one} is done. Use Back to look again.'`],
+    ['"That isn\'t part of this job. Next: "', `"That isn't part of this ${one}. Next: "`]];
+};
 // A reviewer's GitHub login, and the reviewer a login belongs to. Logins compare without regard to case.
 export const loginOf = (d, name) => (d.github && Object.hasOwn(d.github, name) ? d.github[name] : null);
 export const nameOfLogin = (d, login) => Object.entries(d.github || {}).find(([, l]) => String(l).toLowerCase() === String(login || '').toLowerCase())?.[0] ?? null;
@@ -149,6 +162,12 @@ function check(d, base, found = {}) {
   if (d.demo != null) {
     if (base) { Object.assign(found, checkDemo(d, base)); bad.push(...found.faults); }
     else need(d.demo === 'demo/demo.json', DEMO_PATH);
+  }
+  if (d.noun !== undefined) {
+    const n = d.noun;
+    if (!n || typeof n !== 'object' || Array.isArray(n) || Object.keys(n).some((k) => k !== 'one' && k !== 'many')) bad.push('noun: {"one": "use case", "many": "use cases"}, or left out');
+    else for (const k of ['one', 'many']) need(typeof n[k] === 'string' && NOUN.test(n[k]), `noun.${k}: lowercase letters, digits, spaces and hyphens, starting with a letter, at most 30 characters`);
+    need(d.demo != null, "noun: the word for a mock-up's jobs needs a demo");
   }
   const answerable = (d.groups || []).reduce((n, g) => n + (Array.isArray(g?.cards) ? g.cards.length : 0), 0) + (Array.isArray(d.screens?.items) ? d.screens.items.length : 0) + (d.comments === true ? 1 : 0);
   need(answerable <= ANSWERS_MAX, `cards and screens: at most ${ANSWERS_MAX}, because the Google path keeps 200 answers`);
@@ -383,6 +402,10 @@ function build(a) {
   tpl2 = tpl2.replace('/*__STATE_JS__*/', () => readFileSync(join(here, 'state.js'), 'utf8'));
   tpl2 = tpl2.replace('/*__PINS_JS__*/', () => readFileSync(join(here, 'pins.js'), 'utf8'));
   tpl2 = tpl2.replace('/*__GUIDE_JS__*/', () => readFileSync(join(here, 'guide.js'), 'utf8'));
+  if (d.noun) for (const [from, to] of nounText(d.noun.one, d.noun.many)) {
+    if (!tpl2.includes(from)) die(`build: the page no longer says ${from}; nounText in build.mjs needs the page's words`);
+    tpl2 = tpl2.split(from).join(to);
+  }
   const html = tpl2.replace('__TITLE__', () => esc(d.title)).replace('__DATA__', () => json);
   if (d.demo) overLimits(html, [...screenImages(d), ...found.files], base);
   writeFileSync(a.o, html);
