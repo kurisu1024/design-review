@@ -45,6 +45,7 @@ ok "the pages with context build" '[ -s "$tmp/ctx.html" ] && [ -s "$tmp/signs.ht
 cp -R tests/fixtures/demo "$tmp/dm"; node "$b" build "$tmp/dm/review.json" -o "$tmp/demo.html" >/dev/null 2>&1
 jq '.submitUrl="https://example.test/macros/s/x/exec" | .issueUrl="https://github.com/o/r/issues/1"' "$tmp/dm/review.json" >"$tmp/dm/both.json"; node "$b" build "$tmp/dm/both.json" -o "$tmp/demoboth.html" >/dev/null 2>&1
 cp -R tests/fixtures/demo "$tmp/d1"; jq '.jobs |= .[0:1]' tests/fixtures/demo/demo/demo.json >"$tmp/d1/demo/demo.json"; node "$b" build "$tmp/d1/review.json" -o "$tmp/demoone.html" >/dev/null 2>&1
+jq '.noun={"one":"use case","many":"use cases"}' "$tmp/dm/review.json" >"$tmp/dm/noun.json"; node "$b" build "$tmp/dm/noun.json" -o "$tmp/noun.html" >/dev/null 2>&1
 jq 'del(.demo)' tests/fixtures/demo/review.json >"$tmp/dm/boxes.json"; node "$b" build "$tmp/dm/boxes.json" -o "$tmp/boxes.html" >/dev/null 2>&1
 ok "the page with new areas and no mock-up builds" '[ -s "$tmp/boxes.html" ]'
 # The same review with pins: with the mock-up, saved by Google and GitHub, and with the pictures alone.
@@ -73,13 +74,13 @@ ok "the pages with comments build" '[ -s "$tmp/comm.html" ] && [ -s "$tmp/commpl
 ok "the pages with pins build" '[ -s "$tmp/pins.html" ] && [ -s "$tmp/pinsboth.html" ] && [ -s "$tmp/pinshots.html" ]'
 ok "the pages with a mock-up build" '[ -s "$tmp/demo.html" ] && [ -s "$tmp/demoboth.html" ] && [ -s "$tmp/demoone.html" ]'
 
-node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" "$tmp/both.html" "$tmp/ctx.html" "$tmp/signs.html" "$tmp/ctxboth.html" "$tmp/demo.html" "$tmp/demoboth.html" "$tmp/demoone.html" "$tmp/boxes.html" "$tmp/pins.html" "$tmp/pinsboth.html" "$tmp/pinshots.html" "$tmp/comm.html" "$tmp/commplain.html" "$tmp/built.html" "$tmp/blind.html" "$tmp/blindboth.html" "$tmp/blindhid.html" "$tmp/blindshown.html" >"$tmp/page.out" 2>&1 <<'JS'
+node - "$tmp/plain.html" "$tmp/parts.html" "$tmp/shots.html" "$tmp/google.html" "$tmp/github.html" "$tmp/both.html" "$tmp/ctx.html" "$tmp/signs.html" "$tmp/ctxboth.html" "$tmp/demo.html" "$tmp/demoboth.html" "$tmp/demoone.html" "$tmp/boxes.html" "$tmp/pins.html" "$tmp/pinsboth.html" "$tmp/pinshots.html" "$tmp/comm.html" "$tmp/commplain.html" "$tmp/built.html" "$tmp/blind.html" "$tmp/blindboth.html" "$tmp/blindhid.html" "$tmp/blindshown.html" "$tmp/noun.html" >"$tmp/page.out" 2>&1 <<'JS'
 const fs = require('fs'), assert = require('assert');
 function pageOf(file) {
   const html = fs.readFileSync(file, 'utf8'), parts = html.split('<script>');
   return { DATA: /<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(html)[1], CODE: parts[parts.length - 1].split('</script>')[0] };
 }
-const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]), BOTH = pageOf(process.argv[7]), CTX = pageOf(process.argv[8]), SIGNS = pageOf(process.argv[9]), CTXBOTH = pageOf(process.argv[10]), DEMO = pageOf(process.argv[11]), DEMOBOTH = pageOf(process.argv[12]), DEMOONE = pageOf(process.argv[13]), BOXES = pageOf(process.argv[14]), PINS = pageOf(process.argv[15]), PINSBOTH = pageOf(process.argv[16]), PINSHOTS = pageOf(process.argv[17]), COMM = pageOf(process.argv[18]), COMMPLAIN = pageOf(process.argv[19]), BUILT = pageOf(process.argv[20]), BLIND = pageOf(process.argv[21]), BLINDBOTH = pageOf(process.argv[22]), BLINDHID = pageOf(process.argv[23]), BLINDSHOWN = pageOf(process.argv[24]);
+const PLAIN = pageOf(process.argv[2]), PARTS = pageOf(process.argv[3]), SHOTS = pageOf(process.argv[4]), GOOGLE = pageOf(process.argv[5]), GITHUB = pageOf(process.argv[6]), BOTH = pageOf(process.argv[7]), CTX = pageOf(process.argv[8]), SIGNS = pageOf(process.argv[9]), CTXBOTH = pageOf(process.argv[10]), DEMO = pageOf(process.argv[11]), DEMOBOTH = pageOf(process.argv[12]), DEMOONE = pageOf(process.argv[13]), BOXES = pageOf(process.argv[14]), PINS = pageOf(process.argv[15]), PINSBOTH = pageOf(process.argv[16]), PINSHOTS = pageOf(process.argv[17]), COMM = pageOf(process.argv[18]), COMMPLAIN = pageOf(process.argv[19]), BUILT = pageOf(process.argv[20]), BLIND = pageOf(process.argv[21]), BLINDBOTH = pageOf(process.argv[22]), BLINDHID = pageOf(process.argv[23]), BLINDSHOWN = pageOf(process.argv[24]), NOUN = pageOf(process.argv[25]);
 
 // ---- the fake page: elements as plain objects, events sent by hand ----
 function El(tag) {
@@ -1229,6 +1230,22 @@ async function check(name, fn) { try { await fn(); } catch (e) { failed++; conso
     const again = await openDemo('', { store });
     assert.strictEqual(again.tabs()[2], 'Mock-up, 1 to do');
     again.clickTab('mockup'); assert.ok(says(again).includes('Not done yet') && /\bDone\b/.test(says(again)));
+  });
+  await check('mock-up: with a noun, nothing shown says job, and each place says the noun', async () => {
+    const seen = [], look = (p) => { const labels = p.mock().find((e) => e.attrs && e.attrs['aria-label']).map((e) => e.attrs['aria-label']); seen.push([says(p), ...labels].join(' | ')); };
+    const p = await openDemo('#mockup', { page: NOUN, store: began(NOUN, 'Sam') }); look(p);
+    assert.ok(says(p).includes('Use cases') && mockButton(p, 'Open this use case'), says(p));
+    p.press(mockButton(p, 'Open this use case')); look(p);
+    assert.ok(mockButton(p, 'Start the use case') && mockButton(p, 'All use cases'), says(p));
+    p.press(mockButton(p, 'Start the use case')); arrive(p); look(p);
+    assert.ok(says(p).includes('Use case 1 of 2, step 1 of 3') && mockButton(p, 'All use cases') && mockButton(p, 'About this use case'), says(p));
+    p.goTo('#mockup-helpers-2'); const d = arrive(p); d.click('cancel-x'); look(p);
+    assert.strictEqual(said(p), "That isn't part of this use case. Next: Type 12 for Face painting.");
+    p.goTo('#mockup-helpers-3'); arrive(p); look(p);
+    assert.ok(now(p) === 'Use case done.' && says(p).includes('The use case is done. ') && mockButton(p, /^Next use case: /) && mockButton(p, 'Start the use case again'), says(p));
+    p.press(mockButton(p, /^Next use case: /)); look(p);
+    assert.ok(mockButton(p, 'Go on with the use case') || mockButton(p, 'Start the use case'), says(p));
+    seen.forEach((t) => assert.ok(!/\bjobs?\b/i.test(t), t));
   });
   await check('mock-up: two tabs of one browser keep each other\'s finished jobs', async () => {
     const store = began(DEMO, 'Sam'), a1 = await openDemo('#mockup-helpers-2', { store }), b2 = await openDemo('#mockup-move-2', { store });
