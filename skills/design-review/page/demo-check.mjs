@@ -262,7 +262,9 @@ export function checkDemo(d, base) {
     return s;
   };
   const there = (path) => { const f = join(folder, path); return existsSync(f) && statSync(f).isFile(); };
-  const done = (jobs) => ({ faults, demo: { jobs }, files: [...files].sort().map((f) => 'demo/' + f) });
+  // What each file names, and each step's marks with their labels: for pins.
+  const uses = new Map(), marksOf = {};
+  const done = (jobs) => ({ faults, demo: { jobs }, files: [...files].sort().map((f) => 'demo/' + f), uses, marks: marksOf });
   if (!need(d.demo === 'demo/demo.json', DEMO_PATH)) return done([]);
   if (!need(there('demo.json'), 'demo/demo.json: no such file')) return done([]);
   let json;
@@ -280,6 +282,8 @@ export function checkDemo(d, base) {
     if (!need(to.path && there(to.path), `${where}: ${to.path || value}: no such file`)) return;
     if (sheet && !need(/\.css$/i.test(to.path), `${where}: ${to.path}: a stylesheet is a .css file`)) return;
     files.add(to.path);
+    if (!uses.has(from)) uses.set(from, new Set());
+    uses.get(from).add(to.path);
     if (/\.css$/i.test(to.path)) style(to.path);
   };
   const css = (body, from, where) => cssAddresses(body).forEach((v) => { if (!(v.data && isData(v.value))) address(v.value, from, where, `"${v.value}"`, v.sheet); });
@@ -365,6 +369,7 @@ export function checkDemo(d, base) {
         need(text(n.attrs['data-label'], TEXT_MAX), `${w}: ${k} on line ${n.line} has no data-label`);
       }
     }
+    marksOf[s.id] = Object.fromEntries([...marks].map(([name, n]) => [name, n.attrs['data-label']]));
     need(all.filter(({ n }) => Object.hasOwn(n.attrs, 'data-front')).length <= 1, `${w}: data-front on more than one element`);
     // A step is finished by doing its actions in order.
     actions.forEach((a, k) => {
@@ -431,19 +436,20 @@ export function checkDemo(d, base) {
 }
 
 /**
- * What changed in a demo since the last publish, whose review.json and demo/ are in `folder`: {faults, untagged}. A step
+ * What changed in a demo since the last publish, whose review.json and demo/ are in `folder`: {faults, untagged, gone},
+ * gone being the marks each step had and has no more, with their labels. A step
  * is untagged when the text a person sees changed and nothing in it says so (data-changed). A mark that kept its name
  * and changed its label in a step that kept its rev is a fault: the name is the thing, so a new label is a new meaning.
  * jobs are the demo's own, with each step's file under demo/ as the page gets it.
  */
 export function sincePublish(jobs, base, folder) {
-  const faults = [], untagged = [], read = (path) => { try { return readFileSync(path, 'utf8'); } catch { return null; } };
+  const faults = [], untagged = [], gone = {}, read = (path) => { try { return readFileSync(path, 'utf8'); } catch { return null; } };
   const parse = (text) => { try { const v = JSON.parse(text); return v && typeof v === 'object' ? v : null; } catch { return null; } };
   const review = parse(read(join(folder, 'review.json')));
-  if (!review) return { faults: [`--previous: no review.json that can be read in ${folder}`], untagged };
-  if (review.demo == null) return { faults, untagged };
+  if (!review) return { faults: [`--previous: no review.json that can be read in ${folder}`], untagged, gone };
+  if (review.demo == null) return { faults, untagged, gone };
   const demo = parse(read(join(folder, 'demo', 'demo.json')));
-  if (!demo || !Array.isArray(demo.jobs)) return { faults: [`--previous: no demo/demo.json that can be read in ${folder}`], untagged };
+  if (!demo || !Array.isArray(demo.jobs)) return { faults: [`--previous: no demo/demo.json that can be read in ${folder}`], untagged, gone };
   const before = new Map(demo.jobs.flatMap((j) => (Array.isArray(j?.steps) ? j.steps : [])).filter((s) => s && typeof s.id === 'string').map((s) => [s.id, s]));
   const parts = (text) => { const { nodes, error } = readHtml(text ?? ''); return text == null ? { error: 'no such file' } : { error, words: visibleText(nodes), all: elements(nodes).map((x) => x.n) }; };
   for (const s of jobs.flatMap((j) => j.steps)) {
@@ -452,6 +458,8 @@ export function sincePublish(jobs, base, folder) {
     const was = parts(read(join(folder, 'demo', String(old.file)))), is = parts(read(join(base, s.file)));
     if (was.error) { faults.push(`--previous: step ${s.id} can't be read there: ${was.error}`); continue; }
     if (is.error) continue;
+    const mine = new Set(is.all.map((n) => n.attrs['data-mark']));
+    for (const n of was.all) { const name = n.attrs['data-mark']; if (name !== undefined && !mine.has(name)) (gone[s.id] ||= {})[name] = n.attrs['data-label']; }
     if (was.words !== is.words && !is.all.some((n) => Object.hasOwn(n.attrs, 'data-changed'))) untagged.push(s.id);
     if ((old.rev ?? 1) !== (s.rev ?? 1)) continue;
     const labels = new Map(was.all.filter((n) => Object.hasOwn(n.attrs, 'data-mark')).map((n) => [n.attrs['data-mark'], n.attrs['data-label']]));
@@ -460,5 +468,5 @@ export function sincePublish(jobs, base, folder) {
       if (name !== undefined && labels.has(name) && labels.get(name) !== n.attrs['data-label']) faults.push(`${s.id}: "${name}" changed its label from "${labels.get(name)}" to "${n.attrs['data-label']}"; raise rev`);
     }
   }
-  return { faults, untagged };
+  return { faults, untagged, gone };
 }

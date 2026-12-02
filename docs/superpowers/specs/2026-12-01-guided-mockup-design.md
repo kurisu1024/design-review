@@ -6,7 +6,7 @@ Status: approved by the user on December 1, 2026. Nothing is built. This replace
 
 1. Approve this design.
 2. Finish 0.5.0 (the problem and the proposal) and merge it.
-3. Build three pull requests: the mock-up and What's new (0.6.0), spots and notes (0.7.0), and agents (0.8.0). The skill offers the two styles from 0.7.0, when both take notes. Before that, a mock-up is there for anyone who asks for one.
+3. Build four pull requests: the mock-up and What's new (0.6.0), spots, comments and hidden picks (0.7.0), replies (0.8.0), and agents (0.9.0). The skill offers the two styles from 0.7.0, when both take notes. Before that, a mock-up is there for anyone who asks for one.
 4. Use it on the first review. That review's jobs live in its own folder, not in this repo.
 
 ## Why
@@ -21,6 +21,7 @@ A guided mock-up puts the reviewer in a role, gives them a job, and points at ea
 - A first-time reviewer knows who they are in the job, what they want to get done, and what to click, with no help.
 - On both styles, a switch shows what's new, and a reviewer marks a spot or an area and writes a note there.
 - Other reviewers and agents see the note at the same spot and can answer it.
+- A person's pick doesn't sway another's: picks stay hidden until everyone who decides has submitted. Comments are there for everyone, all the time.
 - Any design can use it by writing screens and one `demo.json`, with no code for each design.
 
 Non-goals: calculating anything from what a reviewer types, importing Figma, voting on notes, a working copy of the app.
@@ -41,7 +42,7 @@ A throwaway example was tried twice. The first showed one line of instructions f
 
 ## Tabs
 
-Start, Decisions, **Mock-up**, Screens. Mock-up is there only with a `demo`, and Screens only with `screens`. Every picture and its notes stay in Screens.
+Start, Decisions, **Mock-up**, Screens, **Comments**. Comments is there only with `comments`. Mock-up is there only with a `demo`, and Screens only with `screens`. Every picture and its notes stay in Screens.
 
 - `#mockup` opens the list of jobs, and `#mockup-<step>` opens a step. An element or tab address wins over the rest, as today.
 - The tab says how many jobs are left: **Mock-up, 2 to do**. A job is done when its last step has been reached in this browser. It isn't an answer, and it's never sent.
@@ -104,7 +105,7 @@ A review takes pins when it has `"pins": true`. The skill sets that on every new
 - **On a picture,** it's a position.
 - **Note on the whole screen** is the other kind. Each picture keeps its note box. It's saved under the picture's own id, as today, and a reply or a closing can name it.
 - A pin sits outside its spot with a short line to it, and moves to another side when that side is taken. H hides pins and tags. While marking, the pointer and tags step aside.
-- **Notes** beside the screen lists this screen's. **All notes**, under it, lists every one by job and step, then by picture, with a link that opens it.
+- **Notes** beside the screen lists this screen's. The **Comments** tab lists every one, with a link that opens it. In a review with no `comments`, **All notes** under the screen does that.
 - **Replies:** anyone can reply. An agent's reply is labeled with the seat's name and "agent".
 - **Only ones with notes** in the screens list counts pins too.
 
@@ -225,14 +226,38 @@ A pin is one entry in the reviewer's answers. The words come first, so that a pe
 
 **Drafts.** Pins made with no name move to the next name chosen, with the rest of that draft. They can't meet another pin, because a number is used once. Every keystroke is kept in the browser, and a republish restores the note being typed.
 
+## Hidden picks
+
+Asked for by the user on December 1, 2026, for PR 4. Seeing another person's pick changes one's own.
+
+- A review with `"blind": true` hides other people's picks on Decisions until everyone who decides has submitted, or the user says so. The user's word is `"reveal": true` in `review.json` and a republish. The skill sets `blind` on every new review, and adds it to a page that's already shared only on the user's yes for that page. Without `blind`, nothing changes.
+- **Submitted** means that the person's saved record has a pick on at least one card, at any version. It doesn't matter whether every card has one. A record with only comments isn't a submission, so commenting on a screen first shows nobody's picks.
+- **A person's own pick shows their name on its option as soon as they choose it,** before they submit, from this browser's draft.
+- **Hidden,** from every viewer, the author included: each other person's pick and their name on an option, **Agreed** and **Not agreed**, the color of a card's edge, and how many cards are agreed.
+- **Always shown:** every comment, notes on cards included. Who has submitted, and one line at the top: "Other people's picks are hidden until Sam and Alex have both submitted, or the review's owner shows them. Sam has submitted." A card says "Waiting on Alex", naming who has no pick on it, or "Answered".
+- A person asked for the screens only, or not on the list, isn't waited for. Their picks are hidden and shown with the rest.
+- Once everyone has submitted, a card that's added or reworked hides nothing again: a pick on any card counts.
+- `round` hides them too, in what it prints and in the file it writes, until then. `--show` prints them, and writes no file.
+- It hides them on the page, and no more. A signed-in viewer who reads the page's store by hand can see them, and a GitHub comment shows its writer's picks to everyone who can read the issue. On a blind review the page says the second beside Submit on GitHub, until they're shown.
+
+## The Comments tab
+
+Asked for by the user on December 1, 2026, for PR 4.
+
+- A review with `"comments": true` has a **Comments** tab, last, at `#comments`. The skill sets it on every new review, with or without screens. Without it, nothing changes.
+- **Your general comment** is at its top: one text box for each person, at most 4,000 characters, for anything that isn't about one card or screen. It's saved like a screen's note, under the id `GEN1`, with no pick, at version 1. A card or screen can't be `GEN1` in a review with comments. A person asked for the screens only has it too.
+- Under it, everyone's general comments, and then every other comment: by card, by job and step, then by picture, each with its author, what it's on, and a link that opens it. A spot that isn't drawn is there with its reason. It takes the place of **All notes** under each screen.
+- The tab says how many comments there are from everyone: **Comments, 7**.
+- Comments are never hidden, tallied or counted as a submission. `round` lists the general ones first, under **General comments**.
+
 ## Who sees whose notes
 
 | Viewer | Sees others' notes | Saves with | From |
 | --- | --- | --- | --- |
 | Signed in to Claude | As soon as the session writes them to the page's store | Submit | PR 4 |
-| Signed out | After the next republish | Submit | PR 4, on the user's yes each time. PR 5, automatically |
+| Signed out | After the next republish | Submit | PR 4, on the user's yes each time. PR 6, automatically |
 
-`build --answers <folder>` builds everyone's pins, picture notes, replies and closings into the page as `notes`, for reading only. The page never takes them into a draft, so they can't bring back a deleted note or replace an answer. A viewer's own pins from another browser show as "Yours, from another browser" and are edited there. Card answers aren't built in. For a signed-in viewer, the store's copy of a person replaces the built one entirely.
+`build --answers <folder>` builds everyone's pins, picture notes, replies and closings into the page as `notes`, for reading only. The page never takes them into a draft, so they can't bring back a deleted note or replace an answer. A viewer's own comments from another browser show as "Yours, from another browser" and are edited there. Notes on cards and general comments are built in too. Picks are built in only when they aren't hidden, so a page that hides them doesn't hold them. For a signed-in viewer, the store's copy of a person replaces the built one entirely.
 
 **Automatic republishing.** With the user's standing yes for a review, recorded in `review.json` as `"republish": { "minutes": 15 }`, the session rebuilds and publishes when new notes or replies have come in, at most that often. It uses `build --notes-only --answers <folder> --previous <ws>/published/<n>`, which refuses to write unless `review.json`, every demo file, every picture and the plugin's version are the same as that publish. Agents' notes and closings are in a file of their own, `<ws>/notes.json`, so they count as notes. Without the standing yes, the session asks each time. It works only while the session and the computer are running, and the page shows when its notes were last updated.
 
@@ -269,8 +294,9 @@ Every note, name, label, reason and job text is set as text and never as markup.
 | PR | What is in it | What people see once it merges | Runbook |
 | --- | --- | --- | --- |
 | PR 3, 0.6.0 | `demo`, its checks, jobs, actions and steps, the Mock-up tab, What's new on steps and pictures, full window, phone, the saved publishes and `--previous` | A review page with a guided mock-up, and a What's new switch on both styles | 1 to 6 |
-| PR 4, 0.7.0 | Pins in every save path first, then marking on steps and pictures, areas, the notes panel, All notes, replies by people, `build --answers`, the round report, the skill's intake question | Reviewers mark spots and answer each other, on both styles | 7 to 12 |
-| PR 5, 0.8.0 | `demo-text`, `agent-note`, `close-note`, `--notes-only`, automatic republishing, the council's brief, the answered-or-closed gate | Agents read, mark and answer on the same page | 13 to 16 |
+| PR 4, 0.7.0 | Pins in every save path first, then marking on steps and pictures, areas, the notes panel, the Comments tab with general comments, `build --answers`, hidden picks, the round report, the skill's intake question | Reviewers mark spots on both styles, read everyone's comments, and don't see each other's picks until everyone has submitted | 7 to 10, 12 |
+| PR 5, 0.8.0 | Replies by people | Reviewers answer each other's notes | 11 |
+| PR 6, 0.9.0 | `demo-text`, `agent-note`, `close-note`, `--notes-only`, automatic republishing, the council's brief, the answered-or-closed gate | Agents read, mark and answer on the same page | 13 to 16 |
 
 ## Runbook
 
@@ -286,7 +312,7 @@ Walked on each pull request's own commit, on a private sample page with two jobs
 8. Ask someone who has never seen the page to mark a spot and leave a note. They do it with no help. If they can't, stop here and redesign marking.
 9. As one person, signed out, mark a spot in each of two browsers, through Google. Both notes are there. Delete one, mark another, and edit the first browser's. Nothing else changes.
 10. Submit by Google and by GitHub as two people, and delete one pin. The rest are at the same spots, and the deleted one is gone after a reload.
-11. Reply to the other person's pin. The reply is under it.
+11. In PR 5: reply to the other person's pin. The reply is under it.
 12. Remove a marked button, raise `rev`, and rebuild. Its note is in All notes, says that the spot changed, and isn't drawn. Then fill the notes until the Google link is full. The page says so and keeps every pin.
 13. Run `demo-text`. Every job, action, mark and new area is in it.
 14. Add an agent note on a step, one on a picture, and an agent reply. They show with the seat's name and "agent".
@@ -320,7 +346,7 @@ The look within the template's tokens, function names, how the layer follows scr
 - The fetch fallback on a published page. It wasn't needed.
 - Marking by tap through the layer on an iPhone.
 - On a phone-size window, the example's pointer and tags covered some of the screen.
-- How many pins fit a Google link with this shorter line. The November 30 figure was about 30, with the longer one.
+- How many pins fit a Google link, with a real reviewer's words. Measured with sentences from this document: 78 pins of 80 characters beside 20 picks fill the 7,000 characters, and 60 pins take about 5,600.
 - Whether a person who hasn't seen the design can do a job with no help. Only the user has tried it. Runbook 1 is the test.
 
 ## Review of this design
@@ -332,9 +358,9 @@ An independent reader checked it as the builder and against the code. It ran pin
 1. What's new starts off in a guided job and on for pictures.
 2. Pins get letters for each browser and a number used once, in place of `PIN1` to `PIN150`.
 3. A review takes pins only with `"pins": true`. A page that's already shared doesn't change by itself.
-4. A browser can hold at most 60 pins in one review, fewer with many cards and screens.
+4. A browser can hold at most 60 pins in one review, fewer with many cards and screens. The whole-screen ones count.
 5. The skill offers the two styles from 0.7.0, when both take notes.
-6. A job helperss as done when its last step was reached in this browser, skipped or not.
+6. A job counts as done when its last step was reached in this browser, skipped or not.
 7. Every step says what's happening and asks one thing to judge. An author can't leave them out.
 8. An action compares typed text exactly, after trimming.
 9. Screens keeps its one note box for each picture, beside the pins.

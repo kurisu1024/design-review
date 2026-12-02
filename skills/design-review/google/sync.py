@@ -9,6 +9,9 @@ For each reviewer's row it checks the answers against the review, with no judgme
   - an answer under a screen's id is a note of at most 4,000 characters, with no pick, at version 1
   - SYS1, the save times a page from 0.4.0 sends first, can be read; the times of ids this review lacks are dropped,
     and a row with SYS1 holds an answer or a time
+  - in a review that takes pins, a pin (pins.py beside this file) has no pick, version 1 and a last line that can be
+    read. One that fails is set aside with its time, so a good copy already saved stays, and refuses nothing: a
+    CHECK PIN line says which and why, and <out>/aside.json keeps it for build --aside
 
 A row that passes is merged (merge.py beside this file) into the record the page holds, read from --page, and the
 record this sync wrote before, at the time the row was saved: the later edit of each answer wins, so a second
@@ -37,6 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:  # python3 -I leaves the script's folder off the path
     sys.path.insert(0, HERE)
 import merge
+import pins
 
 ENTERED_BY = "Sync script, from the Google Sheet row this reviewer saved"
 
@@ -60,14 +64,27 @@ def cards_of(review):
 
 
 def screens_of(review):
-    """Screen ids. A screen takes a note, never a pick, and its note is stored under its id like a card's answer."""
-    return {s["id"] for s in (review.get("screens") or {}).get("items", [])}
+    """Screen ids. A screen takes a note, never a pick, and its note is stored under its id like a card's answer. In a
+    review with comments a person's general comment, GEN1, is kept the same way."""
+    return {s["id"] for s in (review.get("screens") or {}).get("items", [])} | ({"GEN1"} if review.get("comments") is True else set())
 
 
-def check(review, people):
-    """Returns (records, problems, notes). records: slug -> record. problems and notes: row number -> list of text."""
+def pin_fault(a):
+    """Why a pin's entry is set aside, or ''. One with no note is a clear."""
+    pick, note, rev = a.get("pick", ""), a.get("note", ""), a.get("rev", 1)
+    if pick:
+        return "it has a pick"
+    if rev != 1 or isinstance(rev, bool):
+        return "its version is not 1"
+    return "its last line can't be read" if note != "" and pins.read(note) is None else ""
+
+
+def check(review, people, aside=None):
+    """Returns (records, problems, notes). records: slug -> record. problems and notes: row number -> list of text.
+    aside, when given, gets row number -> list of (pin id, why) for the pins set aside."""
     cards = cards_of(review)
     screens = screens_of(review)
+    takes_pins = review.get("pins") is True
     listed = {slug(r) for r in review.get("reviewers", [])}
     uses = {}
     for p in people:
@@ -88,15 +105,26 @@ def check(review, people):
             bad.append("the answers could not be read")
             answers = {}
         doc, timed, ours = {}, merge.read_times(answers), []
+        bad_pins = {}
+        for i in sorted(answers):
+            fault = pin_fault(answers[i] if isinstance(answers[i], dict) else {"rev": 0}) if takes_pins and pins.is_pin(i) else ""
+            if fault:
+                bad_pins[i] = fault
+        if bad_pins and aside is not None and key in listed and uses[key] == 1:
+            aside[n] = [(i, bad_pins[i]) for i in sorted(bad_pins)]
         if timed is False:
             bad.append("SYS1: the save times could not be read")
         elif timed:  # first, with the times of this review's ids only: a card the review no longer has refuses nothing
-            ours = [i for i in sorted(timed["times"]) if i in cards or i in screens]
+            ours = [i for i in sorted(timed["times"]) if i in cards or i in screens or (takes_pins and pins.is_pin(i) and i not in bad_pins)]
             doc["SYS1"] = {"pick": "", "note": merge.pack_times(timed["browser"], dict((i, timed["times"][i]) for i in ours)), "rev": 1}
         for card_id in sorted(answers):
             if card_id == "SYS1":
                 continue
             a = answers[card_id] if isinstance(answers[card_id], dict) else {}
+            if takes_pins and pins.is_pin(card_id):
+                if card_id not in bad_pins and a.get("note"):
+                    doc[card_id] = {"pick": "", "note": a["note"], "rev": 1}
+                continue
             if card_id in screens:
                 pick, note, rev = a.get("pick", ""), a.get("note", ""), a.get("rev", 1)
                 if pick:
@@ -257,6 +285,27 @@ def ordered(x):
     return x
 
 
+def keep_aside(out, found):
+    """Keeps which pins were set aside for these people (key -> ids) in <out>/aside.json. No ids takes a person out, and
+    a folder where nothing was ever set aside gets no file."""
+    path = os.path.join(out, "aside.json")
+    held = {}
+    if os.path.exists(path):
+        try:
+            held = json.load(open(path))
+        except ValueError:
+            held = {}
+        held = held if isinstance(held, dict) else {}
+    elif not any(found.values()):
+        return
+    for key in found:
+        if found[key]:
+            held[key] = found[key]
+        else:
+            held.pop(key, None)
+    open(path, "w").write(json.dumps(held, indent=2, sort_keys=True) + "\n")
+
+
 def run(review_path, out=None, everything=False, people=None, page=None):
     """Checks the rows and writes the record files. Each record folds the page's record (from page), the one this sync
     wrote before, then the row, at the time it was saved. Returns the lines to print."""
@@ -268,7 +317,8 @@ def run(review_path, out=None, everything=False, people=None, page=None):
     os.makedirs(out, exist_ok=True)
     if people is None:
         people = fetch(review_id)
-    records, problems, notes = check(review, people)
+    aside = {}
+    records, problems, notes = check(review, people, aside)
     mine_of = dict((key, page_record(page, key) if page else None) for key in records)
     state_path = os.path.join(out, "state.json")
     state = json.load(open(state_path)) if os.path.exists(state_path) else {}
@@ -291,6 +341,18 @@ def run(review_path, out=None, everything=False, people=None, page=None):
                 extra = "".join(" (" + t + ")" for t in notes.get(row_of.get(key), []))
                 lines.append("WRITE %s %s %s%s" % (review_id, key, path, extra))
         state[key] = mark
+    if review.get("pins") is True:
+        keep_aside(out, dict((slug(p.get("name")), [i for i, _ in aside.get(n, [])]) for n, p in enumerate(people, 1)
+                             if n in aside or n not in problems))
+        for n, p in enumerate(people, 1):
+            tag = "check-pin-" + slug(p.get("name"))
+            mark = hashlib.sha256(json.dumps([[i, why, p["answers"][i]] for i, why in aside.get(n, [])], sort_keys=True).encode("utf-8")).hexdigest() if n in aside else None
+            if n in aside and (everything or state.get(tag) != mark):
+                lines.extend("CHECK PIN %s %s %s: %s" % (review_id, slug(p.get("name")), i, why) for i, why in aside[n])
+            if mark:
+                state[tag] = mark
+            elif n not in problems:
+                state.pop(tag, None)
     for n in sorted(problems):
         path = os.path.join(out, "check-row-%d.json" % n)
         open(path, "w").write(json.dumps(people[n - 1], indent=2, ensure_ascii=False) + "\n")
@@ -299,7 +361,7 @@ def run(review_path, out=None, everything=False, people=None, page=None):
         if everything or state.get(tag) != mark:
             lines.append("CHECK %s row %d name=%s: %s. Row saved as %s" % (review_id, n, clean(people[n - 1].get("name")), "; ".join(problems[n]), path))
         state[tag] = mark
-    for key in sorted(k for k in state if not k.startswith("check-row-") and k not in records):
+    for key in sorted(k for k in state if not k.startswith(("check-row-", "check-pin-")) and k not in records):
         lines.append("GONE %s %s: this reviewer's row is no longer a clean row in the Sheet, and the page still shows their record" % (review_id, key))
         del state[key]
     for tag in [k for k in state if k.startswith("check-row-") and int(k.rsplit("-", 1)[1]) not in problems]:

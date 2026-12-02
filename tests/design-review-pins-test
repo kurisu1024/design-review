@@ -1,0 +1,617 @@
+#!/usr/bin/env bash
+# Tests spots and notes (pins): the packed text in both languages (page/pins.js and google/pins.py run the same cases,
+# tests/pin-cases.json), what build refuses, and every save path: enter, github, sync.py and the deployed Code.gs.
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+b="$PWD/skills/design-review/page/build.mjs"; pg="$PWD/skills/design-review/page"; gg="$PWD/skills/design-review/google"
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+bad=0
+ok(){ if eval "$2"; then :; else echo "FAIL $1"; bad=1; fi; }
+ok "page/pins.js exists" '[ -f "$pg/pins.js" ]'
+ok "google/pins.py exists" '[ -f "$gg/pins.py" ]'
+
+# ---- the packed text ----
+cat >"$tmp/pack.js" <<'JS'
+const fs = require('fs'), assert = require('assert');
+const src = fs.readFileSync(process.argv[2] + '/merge.js', 'utf8') + fs.readFileSync(process.argv[2] + '/pins.js', 'utf8');
+const { PIN_ID, PIN_WORDS_MAX, isPin, pinPack, pinRead } = new Function(src + '\nreturn {PIN_ID: PIN_ID, PIN_WORDS_MAX: PIN_WORDS_MAX, isPin: isPin, pinPack: pinPack, pinRead: pinRead};')();
+const doc = JSON.parse(fs.readFileSync('tests/pin-cases.json', 'utf8'));
+const t = (name, f) => { try { f(); } catch (e) { console.log('FAIL node: ' + name + ': ' + e.message); } };
+t('1,000 characters of words', () => assert.strictEqual(PIN_WORDS_MAX, 1000));
+t('the id', () => assert.strictEqual(String(PIN_ID), '/^P[A-Z]{2}[1-9][0-9]{0,2}$/'));
+for (const c of doc.pack) t(c.name, () => {
+  const words = c.long ? c.long.repeat(1000) : '', p = { ...c.p, words: words || c.p.words }, note = words + c.note, before = JSON.stringify(p);
+  assert.strictEqual(pinPack(p), note);
+  assert.deepStrictEqual(pinRead(note), p);
+  assert.strictEqual(JSON.stringify(p), before, 'p is not changed');
+});
+for (const c of doc.round) t(c.name, () => {
+  const note = pinPack({ words: 'x', on: 'helpers-2', mark: '-', box: c.box, rev: 1, hash: '7f3a91c2', to: '' });
+  assert.strictEqual(note, 'x\n[~helpers-2 - ' + c.line + ' r1 h7f3a91c2]');
+  assert.ok(pinRead(note), 'and it reads back');
+});
+for (const note of doc.bad) t(JSON.stringify(note), () => assert.strictEqual(pinRead(note), null));
+for (const note of doc.notText.concat([undefined])) t('not text: ' + JSON.stringify(note), () => assert.strictEqual(pinRead(note), null));
+t('1,001 characters', () => assert.strictEqual(pinRead('a'.repeat(1001) + '\n[~helpers-2 - 1,2 r1 h7f3a91c2]'), null));
+t('an emoji is two characters', () => { const line = '\n[~helpers-2 - 1,2 r1 h7f3a91c2]'; assert.ok(pinRead('\u{1F44D}'.repeat(500) + line)); assert.strictEqual(pinRead('\u{1F44D}'.repeat(500) + 'a' + line), null); });
+for (const id of doc.pins) t('a pin: ' + id, () => assert.strictEqual(isPin(id), true));
+for (const id of doc.notPins) t('not a pin: ' + JSON.stringify(id), () => assert.strictEqual(isPin(id), false));
+console.log('ran');
+JS
+cat >"$tmp/pack.py" <<'PY'
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import pins
+
+doc = json.load(open("tests/pin-cases.json"))
+LINE = "\n[~helpers-2 - 1,2 r1 h7f3a91c2]"
+
+
+def t(name, ok):
+    if not ok:
+        print("FAIL python: " + name)
+
+
+for c in doc["pack"]:
+    words = c["long"] * 1000 if "long" in c else ""
+    p = dict(c["p"], words=words or c["p"]["words"])
+    t(c["name"], pins.read(words + c["note"]) == p)
+for note in doc["bad"] + doc["notText"] + ["a" * 1001 + LINE, "\U0001F44D" * 500 + "a" + LINE]:
+    t(json.dumps(note)[:60], pins.read(note) is None)
+t("an emoji is two characters", pins.read("\U0001F44D" * 500 + LINE) is not None)
+t("1,000 characters", pins.PIN_WORDS_MAX == 1000)
+for i in doc["pins"]:
+    t("a pin: " + i, pins.is_pin(i) is True)
+for i in doc["notPins"]:
+    t("not a pin: " + json.dumps(i), pins.is_pin(i) is False)
+print("ran")
+PY
+node "$tmp/pack.js" "$pg" >"$tmp/pack.out" 2>&1; ok "the packed text in node" '[ "$(cat "$tmp/pack.out")" = ran ] || { cat "$tmp/pack.out"; false; }'
+python3 -I "$tmp/pack.py" "$gg" >"$tmp/pack.out" 2>&1; ok "the packed text in python3 -I" '[ "$(cat "$tmp/pack.out")" = ran ] || { cat "$tmp/pack.out"; false; }'
+
+# ---- build: the review's pins field. The fixture is the demo's, with two jobs and two pictures. ----
+fx="$PWD/tests/fixtures/demo"; cp -R "$fx" "$tmp/d"
+rev(){ jq "$1" "$fx/review.json" >"$tmp/d/review.json"; rm -f "$tmp/d/o.html"; node "$b" build "$tmp/d/review.json" -o "$tmp/d/o.html" >"$tmp/out" 2>&1; }
+takes(){ local q="$2"; ok "build takes: $1" 'rev "$q" && [ -s "$tmp/d/o.html" ]'; }
+refuses(){ local q="$2" want="$3"; ok "build refuses: $1" '! rev "$q" && [ ! -e "$tmp/d/o.html" ] && grep -qF -- "$want" "$tmp/out" && ! grep -q "^    at " "$tmp/out"'; }
+takes "pins true" '.pins=true'
+takes "no pins" '.'
+for v in '"yes"' false 1 '{}'; do refuses "pins $v" ".pins=$v" 'pins: true or left out'; done
+takes "a card with a pin's id in a review without pins" '.groups[0].cards[0].id="PAB1"'
+refuses "a card with a pin's id" '.pins=true | .groups[0].cards[0].id="PAB1"' '"PAB1" is a pin'"'"'s id'
+refuses "a picture with a pin's id" '.pins=true | .screens.items[1].id="PAB12" | del(.demo)' '"PAB12" is a pin'"'"'s id'
+refuses "pins with neither screens nor a demo" '.pins=true | del(.screens) | del(.demo)' 'pins need screens or a demo'
+takes "pins with screens alone" '.pins=true | del(.demo)'
+cards(){ printf '.pins=true | .groups[1].cards = [range(1; %s) as $i | (.groups[1].cards[0] | .id = "D\\($i)")]' "$(($1 + 1))"; }
+refuses "160 cards and screens" "$(cards 157)" 'at most 159 cards and screens in a review that takes pins'
+takes "159 cards and screens" "$(cards 156)"
+refuses "a reviewer whose record would be aside.json" '.pins=true | .reviewers += ["Aside"]' 'reviewers: "Aside" is the name of a file this keeps'
+takes "that reviewer in a review without pins" '.reviewers += ["Aside"]'
+jq 'del(.jobs[].steps[].screen)' "$fx/demo/demo.json" >"$tmp/d/demo/demo.json"
+takes "a person asked for screens only, with a demo that takes pins and no pictures" '.pins=true | del(.screens) | .parts={"Robin":{"asks":"screens"}}'
+refuses "the same in a review without pins" 'del(.screens) | .parts={"Robin":{"asks":"screens"}}' 'the review has no screens'
+rev '.'; cp "$tmp/d/o.html" "$tmp/nopins.html"
+ok "a page without pins carries none of it" '! grep -qE "pins\{|\}pins|Mark a spot|pinPack" "$tmp/nopins.html"'
+
+# ---- the save paths. One row: a card's pick, a picture's note, three good pins and a bad one. ----
+jq '.pins=true | .issueUrl="https://github.com/acme/app/issues/42" | .github={"Sam":"samdev"}' "$fx/review.json" >"$tmp/pins.json"
+jq 'del(.pins)' "$tmp/pins.json" >"$tmp/nopins.json"
+cat >"$tmp/rows.js" <<'JS'
+// Makes the answers each path gets. Times are in seconds after T, as the page packs them.
+const fs = require('fs');
+const T = 1790000000000, t36 = (n) => (T + n * 1000).toString(36);
+const sys = (b, t) => ({ pick: '', note: 'times1 ' + b + Object.keys(t).sort().map((id) => ' ' + id + ':' + t36(t[id])).join(''), rev: 1 });
+const line = '[~helpers-2 none-lemonade 48.5,43.8 r1 h7f3a91c2]', pin = (w, l) => ({ pick: '', note: w + '\n' + (l || line), rev: 1 });
+const good = { C1: { pick: 'Accept', note: '', rev: 1 }, F1: { pick: '', note: 'on the picture', rev: 1 }, PQX1: pin('one'), PQX2: pin('two', '[~gone-9 no-such-mark 1,2,3,4 r7 h00000000]'), PAB1: pin('three', '[~F9 - 1,2 r1 h00000000]') };
+const out = process.argv[2], put = (n, v) => fs.writeFileSync(out + '/' + n + '.json', JSON.stringify(v));
+const all = { C1: 1, F1: 1, PQX1: 1, PQX2: 1, PAB1: 1 };
+const badPins = { 'a broken line': pin('four', '[~helpers-2 oops]'), 'a pick': { ...pin('four'), pick: 'Accept' }, 'a version': { ...pin('four'), rev: 2 }, 'no text': { pick: '', note: 7, rev: 1 } };
+Object.values(badPins).forEach((x, i) => put('row' + (i + 1), { SYS1: sys('bbbbbbb', { ...all, PQX3: 9 }), ...good, PQX3: x }));
+put('mended', { SYS1: sys('bbbbbbb', { ...all, PQX3: 9 }), ...good, PQX3: pin('mended') });
+put('clean', { SYS1: sys('bbbbbbb', all), ...good });
+put('onlybad', { SYS1: sys('bbbbbbb', { PQX3: 9 }), PQX3: badPins['a broken line'] });
+// The page's record: a good copy of the pin that is bad in the row, saved earlier.
+put('page', { name: 'Sam', submittedAt: new Date(T + 5000).toISOString(), answers: { SYS1: sys('aaaaaaa', { PQX3: 4 }), PQX3: pin('the good copy') } });
+// A delete: PQX1 has a time and no entry. A stale copy sent after it, with the time it had.
+put('deleted', { SYS1: sys('bbbbbbb', { ...all, PQX1: 50 }), ...good, PQX1: undefined });
+put('stale', { SYS1: sys('ccccccc', { PQX1: 1 }), PQX1: good.PQX1 });
+const card = (n) => ({ pick: '', note: 'n', rev: 1 });
+put('nopin', { SYS1: sys('bbbbbbb', { C1: 1 }), C1: good.C1 });
+JS
+mkdir "$tmp/rows"; node "$tmp/rows.js" "$tmp/rows"
+ids='["C1","F1","PAB1","PQX1","PQX2"]'
+kept(){ jq -c '[(.answers|del(.SYS1)|keys_unsorted|sort), (.answers.SYS1.note|split(" ")[2:]|map(split(":")[0]))]' "$1"; }
+dates(){ jq -n --argjson n "$1" '1790000000 + $n | todate'; }
+
+# enter
+paste(){ printf 'Answers\n\nDATA (for import, leave this line as it is): {"review":"issue-0000-demo","name":"Sam","answers":%s}\n' "$(cat "$tmp/rows/$1.json")" >"$tmp/paste.txt"; }
+enter_(){ rm -rf "$tmp/e"; mkdir "$tmp/e"; node "$b" enter "$tmp/pins.json" "$tmp/paste.txt" --name Sam -o "$tmp/e/sam.json" ${1+"$@"} >"$tmp/out" 2>&1; }
+mkdir -p "$tmp/pg/reviewers"; cp "$tmp/rows/page.json" "$tmp/pg/reviewers/sam.json"
+for i in 1 2 3 4; do paste "row$i"; enter_
+  ok "enter $i: the rest is kept, and the bad pin and its time are out" '[ "$(kept "$tmp/e/sam.json")" = "[$ids,$ids]" ]'
+  ok "enter $i: one CHECK PIN line" '[ "$(grep -c "^CHECK PIN issue-0000-demo sam PQX3: " "$tmp/out")" = 1 ] && [ "$(grep -c "CHECK PIN" "$tmp/out")" = 1 ] && ! grep -q four "$tmp/out"'
+  ok "enter $i: aside.json has it, beside the record" '[ "$(jq -c . "$tmp/e/aside.json")" = "{\"sam\":[\"PQX3\"]}" ]'
+  enter_ --page "$tmp/pg"
+  ok "enter $i: a good copy already saved stays" '[ "$(jq -r .answers.PQX3.note "$tmp/e/sam.json" | head -1)" = "the good copy" ] && [ "$(jq -r ".answers.PQX1.note" "$tmp/e/sam.json" | head -1)" = one ]'; done
+paste row1; enter_; mkdir "$tmp/e2"; paste mended; node "$b" enter "$tmp/pins.json" "$tmp/paste.txt" --name Sam -o "$tmp/e/sam.json" >"$tmp/out" 2>&1
+ok "enter: a good send takes the person out of aside.json" '[ "$(jq -c . "$tmp/e/aside.json")" = "{}" ] && ! grep -q "CHECK PIN" "$tmp/out"'
+paste clean; node "$b" enter "$tmp/pins.json" "$tmp/paste.txt" --name Sam -o "$tmp/e2/sam.json" >"$tmp/out" 2>&1
+ok "enter: with nothing set aside no file is made" '[ ! -e "$tmp/e2/aside.json" ]'
+ok "enter: a step, mark or picture the review lacks is no fault" 'grep -q "^Wrote " "$tmp/out" && [ "$(kept "$tmp/e2/sam.json")" = "[$ids,$ids]" ]'
+paste onlybad; enter_
+ok "enter: a bad pin alone is refused, and said" '[ ! -e "$tmp/e/sam.json" ] && grep -q "holds no answers" "$tmp/out" && grep -q "^CHECK PIN issue-0000-demo sam PQX3: " "$tmp/out"'
+paste clean; printf "{\"sam\":[\"PQX3\"]}" >"$tmp/e/aside.json"; node "$b" enter "$tmp/pins.json" "$tmp/paste.txt" --name Sam -o "$tmp/e/aside.json" >"$tmp/out" 2>&1
+ok "enter: a record is never written over aside.json" '[ $? -ne 0 ] && grep -q "aside.json" "$tmp/out" && [ "$(jq -c . "$tmp/e/aside.json")" = "{\"sam\":[\"PQX3\"]}" ]'
+mkdir -p "$tmp/pg2/reviewers"; cp "$tmp/e2/sam.json" "$tmp/pg2/reviewers/sam.json"; printf '{"sam":["PQX3"]}' >"$tmp/pg2/reviewers/aside.json"
+paste deleted; enter_ --page "$tmp/pg2"
+ok "enter: a page folder that holds aside.json is read" '[ -e "$tmp/e/sam.json" ]'
+ok "enter: a cleared pin deletes it" '[ "$(jq -c ".answers.PQX1" "$tmp/e/sam.json")" = null ] && jq -r .answers.SYS1.note "$tmp/e/sam.json" | grep -q " PQX1:"'
+cp "$tmp/e/sam.json" "$tmp/pg2/reviewers/sam.json"; paste stale; enter_ --page "$tmp/pg2"
+ok "enter: a stale copy after it does not bring it back" '[ -e "$tmp/e/sam.json" ] && [ "$(jq -c ".answers.PQX1" "$tmp/e/sam.json")" = null ]'
+paste clean; rm -rf "$tmp/e"; mkdir "$tmp/e"; node "$b" enter "$tmp/nopins.json" "$tmp/paste.txt" --name Sam -o "$tmp/e/sam.json" >"$tmp/out" 2>&1
+ok "enter: in a review without pins a pin is refused as today" '[ ! -e "$tmp/e/sam.json" ] && grep -qF -- "- PQX1: no such card in this review" "$tmp/out" && ! grep -q "CHECK PIN" "$tmp/out"'
+jq -c 'del(.pins)' "$tmp/pins.json" >/dev/null; paste nopin; node "$b" enter "$tmp/nopins.json" "$tmp/paste.txt" --name Sam -o "$tmp/e/sam.json" --page "$tmp/pg" >"$tmp/out" 2>&1
+ok "enter: a record that holds pins keeps them when a page without pins saves" '[ "$(jq -r .answers.PQX3.note "$tmp/e/sam.json" | head -1)" = "the good copy" ]'
+
+# github
+comment(){ printf '**Design review answers from Sam** (review issue-0000-demo)\n\n    DATA (for import, leave this line as it is): {"review":"issue-0000-demo","name":"Sam","answers":%s}\n' "$(cat "$tmp/rows/$1.json")" >"$tmp/body.md"
+  jq -n --arg t "$(jq -nr --argjson n "$2" '1790000000 + $n | todate')" --rawfile body "$tmp/body.md" --arg u "https://github.com/acme/app/issues/42#issuecomment-$2" '{url:$u, author:{login:"samdev"}, editor:null, createdAt:$t, updatedAt:$t, body:$body}'; }
+gh_(){ rm -rf "$tmp/o"; printf '%s\n' "$1" | jq -s '[{data:{repository:{issue:{comments:{nodes:.}}}}}]' >"$tmp/c.json"; node "$b" github "${R:-$tmp/pins.json}" "$tmp/c.json" -o "$tmp/o" "${@:2}" >"$tmp/out" 2>&1; }
+for i in 1 2 3 4; do gh_ "$(comment "row$i" 100)"
+  ok "github $i: the rest is kept, and the bad pin and its time are out" '[ "$(kept "$tmp/o/sam.json")" = "[$ids,$ids]" ]'
+  ok "github $i: one CHECK PIN line, and aside.json" '[ "$(grep -c "^CHECK PIN issue-0000-demo sam PQX3: " "$tmp/out")" = 1 ] && [ "$(jq -c . "$tmp/o/aside.json")" = "{\"sam\":[\"PQX3\"]}" ] && grep -q "^RESULT written=1 skipped=0" "$tmp/out"'
+  gh_ "$(comment "row$i" 100)" --page "$tmp/pg"
+  ok "github $i: a good copy already saved stays" '[ "$(jq -r .answers.PQX3.note "$tmp/o/sam.json" | head -1)" = "the good copy" ]'; done
+gh_ "$(comment row1 100; comment stale 200)"
+ok "github: a pin set aside in an older comment is said too" '[ "$(grep -c "^CHECK PIN issue-0000-demo sam PQX3: " "$tmp/out")" = 1 ] && [ "$(jq -c . "$tmp/o/aside.json")" = "{\"sam\":[\"PQX3\"]}" ]'
+gh_ "$(comment row1 100; comment mended 200)"
+ok "github: one that the newest comment holds a good copy of is not said" '! grep -q "CHECK PIN" "$tmp/out" && [ ! -e "$tmp/o/aside.json" ] && [ "$(jq -r .answers.PQX3.note "$tmp/o/sam.json" | head -1)" = mended ]'
+gh_ "$(comment clean 100; comment deleted 200)"
+ok "github: a cleared pin deletes it" '[ "$(jq -c ".answers.PQX1" "$tmp/o/sam.json")" = null ]'
+gh_ "$(comment clean 100; comment deleted 200; comment stale 300)"
+ok "github: a stale copy after it does not bring it back" '[ "$(jq -c ".answers.PQX1" "$tmp/o/sam.json")" = null ]'
+ok "github: nothing set aside, no file" '[ ! -e "$tmp/o/aside.json" ]'
+R="$tmp/nopins.json" gh_ "$(comment clean 100)"
+ok "github: in a review without pins a pin is refused as today" 'grep -q "^CHECK @samdev .*PQX1: no such card in this review" "$tmp/out" && ! grep -q "CHECK PIN" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'
+mkdir "$tmp/ans"; cp "$tmp/e2/sam.json" "$tmp/ans/"; printf '{"sam":["PQX3"]}' >"$tmp/ans/aside.json"
+ok "round reads an answers folder that holds aside.json" 'node "$b" round "$tmp/pins.json" "$tmp/ans" >"$tmp/out" 2>&1 && grep -q "^RESULT: " "$tmp/out" && ! grep -q aside "$tmp/out"'
+
+# sync.py
+cat >"$tmp/sync.py" <<'PY'
+import json, os, shutil, sys
+sys.path.insert(0, sys.argv[1])
+tmp, rows = sys.argv[2], sys.argv[3]
+import sync
+from datetime import datetime, timezone
+
+T = 1790000000
+
+
+def t(name, ok):
+    if not ok:
+        print("FAIL sync: " + name)
+
+
+def row(name, at):
+    return {"name": "Sam", "savedAt": datetime.fromtimestamp(T + at, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"), "answers": json.load(open(os.path.join(rows, name + ".json")))}
+
+
+def ids(record):
+    note = record["answers"]["SYS1"]["note"].split(" ")[2:]
+    return sorted(i for i in record["answers"] if i != "SYS1"), [x.split(":")[0] for x in note]
+
+
+PINS, NOPINS, OUT = os.path.join(tmp, "pins.json"), os.path.join(tmp, "nopins.json"), os.path.join(tmp, "so")
+ALL = ["C1", "F1", "PAB1", "PQX1", "PQX2"]
+wipe = lambda: shutil.rmtree(OUT, ignore_errors=True)
+got = lambda: json.load(open(os.path.join(OUT, "sam.json")))
+aside = lambda: json.load(open(os.path.join(OUT, "aside.json")))
+pins = lambda lines: [x for x in lines if "CHECK PIN" in x]
+for i in "1234":
+    wipe()
+    lines = sync.run(PINS, OUT, people=[row("row" + i, 100)])
+    t(i + ": the rest is kept, and the bad pin and its time are out", ids(got()) == (ALL, ALL))
+    t(i + ": one CHECK PIN line", len(pins(lines)) == 1 and pins(lines)[0].startswith("CHECK PIN issue-0000-demo sam PQX3: ") and "four" not in pins(lines)[0])
+    t(i + ": and the record is written", any(x.startswith("WRITE issue-0000-demo sam ") for x in lines))
+    t(i + ": aside.json has it", aside() == {"sam": ["PQX3"]})
+    t(i + ": it is said once", sync.run(PINS, OUT, people=[row("row" + i, 100)]) == [])
+    t(i + ": and again with --all", len(pins(sync.run(PINS, OUT, people=[row("row" + i, 100)], everything=True))) == 1)
+    wipe()
+    sync.run(PINS, OUT, people=[row("row" + i, 100)], page=os.path.join(tmp, "pg"))
+    t(i + ": a good copy already saved stays", got()["answers"]["PQX3"]["note"].startswith("the good copy"))
+wipe()
+sync.run(PINS, OUT, people=[row("row1", 100)])
+t("another fault in the same pin is said", len(pins(sync.run(PINS, OUT, people=[row("row2", 110)]))) == 1)
+lines = sync.run(PINS, OUT, people=[row("clean", 120)])
+t("a good row takes the person out of aside.json", aside() == {} and not pins(lines))
+t("and no GONE line comes of it", not any(x.startswith("GONE") for x in lines))
+wipe()
+lines = sync.run(PINS, OUT, people=[row("clean", 100)])
+t("a step, mark or picture the review lacks is no fault", ids(got()) == (ALL, ALL) and not pins(lines) and not os.path.exists(os.path.join(OUT, "aside.json")))
+sync.run(PINS, OUT, people=[row("deleted", 200)])
+t("a cleared pin deletes it", "PQX1" not in got()["answers"] and " PQX1:" in got()["answers"]["SYS1"]["note"])
+sync.run(PINS, OUT, people=[row("stale", 300)])
+t("a stale copy after it does not bring it back", "PQX1" not in got()["answers"])
+wipe()
+lines = sync.run(PINS, OUT, people=[row("onlybad", 100)])
+t("a bad pin alone is refused, and said", len(pins(lines)) == 1 and any("holds no answers" in x for x in lines) and not os.path.exists(os.path.join(OUT, "sam.json")) and aside() == {"sam": ["PQX3"]})
+for who in ("Nobody", "two"):
+    wipe()
+    rows_ = [dict(row("row1", 100), name="Nobody")] if who == "Nobody" else [row("row1", 100), row("row1", 101)]
+    lines = sync.run(PINS, OUT, people=rows_)
+    t("nothing is set aside for " + who, not pins(lines) and not os.path.exists(os.path.join(OUT, "aside.json")))
+wipe()
+lines = sync.run(NOPINS, OUT, people=[row("clean", 100)])
+t("in a review without pins a pin is refused as today", len(lines) == 1 and "answers a card this review does not have (PQX1)" in lines[0] and not pins(lines))
+found = {}
+sync.check(json.load(open(PINS)), [row("row1", 1)], found)
+t("check gives what is set aside, per row", found == {1: [("PQX3", "its last line can't be read")]})
+print("ran")
+PY
+python3 -I "$tmp/sync.py" "$gg" "$tmp" "$tmp/rows" >"$tmp/sync.out" 2>&1; ok "sync.py" '[ "$(cat "$tmp/sync.out")" = ran ] || { cat "$tmp/sync.out"; false; }'
+
+# ---- ids, letters, numbers and what is sent: page/pins.js, and the deployed Code.gs run in node ----
+cat >"$tmp/send.js" <<'JS'
+const fs = require('fs'), assert = require('assert'), [pg, gg] = process.argv.slice(2);
+const src = ['merge.js', 'draft.js', 'pins.js'].map((f) => fs.readFileSync(pg + '/' + f, 'utf8')).join('\n');
+const names = 'isPin pinIds pinLetters pinNext joinCounter pinRoom pinsToSend savedSize mergeAnswers mergeRecord readTimes packTimes draftAnswers adopt'.split(' ');
+const P = new Function(src + '\nreturn {' + names.map((n) => n + ': ' + n) + '};')();
+const gs = new Function(fs.readFileSync(gg + '/Code.gs', 'utf8') + '\nreturn {check_: check_, save_: save_, MAX_CHARS: MAX_CHARS};')();
+const t = (name, f) => { try { f(); } catch (e) { console.log('FAIL node: ' + name + ': ' + String(e.message).slice(0, 300)); } };
+const T = 1790000000000, pin = (w) => ({ pick: '', note: w + '\n[~helpers-2 - 1,2 r1 h7f3a91c2]', rev: 1 });
+const sys = (b, times) => ({ pick: '', note: P.packTimes(b, times), rev: 1 });
+// One Sheet row, as Code.gs reads and writes it.
+function sheet() { const rows = [['h']]; return { rows, getLastRow: () => rows.length, appendRow(r) { rows.push(r.slice()); }, getRange: (r, c, n, w) => ({ getValues: () => rows.slice(r - 1, r - 1 + n).map((x) => x.slice()), setValues(v) { rows[r - 1] = v[0].slice(); } }) }; }
+const send = (sh, answers) => gs.save_(sh, 's@example.test', 'issue-0000-demo', 'Sam', gs.check_({ review: 'issue-0000-demo', name: 'Sam', answers: JSON.parse(JSON.stringify(answers)) })).answers;
+
+t('pinIds: every pin that either mentions, as an entry or a time, in order', () => {
+  assert.deepStrictEqual(P.pinIds({ C1: {}, PZZ1: pin('a'), F1: {}, PAB2: pin('b') }, { SYS1: sys('aaaaaaa', { PQX9: T, C1: T }), PCC1: pin('c') }), ['PAB2', 'PCC1', 'PQX9', 'PZZ1']);
+  assert.deepStrictEqual(P.pinIds(null, null), []);
+  assert.deepStrictEqual(P.pinIds({ PAB1: pin('a') }, { SYS1: { note: 'broken' }, PAB1: pin('a') }), ['PAB1']);
+});
+t('pinLetters: two letters from the browser, the same each time', () => {
+  const a = P.pinLetters('k7fq2xm', null, {});
+  assert.ok(/^[A-Z]{2}$/.test(a)); assert.strictEqual(P.pinLetters('k7fq2xm', null, {}), a); assert.ok(P.isPin('P' + a + '1'));
+  const seen = {}; for (let i = 0; i < 676 * 8; i++) seen[P.pinLetters(('0000000' + (i * 7919 + 1234567).toString(36)).slice(-7), null, {})] = 1;
+  assert.ok(Object.keys(seen).length > 600, 'they spread: ' + Object.keys(seen).length);
+});
+t('pinLetters: other letters when the saved answers hold these and this browser did not make them', () => {
+  const a = P.pinLetters('k7fq2xm', null, {}), id = 'P' + a + '1', saved = { SYS1: sys('aaaaaaa', { [id]: T }), [id]: pin('x') };
+  const b = P.pinLetters('k7fq2xm', saved, {});
+  assert.notStrictEqual(b, a); assert.ok(/^[A-Z]{2}$/.test(b));
+  assert.strictEqual(P.pinLetters('k7fq2xm', saved, { [id]: true }), a, 'its own');
+  assert.notStrictEqual(P.pinLetters('k7fq2xm', { SYS1: sys('aaaaaaa', { [id]: T }) }, {}), a, 'a deleted one counts');
+  const both = { [id]: pin('x'), ['P' + b + '7']: pin('y') };
+  assert.ok(![a, b].includes(P.pinLetters('k7fq2xm', both, {})), 'a third');
+  assert.strictEqual(P.pinLetters('k7fq2xm', both, { ['P' + b + '7']: true }), b, 'the second letters stay this browser\'s');
+});
+t('pinNext: a number is used once', () => {
+  assert.deepStrictEqual(P.pinNext(0), { n: 1, counter: 1 }); assert.deepStrictEqual(P.pinNext(41), { n: 42, counter: 42 });
+  assert.deepStrictEqual(P.pinNext(undefined), { n: 1, counter: 1 }); assert.deepStrictEqual(P.pinNext('x'), { n: 1, counter: 1 });
+  assert.deepStrictEqual(P.pinNext(998), { n: 999, counter: 999 }); assert.strictEqual(P.pinNext(999), null); assert.strictEqual(P.pinNext(5000), null);
+  let c = 0; const used = []; for (let i = 0; i < 5; i++) { const r = P.pinNext(c); used.push(r.n); c = P.joinCounter(r.counter, 1); }
+  assert.deepStrictEqual(used, [1, 2, 3, 4, 5], 'a join with a lower counter gives none again');
+  assert.deepStrictEqual([P.joinCounter(3, 9), P.joinCounter(9, 3), P.joinCounter(undefined, 4), P.joinCounter('7', 2), P.joinCounter(null, undefined), P.joinCounter(2.5, 1)], [9, 9, 4, 2, 0, 1]);
+});
+t('pinRoom: the lower of 60 and half of what is left, less what is used', () => {
+  assert.deepStrictEqual([P.pinRoom(4, 0), P.pinRoom(4, 59), P.pinRoom(4, 60), P.pinRoom(4, 70), P.pinRoom(159, 0), P.pinRoom(159, 20), P.pinRoom(100, 0), P.pinRoom(78, 0), P.pinRoom(79, 0), P.pinRoom(80, 0)], [60, 1, 0, 0, 20, 0, 49, 60, 60, 59]);
+  for (let f = 1; f <= 159; f++) assert.ok(f + 2 * P.pinRoom(f, 0) <= 199);
+});
+// 210 entries: 4 cards and pictures, and 103 pins from each of two browsers. All are saved, and five are edited.
+function big() {
+  const answers = {}, times = {}, put = (id) => { answers[id] = pin('from ' + id); times[id] = T; };
+  ['C1', 'D1', 'F1', 'F2'].forEach((id) => { answers[id] = { pick: '', note: 'n', rev: 1 }; times[id] = T; });
+  for (let i = 1; i <= 103; i++) { put('PAB' + i); put('PCD' + i); }
+  return { answers, times };
+}
+const edited = ['PCD91', 'PCD93', 'PCD95', 'PCD97', 'PCD99'];
+function over() {
+  const b = big(), sh = sheet(), first = {}, rest = {};
+  const ids = Object.keys(b.answers), half = (list) => ({ SYS1: sys('aaaaaaa', Object.fromEntries(list.map((id) => [id, T]))), ...Object.fromEntries(list.map((id) => [id, b.answers[id]])) });
+  send(sh, half(ids.slice(0, 105))); send(sh, half(ids.slice(105)));
+  assert.strictEqual(Object.keys(JSON.parse(sh.rows[1][5])).length, 211, 'all 210 are in the row');
+  const all = { SYS1: null }; ids.sort().forEach((id) => { all[id] = b.answers[id]; });
+  edited.forEach((id) => { all[id] = { ...all[id], note: 'edited ' + all[id].note }; b.times[id] = T + 1000; });
+  all.SYS1 = sys('bbbbbbb', b.times); return { sh, all, ids };
+}
+t('210 entries, five edited: pinsToSend keeps all 210', () => {
+  const { sh, all, ids } = over(), before = JSON.stringify(all), out = P.pinsToSend(all, edited, 199);
+  assert.strictEqual(JSON.stringify(all), before);
+  assert.deepStrictEqual(Object.keys(out)[0], 'SYS1'); assert.deepStrictEqual(Object.keys(out).slice(1).sort(), edited.slice().sort());
+  assert.deepStrictEqual(Object.keys(P.readTimes(out).times).sort(), edited.slice().sort(), 'only their times');
+  const kept = send(sh, out);
+  assert.strictEqual(Object.keys(kept).length, 211);
+  ids.forEach((id) => assert.strictEqual(kept[id].note.startsWith('edited '), edited.includes(id), id));
+});
+t('and sending everything loses pins, so that test tests something', () => {
+  const { sh, all } = over(); let lost = 0; const kept = send(sh, all);
+  Object.keys(all).forEach((id) => { if (!kept[id]) lost++; });
+  assert.strictEqual(lost, 5);
+});
+t('pinsToSend: at 199 entries or fewer it is what was given', () => {
+  const all = { SYS1: sys('aaaaaaa', { C1: T }) }; for (let i = 1; i <= 199; i++) all['PAB' + i] = pin('x');
+  assert.strictEqual(P.pinsToSend(all, ['PAB1'], 199), all); assert.deepStrictEqual(P.pinsToSend({}, [], 199), {});
+  assert.strictEqual(Object.keys(P.pinsToSend({ ...all, PAB200: pin('x') }, ['PAB1'], 199)).length, 2);
+});
+t('pinsToSend: a clear among the changed is sent as its time', () => {
+  const all = { SYS1: sys('aaaaaaa', { PZZ9: T + 5, PAB1: T }) }; for (let i = 1; i <= 200; i++) all['PAB' + i] = pin('x');
+  const out = P.pinsToSend(all, ['PZZ9'], 199);
+  assert.deepStrictEqual([Object.keys(out), P.readTimes(out).times], [['SYS1'], { PZZ9: T + 5 }]);
+});
+t('pinsToSend: SYS1 is never over 4,000 characters, and what waits has neither entry nor time', () => {
+  const times = {}, all = { SYS1: null }, ids = []; for (let i = 100; i < 400; i++) { times['PAB' + i] = T; ids.push('PAB' + i); if (i < 150) all['PAB' + i] = pin('x'); }
+  all.SYS1 = sys('aaaaaaa', times); assert.ok(all.SYS1.note.length > 4000);
+  const out = P.pinsToSend(all, ids, 199), got = Object.keys(P.readTimes(out).times);
+  assert.ok(out.SYS1.note.length <= 4000 && got.length > 200, String(out.SYS1.note.length));
+  Object.keys(out).forEach((id) => { if (id !== 'SYS1') assert.ok(got.includes(id)); });
+  assert.ok(gs.check_({ review: 'r', name: 'Sam', answers: out }).SYS1.note === out.SYS1.note);
+});
+t('pinsToSend: more than 199 changed: the first 199 go, and the rest wait with no time', () => {
+  const times = {}, all = { SYS1: null }, ids = []; for (let i = 1; i <= 210; i++) { const id = 'PAB' + i; ids.push(id); all[id] = pin('x'); times[id] = T; }
+  all.SYS1 = sys('aaaaaaa', times); const out = P.pinsToSend(all, ids, 199);
+  assert.strictEqual(Object.keys(out).length, 200); assert.deepStrictEqual(Object.keys(P.readTimes(out).times).length, 199); assert.strictEqual(out.PAB210, undefined);
+});
+t('pinsToSend: nothing changed over the limit sends nothing', () => {
+  const all = { SYS1: sys('aaaaaaa', { PAB1: T }) }; for (let i = 1; i <= 200; i++) all['PAB' + i] = pin('x');
+  assert.deepStrictEqual(P.pinsToSend(all, [], 199), {});
+});
+t('savedSize is the length Code.gs writes, with and without overlap', () => {
+  for (const [a, c] of [[['PAB1', 'PAB2'], ['PCD1']], [['PAB1', 'PCD1'], ['PCD1', 'PAB2']], [[], ['PAB1']]]) {
+    const sh = sheet(), of = (ids, at, w) => ({ SYS1: sys('aaaaaaa', Object.fromEntries(ids.map((id) => [id, T + at]))), ...Object.fromEntries(ids.map((id) => [id, pin(w + ' "quoted" \u{1F44D} ' + id)])) });
+    if (a.length) send(sh, of(a, 0, 'first'));
+    const saved = a.length ? JSON.parse(sh.rows[1][5]) : null, sending = of(c, 10, 'second and longer'), size = P.savedSize(saved, sending);
+    send(sh, sending); assert.strictEqual(size, sh.rows[1][5].length);
+  }
+  assert.strictEqual(P.savedSize({ C1: { pick: 'A', note: '', rev: 1 } }, {}), JSON.stringify({ C1: { pick: 'A', note: '', rev: 1 } }).length);
+  assert.strictEqual(P.savedSize(null, {}), 2);
+});
+t('over 45,000 characters the script refuses the whole send', () => {
+  const ids = []; for (let i = 1; i <= 45; i++) ids.push('PAB' + i);
+  const sh = sheet(), all = { SYS1: sys('aaaaaaa', Object.fromEntries(ids.map((id) => [id, T]))), ...Object.fromEntries(ids.map((id) => [id, pin('w'.repeat(1000))])) };
+  assert.ok(P.savedSize(null, all) > gs.MAX_CHARS); assert.throws(() => send(sh, all), /too long to save/); assert.strictEqual(sh.rows.length, 1);
+});
+t('a page without pins: its draft leaves the saved pins and their times as they are', () => {
+  const saved = { SYS1: sys('aaaaaaa', { PQX1: T + 3, PQX2: T + 4 }), PQX1: pin('kept') }, IDS = ['C1', 'F1'];
+  const d = P.adopt({ C1: { pick: 'A', note: '', rev: 1, t: T + 9, u: true } }, saved, IDS).draft;
+  const out = P.mergeAnswers(saved, P.draftAnswers(d, IDS, 'bbbbbbb'), 0);
+  assert.deepStrictEqual(out.PQX1, saved.PQX1); assert.deepStrictEqual(P.readTimes(out).times, { C1: T + 9, PQX1: T + 3, PQX2: T + 4 });
+});
+console.log('ran');
+JS
+node "$tmp/send.js" "$pg" "$gg" >"$tmp/send.out" 2>&1; ok "what is sent" '[ "$(cat "$tmp/send.out")" = ran ] || { cut -c1-400 "$tmp/send.out"; false; }'
+
+# ---- the general comment, GEN1: through the three paths like a picture's note ----
+takes "comments true" '.comments=true'
+takes "comments and no screens" '.comments=true | del(.screens) | del(.demo) | del(.parts)'
+for v in '"yes"' false; do refuses "comments $v" ".comments=$v" 'comments: true or left out'; done
+refuses "a card called GEN1, with comments" '.comments=true | .groups[0].cards[0].id="GEN1"' '"GEN1" is the general comment'"'"'s id'
+refuses "a picture called GEN1, with comments" '.comments=true | del(.demo) | .screens.items[1].id="GEN1"' '"GEN1" is the general comment'"'"'s id'
+takes "a card called GEN1, without" '.groups[0].cards[0].id="GEN1"'
+refuses "159 cards and screens with pins and comments" "$(cards 156) | .comments=true" 'at most 159 cards and screens'
+takes "158 of them" "$(cards 155) | .comments=true"
+refuses "199 cards and screens with comments" "$(cards 196) | del(.pins) | .comments=true" 'cards and screens: at most 199'
+takes "198 of them" "$(cards 195) | del(.pins) | .comments=true"
+for v in '"yes"' false; do refuses "blind $v" ".blind=$v" 'blind: true or left out'; refuses "reveal $v" ".blind=true | .reveal=$v" 'reveal: true or left out'; done
+takes "blind and reveal" '.blind=true | .reveal=true'
+
+jq '.comments=true' "$tmp/nopins.json" >"$tmp/gen.json"
+node - "$tmp/rows" <<'JS'
+const fs = require('fs'), T = 1790000000000, put = (n, v) => fs.writeFileSync(process.argv[2] + '/' + n + '.json', JSON.stringify(v));
+const sys = (at) => ({ pick: '', note: 'times1 bbbbbbb C1:' + (T + 1000).toString(36) + ' GEN1:' + (T + at * 1000).toString(36), rev: 1 }), C1 = { pick: 'Accept', note: '', rev: 1 };
+put('gen', { SYS1: sys(1), C1, GEN1: { pick: '', note: 'All good', rev: 1 } });
+put('gencleared', { SYS1: sys(9), C1 });
+put('genpick', { SYS1: sys(1), C1, GEN1: { pick: 'Accept', note: 'x', rev: 1 } });
+put('genlong', { SYS1: sys(1), C1, GEN1: { pick: '', note: 'x'.repeat(4001), rev: 1 } });
+put('genrev', { SYS1: sys(1), C1, GEN1: { pick: '', note: 'x', rev: 2 } });
+JS
+genenter(){ paste "$1"; rm -rf "$tmp/e"; mkdir "$tmp/e"; node "$b" enter "${R:-$tmp/gen.json}" "$tmp/paste.txt" --name Sam -o "$tmp/e/sam.json" ${2+--page "$2"} >"$tmp/out" 2>&1; }
+genenter gen
+ok "enter keeps a general comment and its time" '[ "$(jq -r .answers.GEN1.note "$tmp/e/sam.json")" = "All good" ] && jq -r .answers.SYS1.note "$tmp/e/sam.json" | grep -q " GEN1:"'
+rm -rf "$tmp/pg3"; mkdir -p "$tmp/pg3"; cp "$tmp/e/sam.json" "$tmp/pg3/"; genenter gencleared "$tmp/pg3"
+ok "enter clears it" '[ "$(jq -c .answers.GEN1 "$tmp/e/sam.json")" = null ] && [ -s "$tmp/e/sam.json" ]'
+for x in "genpick:GEN1 takes a note, not a pick" "genlong:GEN1: the note is over 4,000 characters" "genrev:GEN1: a note here is version 1, got 2"; do
+  genenter "${x%%:*}"; ok "enter refuses ${x%%:*}" '[ ! -e "$tmp/e/sam.json" ] && grep -qF -- "- ${x#*:}" "$tmp/out"'; done
+R="$tmp/nopins.json" genenter gen
+ok "enter refuses it in a review without comments, as today" '[ ! -e "$tmp/e/sam.json" ] && grep -qF -- "- GEN1: no such card in this review" "$tmp/out"'
+R="$tmp/gen.json" gh_ "$(comment gen 100)"
+ok "github keeps it" '[ "$(jq -r .answers.GEN1.note "$tmp/o/sam.json")" = "All good" ]'
+R="$tmp/gen.json" gh_ "$(comment gen 100; comment gencleared 200)"
+ok "github clears it" '[ "$(jq -c .answers.GEN1 "$tmp/o/sam.json")" = null ]'
+for x in genpick genlong genrev; do R="$tmp/gen.json" gh_ "$(comment $x 100)"; ok "github refuses $x" 'grep -q "^CHECK @samdev .*GEN1" "$tmp/out" && [ ! -e "$tmp/o/sam.json" ]'; done
+R="$tmp/nopins.json" gh_ "$(comment gen 100)"; ok "github refuses it without comments, as today" 'grep -q "^CHECK @samdev .*GEN1: no such card" "$tmp/out"'
+cat >"$tmp/gen.py" <<'PY'
+import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import sync
+tmp, rows = sys.argv[2], sys.argv[3]
+review, none = json.load(open(os.path.join(tmp, "gen.json"))), json.load(open(os.path.join(tmp, "nopins.json")))
+row = lambda n: {"name": "Sam", "savedAt": "2026-11-25T18:00:00.000Z", "answers": json.load(open(os.path.join(rows, n + ".json")))}
+
+
+def t(name, ok):
+    if not ok:
+        print("FAIL sync: " + name)
+
+
+r = sync.check(review, [row("gen")])
+t("keeps a general comment and its time", not r[1] and r[0]["sam"]["answers"]["GEN1"] == {"pick": "", "note": "All good", "rev": 1} and " GEN1:" in r[0]["sam"]["answers"]["SYS1"]["note"])
+r = sync.check(review, [row("gencleared")])
+t("keeps the time of a cleared one", not r[1] and "GEN1" not in r[0]["sam"]["answers"] and " GEN1:" in r[0]["sam"]["answers"]["SYS1"]["note"])
+for n in ("genpick", "genlong", "genrev"):
+    t("refuses " + n, sorted(sync.check(review, [row(n)])[1]) == [1])
+t("refuses it without comments, as today", "answers a card this review does not have (GEN1)" in sync.check(none, [row("gen")])[1][1])
+print("ran")
+PY
+python3 -I "$tmp/gen.py" "$gg" "$tmp" "$tmp/rows" >"$tmp/gen.out" 2>&1; ok "sync.py and the general comment" '[ "$(cat "$tmp/gen.out")" = ran ] || { cat "$tmp/gen.out"; false; }'
+
+# ---- build --answers: other people's answers, built in for reading ----
+mkdir -p "$tmp/built/reviewers"
+pin(){ printf '{"pick":"","note":"%s\\n[~helpers-2 - 1,2 r1 h7f3a91c2]","rev":1}' "$1"; }
+printf '{"name":"Sam","submittedAt":"2026-12-01T10:00:00.000Z","answers":{"SYS1":{"pick":"","note":"times1 bbbbbbb C1:mfokv9hc","rev":1},"C1":{"pick":"Accept","note":"sam on C1 </script><img src=x>","rev":1},"F1":{"pick":"","note":"sam on F1","rev":1},"GEN1":{"pick":"","note":"sam in general","rev":1},"PQX1":%s,"PQX2":{"pick":"","note":"broken","rev":1}}}' "$(pin "sam marked")" >"$tmp/built/reviewers/sam.json"
+printf '{"data":{"name":"Robin","answers":{"C1":{"pick":"Keep","note":"","rev":1},"F2":{"pick":"","note":"robin on F2","rev":1}}}}' >"$tmp/built/reviewers/robin.json"
+printf '{"name":"Jo Out","answers":{"D1":{"pick":"","note":"jo on D1","rev":1},"ZZ9":{"pick":"gone","note":"old card","rev":1}}}' >"$tmp/built/reviewers/jo-out.json"
+printf '{"sam":["PQX2"]}' >"$tmp/built/reviewers/aside.json"
+base='.parts={"Robin":{"asks":"screens"}} | .reviewers=["Alex","Sam","Robin"]'
+jq "$base"' | .pins=true | .comments=true' "$fx/review.json" >"$tmp/d/review.json"; cp "$fx/demo/demo.json" "$tmp/d/demo/demo.json"
+ans(){ rm -f "$tmp/d/o.html"; node "$b" build "$tmp/d/review.json" -o "$tmp/d/o.html" ${1+"$@"} >"$tmp/out" 2>&1; }
+data(){ sed -n 's|^<script type="application/json" id="review-data">\(.*\)</script>$|\1|p' "$tmp/d/o.html"; }
+ans; data >"$tmp/plain.json"; ok "with no --answers the data has nothing built in" '[ "$(jq -c "[has(\"built\"),has(\"submitted\")]" "$tmp/plain.json")" = "[false,false]" ]'
+ans --answers "$tmp/built"
+ok "--answers builds, though a note holds markup" '[ -s "$tmp/d/o.html" ] && ! data | grep -q "<img\|</script"'
+ok "it holds each person, without SYS1, an unreadable pin or a card the review lacks" '[ "$(data | jq -c "[(.built|keys), (.built.sam.answers|keys), .built[\"jo-out\"]]")" = "[[\"jo-out\",\"robin\",\"sam\"],[\"C1\",\"F1\",\"GEN1\",\"PQX1\"],{\"name\":\"Jo Out\",\"answers\":{\"D1\":{\"pick\":\"\",\"note\":\"jo on D1\",\"rev\":1}}}]" ]'
+ok "the words are what was written" '[ "$(data | jq -r .built.sam.answers.C1.note)" = "sam on C1 </script><img src=x>" ]'
+ok "not blind: the picks are there" '[ "$(data | jq -c "[.built.sam.answers.C1.pick,.built.robin.answers.C1.pick,.submitted]")" = "[\"Accept\",\"Keep\",[\"robin\",\"sam\"]]" ]'
+ok "nothing else in the data changed" '[ "$(data | jq -cS "del(.built,.submitted)")" = "$(jq -cS . "$tmp/plain.json")" ]'
+jq '.blind=true' "$tmp/d/review.json" >"$tmp/x" && mv "$tmp/x" "$tmp/d/review.json"; ans --answers "$tmp/built"
+ok "hidden: no pick is in what's built in, and every note is" '[ "$(data | jq -c "[.built[].answers[].pick]|unique")" = "[\"\"]" ] && [ "$(data | jq -c "[.built[].answers[].note|select(.!=\"\")]|length")" = 6 ]'
+ok "hidden: it says which cards have a pick, and who submitted, and not what" '[ "$(data | jq -c "[.built.robin.answers.C1, .built.sam.answers.C1.picked, .submitted]")" = "[{\"pick\":\"\",\"note\":\"\",\"rev\":1,\"picked\":true},true,[\"robin\",\"sam\"]]" ]'
+data >"$tmp/hid1.json"; cp "$tmp/built/reviewers/sam.json" "$tmp/sam-keep.json"; for v in "Keep" "Discuss" "a much longer pick than any of the options"; do jq --arg v "$v" '.answers.C1.pick=$v | .answers |= (to_entries|reverse|from_entries)' "$tmp/sam-keep.json" >"$tmp/built/reviewers/sam.json"; ans --answers "$tmp/built"
+  ok "hidden: the data is the same whichever option was picked, and in whatever order it was saved: $v" 'data | cmp -s - "$tmp/hid1.json"'; done; cp "$tmp/sam-keep.json" "$tmp/built/reviewers/sam.json"
+cp "$tmp/built/reviewers/sam.json" "$tmp/sam-good.json"; jq '.name="Alex"' "$tmp/sam-good.json" >"$tmp/built/reviewers/alex.json"; ans --answers "$tmp/built"
+ok "everyone who decides has submitted: the picks are there" '[ "$(data | jq -c "[.built.sam.answers.C1.pick,.built.alex.answers.C1.pick]")" = "[\"Accept\",\"Accept\"]" ]'
+jq '.reveal=true' "$tmp/d/review.json" >"$tmp/x" && mv "$tmp/x" "$tmp/d/review.json"; rm "$tmp/built/reviewers/alex.json"; ans --answers "$tmp/built"
+ok "revealed: the picks are there" '[ "$(data | jq -r .built.sam.answers.C1.pick)" = Accept ]'
+for bad_ in '{"name": ' '{"version":3}' '{"name":"Alex","answers":[]}' '[]'; do printf '%s' "$bad_" >"$tmp/built/reviewers/alex.json"; ans --answers "$tmp/built"
+  ok "a record that can't be read stops the build: $bad_" '[ ! -e "$tmp/d/o.html" ] && grep -q "reviewers/alex.json cannot be read as a reviewer.s record. Nothing was written." "$tmp/out"'; done; rm "$tmp/built/reviewers/alex.json"
+ans --answers "$tmp/none"; ok "an --answers folder that does not exist stops the build" '[ ! -e "$tmp/d/o.html" ] && grep -qF "The --answers folder $tmp/none does not exist. Nothing was written." "$tmp/out"'
+
+# ---- what a reviewer saw (D.seen), and where a pin is drawn ----
+cp -R "$fx" "$tmp/s"; jq '.pins=true' "$fx/review.json" >"$tmp/s/review.json"
+seen(){ rm -f "$tmp/s/o.html"; node "$b" build "$tmp/s/review.json" -o "$tmp/s/o.html" >"$tmp/out" 2>&1; sed -n 's|^<script type="application/json" id="review-data">\(.*\)</script>$|\1|p' "$tmp/s/o.html" | jq -c .seen; }
+was="$(seen)"
+ok "D.seen has every step and picture, eight hex characters each" '[ "$(printf "%s" "$was" | jq -c "[keys, (map_values(test(\"^[0-9a-f]{8}$\"))|all)]")" = "[[\"F1\",\"F2\",\"helpers-1\",\"helpers-2\",\"helpers-3\",\"move-1\",\"move-2\",\"move-3\"],true]" ]'
+ok "each is its own" '[ "$(printf "%s" "$was" | jq "[.[]]|unique|length")" = 8 ] || [ "$(cmp -s "$fx/screens/F1.png" "$fx/screens/F2.png" && echo same)" = same ]'
+ok "building again gives the same" '[ "$(seen)" = "$was" ]'
+changes(){ # what, the ids whose hash changes
+  local now diff_; now="$(seen)"; diff_="$(jq -nc --argjson a "$was" --argjson b "${now:-null}" '[$a|keys[]|select($a[.]!=$b[.])]' 2>&1)"; local want="$2"; ok "what a reviewer saw changes with $1" '[ "$diff_" = "$want" ] || { echo "$diff_"; head -3 "$tmp/out"; false; }'
+  rm -rf "$tmp/s"; cp -R "$fx" "$tmp/s"; jq '.pins=true' "$fx/review.json" >"$tmp/s/review.json"; }
+steps='["helpers-1","helpers-2","helpers-3","move-1","move-2","move-3"]'
+printf '\n.x{color:red}\n' >>"$tmp/s/demo/demo.css"; changes "the stylesheet" "$steps"
+font="$(ls "$tmp/s/demo/files" | grep woff2)"; printf 'x' >>"$tmp/s/demo/files/$font"; changes "a font the stylesheet names" "$steps"
+sed 's#</body>#<!-- x --></body>#' "$fx/demo/steps/helpers-2.html" >"$tmp/s/demo/steps/helpers-2.html"; changes "its own file, and no other step's" '["helpers-2"]'
+for k in width height; do jq ".jobs[0].steps[0].$k += 1" "$fx/demo/demo.json" >"$tmp/s/demo/demo.json"; changes "its $k" '["helpers-1"]'; done
+jq '.jobs[0].steps[0].rev = 4 | .jobs[0].steps[0].title = "Other"' "$fx/demo/demo.json" >"$tmp/s/demo/demo.json"; changes "nothing else of it" '[]'
+printf 'x' >>"$tmp/s/screens/F2.png"; changes "a picture's file" '["F2"]'
+img(){ mkdir -p "$tmp/s/demo/files"; printf '%s' "$1" >"$tmp/s/demo/files/p.png"; sed 's#</body>#<img src="../files/p.png" alt="" srcset="../files/p.png 1x">\n</body>#' "$fx/demo/steps/move-2.html" >"$tmp/s/demo/steps/move-2.html"; }
+img one; was1="$was"; was="$(seen)"; img two; changes "a picture in it" '["move-2"]'; was="$was1"
+jq '.demo=null | del(.demo)' "$tmp/s/review.json" >"$tmp/x"; mv "$tmp/x" "$tmp/s/review.json"; ok "with no demo it has the pictures" '[ "$(seen | jq -c keys)" = "[\"F1\",\"F2\"]" ]'
+ok "a page without pins has no seen and no marks" '! grep -qE "\"(seen|marks|wasMarks)\":" "$tmp/nopins.html"'
+node "$b" build "$tmp/pins.json" -o "$tmp/o.html" >/dev/null 2>&1; cp -R "$fx" "$tmp/m"; jq '.pins=true' "$fx/review.json" >"$tmp/m/review.json"; cp -R "$tmp/m" "$tmp/mprev"
+marks(){ node "$b" build "$tmp/m/review.json" -o "$tmp/m/o.html" ${1+"$@"} >"$tmp/out" 2>&1; sed -n 's|^<script type="application/json" id="review-data">\(.*\)</script>$|\1|p' "$tmp/m/o.html" | jq -c '[.marks["helpers-2"], .wasMarks]'; }
+ok "the data has each step's marks and their labels" '[ "$(marks | jq -c ".[0]|keys|length > 2")" = true ] && [ "$(marks | jq -c ".[1]")" = null ] && [ "$(marks | jq -r ".[0][\"helpers-face\"]|length > 0")" = true ]'
+sed 's/ data-mark="cancel-x"//' "$fx/demo/steps/helpers-2.html" >"$tmp/m/demo/steps/helpers-2.html"
+ok "a mark that is gone keeps its last label, from the last publish" '[ "$(marks --previous "$tmp/mprev" | jq -r ".[1][\"helpers-2\"][\"cancel-x\"]")" = "$(sed -n "s/.*data-mark=\"cancel-x\" data-label=\"\([^\"]*\)\".*/\1/p" "$fx/demo/steps/helpers-2.html")" ] && [ "$(marks | jq -c ".[1]")" = null ]'
+
+cat >"$tmp/place.js" <<'JS'
+const fs = require('fs'), assert = require('assert'), pg = process.argv[2];
+const P = new Function(['merge.js', 'draft.js', 'pins.js'].map((f) => fs.readFileSync(pg + '/' + f, 'utf8')).join('\n') + '\nreturn {pinScroll: pinScroll, pinPlace: pinPlace, pinFrom: pinFrom, pinRect: pinRect, pinResize: pinResize, pinPack: pinPack, pinRead: pinRead};')();
+const t = (name, f) => { try { f(); } catch (e) { console.log('FAIL node: ' + name + ': ' + String(e.message).slice(0, 300)); } };
+const pin = (o) => ({ words: 'x', on: 'helpers-2', mark: 'booths', box: [1, 2], rev: 1, hash: 'aaaaaaaa', to: '', ...o }), now = (o) => ({ there: true, rev: 1, hash: 'aaaaaaaa', marks: { booths: true }, ...o });
+const SPOT = { draw: 'spot', why: '' }, MARK = { draw: 'mark', why: 'This screen has changed since.' }, CHANGED = { draw: 'none', why: 'This spot changed. Open the current step.' }, PICTURE = { draw: 'none', why: 'This spot changed. Open the current picture.' }, GONE = { draw: 'none', why: "This screen isn't in the review any more." };
+const OLD = { draw: 'spot', why: 'This was written on an earlier version.' };
+for (const [name, p, n, want] of [
+  ['the same hash', pin(), now(), SPOT], ['the same hash, on no mark', pin({ mark: '-' }), now(), SPOT], ['the same hash, the whole step', pin({ mark: '*', box: null }), now(), SPOT],
+  ['a row was added: another hash, the mark there', pin(), now({ hash: 'bbbbbbbb' }), MARK], ['another hash and the mark gone', pin(), now({ hash: 'bbbbbbbb', marks: {} }), CHANGED],
+  ['another hash, the mark there, a later version', pin(), now({ hash: 'bbbbbbbb', rev: 2 }), CHANGED], ['another hash, on no mark', pin({ mark: '-' }), now({ hash: 'bbbbbbbb' }), CHANGED],
+  ['another hash, the whole step', pin({ mark: '*', box: null }), now({ hash: 'bbbbbbbb' }), MARK], ['the whole step at a later version', pin({ mark: '*', box: null }), now({ hash: 'bbbbbbbb', rev: 2 }), CHANGED],
+  ['a picture with another file', pin({ on: 'F1', mark: '-' }), now({ hash: 'bbbbbbbb', marks: {} }), PICTURE], ['gone', pin(), now({ there: false }), GONE],
+  ['the same hash at a later version', pin(), now({ rev: 2 }), OLD], ['a mark called constructor', pin({ mark: 'constructor' }), now({ hash: 'bbbbbbbb', marks: {} }), CHANGED]
+]) t('pinPlace: ' + name, () => assert.deepStrictEqual(P.pinPlace(p, n), want));
+const screen = { w: 1000, h: 800 }, card = { name: 'card', x: 100, y: 100, w: 400, h: 300, depth: 2 }, one = { name: 'one', x: 120, y: 120, w: 100, h: 50, depth: 3 }, two = { name: 'two', x: 300, y: 120, w: 100, h: 50, depth: 3 }, marks = [card, one, two];
+const from = (x, y, w, h, m, s) => P.pinFrom({ x, y, w: w || 0, h: h || 0 }, m || marks, s || screen);
+t('pinFrom: a spot in a button in a card takes the button', () => assert.deepStrictEqual(from(170, 145), { mark: 'one', box: [50, 50] }));
+t('pinFrom: a drag over two buttons takes the card that holds both', () => assert.deepStrictEqual(from(140, 130, 220, 30), { mark: 'card', box: [10, 10, 55, 10] }));
+t('pinFrom: a drag over the whole page takes none', () => assert.deepStrictEqual(from(0, 0, 1000, 800), { mark: '-', box: [0, 0, 100, 100] }));
+t('pinFrom: a spot outside every mark', () => assert.deepStrictEqual(from(900, 80), { mark: '-', box: [90, 10] }));
+t('pinFrom: a spot on the exact edge is inside', () => { assert.deepStrictEqual(from(120, 120), { mark: 'one', box: [0, 0] }); assert.deepStrictEqual(from(220, 170), { mark: 'one', box: [100, 100] }); assert.strictEqual(from(221, 171).mark, 'card'); });
+t('pinFrom: two of one size: the deepest', () => { const a = { ...one, name: 'a', depth: 3 }, b = { ...one, name: 'b', depth: 5 }; assert.strictEqual(from(170, 145, 0, 0, [a, b]).mark, 'b'); assert.strictEqual(from(170, 145, 0, 0, [b, a]).mark, 'b'); });
+t('pinFrom: a mark with no size, or called -, is none', () => assert.strictEqual(from(170, 145, 0, 0, [{ ...one, w: 0 }, { ...one, name: '-' }]).mark, '-'));
+t('pinFrom: a drag that leaves the screen is cut to it', () => assert.deepStrictEqual(from(950, 700, 200, 400), { mark: '-', box: [95, 87.5, 5, 12.5] }));
+t('pinFrom: a spot outside the screen is on its edge', () => assert.deepStrictEqual(from(-5, 900), { mark: '-', box: [0, 100] }));
+t('pinFrom: no marks', () => assert.deepStrictEqual(from(500, 400, 0, 0, []), { mark: '-', box: [50, 50] }));
+t('pinFrom: what it gives reads back', () => { for (let i = 0; i < 400; i++) { const r = from((i * 37) % 1000 + 0.3, (i * 53) % 800 + 0.7, i % 2 ? (i * 11) % 400 : 0, i % 2 ? (i * 7) % 300 : 0); assert.ok(P.pinRead(P.pinPack(pin(r))), JSON.stringify(r)); } });
+for (const k of [1, 0.52, 0.26]) t('pinFrom and pinRect, there and back at scale ' + k, () => {
+  const sc = { w: screen.w * k, h: screen.h * k }, ms = marks.map((m) => ({ ...m, x: m.x * k, y: m.y * k, w: m.w * k, h: m.h * k }));
+  for (const [x, y, w, h] of [[170, 145, 0, 0], [133.3, 151.7, 0, 0], [140, 130, 220, 30], [10, 600, 333, 111], [999, 799, 0, 0]]) {
+    const at = P.pinFrom({ x: x * k, y: y * k, w: w * k, h: h * k }, ms, sc), p = pin(at), r = P.pinRect(p, ms, sc), m = ms.find((q) => q.name === at.mark) || { ...sc };
+    for (const [got, want, of] of [[r.x, x * k, m.w], [r.y, y * k, m.h], [r.w, w * k, m.w], [r.h, h * k, m.h]]) assert.ok(Math.abs(got - want) <= of * 0.005, JSON.stringify([at, r]));
+    const full = P.pinRect(p, marks, screen), re = P.pinFrom(full, marks, screen); assert.strictEqual(re.mark, at.mark, 'the same mark at scale 1');
+  }
+});
+t('pinRect: a mark that is not there, and the whole step', () => { assert.strictEqual(P.pinRect(pin({ mark: 'gone' }), marks, screen), null); assert.strictEqual(P.pinRect(pin({ mark: '*', box: null }), marks, screen), null); });
+const sc = (row, spot, box) => P.pinScroll({ top: row[0], bottom: row[1] }, spot && { top: spot[0], bottom: spot[1] }, { top: box[0], bottom: box[1] }, 0, 700);
+t('pinScroll: in view already, nothing moves', () => { assert.strictEqual(sc([100, 300], [50, 60], [150, 250]), 0); assert.strictEqual(sc([0, 700], [10, 20], [10, 50]), 0); });
+t('pinScroll: a row under the bar comes up, with its spot still in view', () => assert.strictEqual(sc([600, 800], [300, 320], [640, 740]), 100));
+t('pinScroll: a spot above the window comes down with it', () => assert.strictEqual(sc([100, 300], [-40, -20], [150, 250]), -40));
+t('pinScroll: both do not fit: the row with its box and buttons', () => assert.strictEqual(sc([900, 1100], [100, 120], [950, 1050]), 400));
+t('pinScroll: the row does not fit either: the box', () => { assert.strictEqual(sc([600, 1500], [100, 120], [900, 1000]), 300); assert.strictEqual(sc([-900, 400], null, [-300, -200]), -300); });
+t('pinScroll: a box taller than the window: its top', () => assert.strictEqual(sc([600, 2500], null, [900, 2000]), 900));
+t('pinScroll: no spot', () => assert.strictEqual(sc([600, 800], null, [640, 740]), 100));
+const size = (b, h, x, y) => P.pinResize(b, h, x, y), B = [40, 40, 20, 20];
+t('pinResize: each handle', () => { assert.deepStrictEqual(size(B, 'se', 5, 6), [40, 40, 25, 26]); assert.deepStrictEqual(size(B, 'nw', 5, 6), [45, 46, 15, 14]); assert.deepStrictEqual(size(B, 'ne', 5, 6), [40, 46, 25, 14]); assert.deepStrictEqual(size(B, 'sw', 5, 6), [45, 40, 15, 26]); });
+t('pinResize: stops at the edge', () => { assert.deepStrictEqual(size(B, 'se', 500, 500), [40, 40, 60, 60]); assert.deepStrictEqual(size(B, 'nw', -500, -500), [0, 0, 60, 60]); });
+t('pinResize: at least 2 percent each way', () => { assert.deepStrictEqual(size(B, 'se', -500, -500), [40, 40, 2, 2]); assert.deepStrictEqual(size(B, 'nw', 500, 500), [58, 58, 2, 2]); });
+t('pinResize: one near the far edge keeps 2 percent inside', () => { assert.deepStrictEqual(size([99, 99, 1, 1], 'se', 0, 0), [98, 98, 2, 2]); assert.deepStrictEqual(size([0, 0, 1, 1], 'nw', 0, 0), [0, 0, 2, 2]); });
+t('pinResize: what it gives reads back', () => { let b = [33.3, 12.7, 20.1, 8.8]; ['nw', 'ne', 'sw', 'se'].forEach((h, i) => { for (let k = 0; k < 40; k++) { b = size(b, h, (k % 5 - 2) * 1.37, (k % 3 - 1) * 2.11 + i * 0.1); assert.ok(P.pinRead(P.pinPack(pin({ box: b }))), JSON.stringify(b)); assert.ok(b[2] >= 2 && b[3] >= 2, JSON.stringify(b)); } }); });
+console.log('ran');
+JS
+node "$tmp/place.js" "$pg" >"$tmp/place.out" 2>&1; ok "where a pin is drawn" '[ "$(cat "$tmp/place.out")" = ran ] || { cut -c1-300 "$tmp/place.out"; false; }'
+
+# ---- build --aside ----
+mkdir -p "$tmp/as1" "$tmp/as2"; printf '{"sam":["PQX3","PQX1"]}' >"$tmp/as1/aside.json"; printf '{"sam":["PQX3"],"alex":["PAB2"],"robin":[]}' >"$tmp/as2/aside.json"
+jq '.pins=true' "$fx/review.json" >"$tmp/d/review.json"; ans --aside "$tmp/as1" --aside "$tmp/as2"
+ok "build --aside takes what was set aside, from each folder" '[ "$(data | jq -c .aside)" = "{\"alex\":[\"PAB2\"],\"sam\":[\"PQX1\",\"PQX3\"]}" ]'
+ans --aside "$tmp/as3"; ok "a folder that does not exist stops it" '[ ! -e "$tmp/d/o.html" ] && grep -qF "The --aside folder $tmp/as3 does not exist. Nothing was written." "$tmp/out"'
+mkdir "$tmp/as3"; ans --aside "$tmp/as3"; ok "a folder where nothing was set aside adds nothing" '[ "$(data | jq -c "has(\"aside\")")" = false ]'
+for x in '{"sam":"PQX3"}' '[1]' '{"sam":["C1"]}' '{'; do printf '%s' "$x" >"$tmp/as3/aside.json"; ans --aside "$tmp/as3"; ok "an aside.json that can't be read stops it: $x" '[ ! -e "$tmp/d/o.html" ] && grep -qF "$tmp/as3/aside.json cannot be read. Nothing was written." "$tmp/out"'; done
+jq 'del(.pins)' "$tmp/d/review.json" >"$tmp/x" && mv "$tmp/x" "$tmp/d/review.json"; ans --aside "$tmp/as1"; ok "a review without pins takes none of it" '[ "$(data | jq -c "has(\"aside\")")" = false ]'
+for k in pins comments; do jq ".$k=true" "$fx/review.json" >"$tmp/d/review.json"; ans; o=comments; [ $k = comments ] && o=pins; ok "a page with $k alone carries no $o" '! grep -qE "$o\{|\}$o" "$tmp/d/o.html" && { [ $k = comments ] && ! grep -q "Mark a spot\|pinPack" "$tmp/d/o.html" || { [ $k = pins ] && ! grep -q "Your general comment" "$tmp/d/o.html"; }; }'; done
+jq '.' "$fx/review.json" >"$tmp/d/review.json"; ans; ok "a page with none carries none of them" '! grep -qE "blind\{|\}blind|are hidden until|comments\{|\}comments|Your general comment|built\{|\}built|remarks\{|\}remarks" "$tmp/d/o.html"'
+
+# ---- round: general comments and marked spots ----
+cp -R "$fx" "$tmp/rd"; jq '.pins=true | .comments=true' "$fx/review.json" >"$tmp/rd/review.json"; mkdir "$tmp/rd/ans"
+node "$b" build "$tmp/rd/review.json" -o "$tmp/rd/o.html" >/dev/null 2>&1
+cat >"$tmp/round.js" <<'JS'
+const fs = require('fs'), [dir] = process.argv.slice(2), seen = JSON.parse(/<script type="application\/json" id="review-data">([\s\S]*?)<\/script>/.exec(fs.readFileSync(dir + '/o.html', 'utf8'))[1]).seen;
+const note = (n) => ({ pick: '', note: n, rev: 1 }), pin = (w, on, mark, box, o) => note(w + '\n[~' + on + ' ' + mark + (box ? ' ' + box : '') + ' r' + ((o || {}).rev || 1) + ' h' + ((o || {}).hash || seen[on] || '00000000') + ']'), put = (who, name, answers) => fs.writeFileSync(dir + '/ans/' + who + '.json', JSON.stringify({ name, submittedAt: '2026-12-01T10:00:00.000Z', answers }));
+put('sam', 'Sam', { C1: { pick: 'Accept', note: 'a card note', rev: 1 }, F1: note('a screen note'), GEN1: note('Hello @alex\nsecond | line <b>x</b>'), PQX10: pin('tenth', 'F2', '-', '1,1'), PQX2: pin('ask @sam | now\nand more <img src=x>', 'helpers-2', 'review', '50,50'), PQX3: pin('whole', 'helpers-1', '*', ''), PQX4: pin('old', 'helpers-2', 'review', '1,1', { rev: 1, hash: '00000000' }), PQX5: pin('later', 'helpers-2', 'review', '1,1', { rev: 9 }), PQX6: pin('gone', 'nothing-3', '-', '1,1'), PQX7: pin('lost', 'helpers-2', 'no-mark', '1,1', { hash: '00000000' }), PQX8: note('unreadable') });
+put('alex', 'Alex', { C1: { pick: 'Accept', note: '', rev: 1 }, PAA1: pin('from alex', 'move-1', '-', '1,1') });
+put('jo', 'Jo', { GEN1: note('from jo') });
+JS
+node "$tmp/round.js" "$tmp/rd"; node "$b" round "$tmp/rd/review.json" "$tmp/rd/ans" -o "$tmp/rd/r.md" >"$tmp/rd/out" 2>&1
+label="$(sed -n 's/.*data-mark="review" data-label="\([^"]*\)".*/\1/p' "$fx/demo/steps/helpers-2.html" | head -1)"
+t(){ jq -r --arg s "$1" '.jobs[] as $j | $j.steps | to_entries[] | select(.value.id==$s) | "- **\($j.title), step \(.key+1): \(.value.title)**"' "$fx/demo/demo.json"; }
+{ printf '### Marked spots\n\n'; t helpers-1; printf '  - **Sam, on the whole screen:** whole\n'; t helpers-2; printf '  - **Sam, on %s:** ask @<!-- -->sam | now<br>and more &lt;img src=x>\n  - **Sam, on %s:** old (this spot changed)\n  - **Sam, on %s:** later (an older version)\n  - **Sam, on something that is not there any more:** lost (this spot changed)\n' "$label" "$label" "$label"; t move-1; printf -- '  - **Alex, on the screen:** from alex\n- **F2. The numbers form**\n  - **Sam, on the picture:** tenth\n- **Not in the review any more**\n  - **Sam:** gone\n\n'; } >"$tmp/rd/want"
+ok "round lists the marked spots by job and step, then by picture" '[ "$(sed -n "/^### Marked spots$/,/^RESULT/p" "$tmp/rd/out" | sed "/^Wrote /d;/^RESULT/d" )" = "$(cat "$tmp/rd/want")" ] || { diff <(sed -n "/^### Marked spots$/,/^RESULT/p" "$tmp/rd/out") "$tmp/rd/want"; false; }'
+ok "the general comments come first after the table, one line each" '[ "$(sed -n "/^### General comments$/,/^### Notes$/p" "$tmp/rd/out" | sed "\$d")" = "$(printf "### General comments\n\n- **Sam:** Hello @<!-- -->alex<br>second | line &lt;b>x&lt;/b>\n- **Jo:** from jo\n")" ] && [ "$(grep -n "^###" "$tmp/rd/out" | cut -d: -f2 | tr "\n" ,)" = "### General comments,### Notes,### Screen notes,### Marked spots," ]'
+ok "the packed line and an unreadable pin are not in it" '! grep -q "\[~\|unreadable" "$tmp/rd/out" "$tmp/rd/r.md"'
+ok "the file holds the same" 'grep -q "^### Marked spots$" "$tmp/rd/r.md" && grep -q "^### General comments$" "$tmp/rd/r.md" && ! grep -q "^RESULT" "$tmp/rd/r.md"'
+for f in sam alex jo; do jq '.answers |= with_entries(select(.key|test("^(P[A-Z]{2}|GEN)[0-9]")|not))' "$tmp/rd/ans/$f.json" >"$tmp/x"; mv "$tmp/x" "$tmp/rd/ans/$f.json"; done
+node "$b" round "$tmp/rd/review.json" "$tmp/rd/ans" >"$tmp/rd/out2" 2>&1
+ok "RESULT and the tally are the same with and without them" '[ "$(tail -1 "$tmp/rd/out")" = "$(tail -1 "$tmp/rd/out2")" ] && [ "$(sed "/^### /,\$d" "$tmp/rd/out")" = "$(sed "/^### /,\$d" "$tmp/rd/out2")" ]'
+node "$tmp/round.js" "$tmp/rd"; rm -rf "$tmp/rd/demo"; node "$b" round "$tmp/rd/review.json" "$tmp/rd/ans" >"$tmp/rd/out3" 2>&1
+ok "with the demo's files away the spots are listed by their step's id, and the round goes on" '[ $? -eq 0 ] && grep -qxF -- "- **helpers-2**" "$tmp/rd/out3" && grep -qF "ask @<!-- -->sam" "$tmp/rd/out3" && [ "$(tail -1 "$tmp/rd/out3")" = "$(tail -1 "$tmp/rd/out")" ]'
+jq 'del(.pins,.comments)' "$fx/review.json" >"$tmp/rd/review.json"; node "$b" round "$tmp/rd/review.json" "$tmp/rd/ans" >"$tmp/rd/out4" 2>&1
+ok "a review without them lists neither" '! grep -q "Marked spots\|General comments" "$tmp/rd/out4"'
+
+# ---- what the review found ----
+# A missing note is a clear in every path, as in sync.py.
+jq -c '.PQX3={"pick":"","rev":1}' "$tmp/rows/row1.json" >"$tmp/rows/nonote.json"; paste nonote; enter_
+ok "enter: a pin with no note field is a clear, with its time, as in sync.py" '[ "$(jq -c .answers.PQX3 "$tmp/e/sam.json")" = null ] && jq -r .answers.SYS1.note "$tmp/e/sam.json" | grep -q " PQX3:" && ! grep -q "CHECK PIN" "$tmp/out"'
+# aside.json: a paste that doesn't mention a bad pin leaves it.
+node - "$tmp/rows" <<'JS'
+const fs = require('fs'), T = 1790000000000, sys = (t) => ({ pick: '', note: 'times1 ddddddd' + Object.keys(t).sort().map((id) => ' ' + id + ':' + (T + t[id] * 1000).toString(36)).join(''), rev: 1 }), C1 = { pick: 'Accept', note: '', rev: 1 };
+fs.writeFileSync(process.argv[2] + '/other.json', JSON.stringify({ SYS1: sys({ C1: 70 }), C1 })); fs.writeFileSync(process.argv[2] + '/cleared3.json', JSON.stringify({ SYS1: sys({ C1: 80, PQX3: 80 }), C1 }));
+JS
+paste row1; enter_; again(){ paste "$1"; node "$b" enter "$tmp/pins.json" "$tmp/paste.txt" --name Sam -o "$tmp/e/sam.json" >"$tmp/out" 2>&1; }
+again other; ok "enter: a paste from another browser leaves the pin that was set aside" '[ "$(jq -c . "$tmp/e/aside.json")" = "{\"sam\":[\"PQX3\"]}" ]'
+again row1; again cleared3; ok "enter: one that clears it takes it out" '[ "$(jq -c . "$tmp/e/aside.json")" = "{}" ]'
+paste other; enter_; ok "enter without --page says that the text may hold only what changed" 'grep -q "^Note: no --page\\." "$tmp/out"'
+enter_ --page "$tmp/pg"; ok "and with it says nothing" '! grep -q "^Note: no --page" "$tmp/out"'
+node "$b" enter "$tmp/nopins.json" "$tmp/paste.txt" --name Sam -o "$tmp/e/sam.json" >"$tmp/out" 2>&1; ok "nor in a review without pins" '! grep -q "no --page" "$tmp/out"'
+# Names in the report's new sections.
+jq '.pins=true | .comments=true' "$fx/review.json" >"$tmp/rn.json"; mkdir -p "$tmp/rna"; printf '{"name":"@some <b>one</b>","answers":{"GEN1":{"pick":"","note":"general","rev":1},"PQX1":{"pick":"","note":"w\\n[~F1 - 1,2 r1 h00000000]","rev":1},"PQX2":{"pick":"","note":"w\\n[~gone-1 - 1,2 r1 h00000000]","rev":1}}}' >"$tmp/rna/some.json"
+node "$b" round "$tmp/rn.json" "$tmp/rna" >"$tmp/out" 2>&1; ok "a name in the new sections names nobody and holds no markup" '[ "$(sed -n "/^### General/,/^RESULT/p" "$tmp/out" | grep -c "@<!-- -->some &lt;b>one&lt;/b>")" = 3 ] && ! sed -n "/^### General/,/^RESULT/p" "$tmp/out" | grep -q "@some\|<b>"'
+mkdir -p "$tmp/bt"; cp "$tmp/built/reviewers/sam.json" "$tmp/bt/"; jq '.pins=true | .comments=true' "$fx/review.json" >"$tmp/d/review.json"; ans --answers "$tmp/bt"; ok "every entry built in carries its time, when there is one" '[ "$(data | jq -c "[.built.sam.answers.C1.t > 0, .built.sam.answers.F1.t]")" = "[true,null]" ]'
+
+[ "$bad" = 0 ] && echo "design-review pins ok" || exit 1

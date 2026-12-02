@@ -97,7 +97,15 @@
     {"name": "24 incoming answers with no content: untimed loses, later is a clear",
      "saved": {"at": 900, "browser": "aaaa111", "answers": {"C1": ["A", "", 1], "D1": ["B", "", 1]}, "times": {"C1": 100, "D1": 100}},
      "incoming": {"at": 1000, "browser": "bbbb222", "answers": {"C1": ["", "", 2], "D1": ["", "", 1]}, "times": {"D1": 200}},
-     "result": {"at": 1000, "browser": "bbbb222", "answers": {"C1": ["A", "", 1]}, "times": {"C1": 100, "D1": 200}}}
+     "result": {"at": 1000, "browser": "bbbb222", "answers": {"C1": ["A", "", 1]}, "times": {"C1": 100, "D1": 200}}},
+    {"name": "pins: two browsers with their own letters both keep theirs",
+     "saved": {"at": 900, "browser": "aaaa111", "answers": {"PAB1": ["", "first", 1]}, "times": {"PAB1": 100}},
+     "incoming": {"at": 1000, "browser": "bbbb222", "answers": {"PCD1": ["", "second", 1]}, "times": {"PCD1": 200}},
+     "result": {"at": 1000, "browser": "bbbb222", "answers": {"PAB1": ["", "first", 1], "PCD1": ["", "second", 1]}, "times": {"PAB1": 100, "PCD1": 200}}},
+    {"name": "pins: a delete in one browser and an edit of another pin in the other",
+     "saved": {"at": 900, "browser": "aaaa111", "answers": {"PCD1": ["", "second", 1]}, "times": {"PAB1": 200, "PCD1": 100}},
+     "incoming": {"at": 1000, "browser": "bbbb222", "answers": {"PAB1": ["", "first", 1], "PCD1": ["", "second, edited", 1]}, "times": {"PAB1": 100, "PCD1": 300}},
+     "result": {"at": 1000, "browser": "bbbb222", "answers": {"PCD1": ["", "second, edited", 1]}, "times": {"PAB1": 200, "PCD1": 300}}}
   ],
   "format": [
     {"name": "a valid SYS1", "note": "times1 k7fq2xm C1:mx2i4g00 D1:mx2i9k1a F2:mx2j0b3c",

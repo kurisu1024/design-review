@@ -145,7 +145,8 @@ function joinBegun(a, b) {
 
 /**
  * The names of the people who left a pick or a note on this id, in the order of people. SYS1 holds only times and is
- * never an answer, and a record with only a time for the id has nothing there. docs is each person's saved record by slug.
+ * never an answer, and a record with only a time for the id has nothing there. An entry with picked has a pick that was
+ * left out of the page. docs is each person's saved record by slug.
  */
 function whoLeft(id, people, docs) {
   var names = [], has = Object.prototype.hasOwnProperty;
@@ -153,7 +154,7 @@ function whoLeft(id, people, docs) {
   for (var i = 0; i < people.length; i++) {
     var doc = docs && has.call(docs, people[i].slug) ? docs[people[i].slug] : null;
     var ans = doc && doc.answers && typeof doc.answers === 'object' && has.call(doc.answers, id) ? doc.answers[id] : null;
-    if (ans && ((typeof ans.pick === 'string' && ans.pick) || (typeof ans.note === 'string' && ans.note))) names.push(people[i].name);
+    if (ans && ((typeof ans.pick === 'string' && ans.pick) || (typeof ans.note === 'string' && ans.note) || ans.picked === true)) names.push(people[i].name);
   }
   return names;
 }
@@ -170,7 +171,7 @@ function route(hash, known, defaultTab) {
   try { id = decodeURIComponent(id); } catch (e) {}
   tabs[defaultTab] = true;
   for (var k in known) if (has.call(known, k)) tabs[known[k]] = true;
-  if ((id === 'start' || id === 'decisions' || id === 'screens' || id === 'mockup') && tabs[id] === true) return { tab: id, target: '' };
+  if ((id === 'start' || id === 'decisions' || id === 'screens' || id === 'mockup' || id === 'comments') && tabs[id] === true) return { tab: id, target: '' };
   if (id && known && has.call(known, id)) return { tab: known[id], target: id };
   // A step of the mock-up. Whether it is still there is the page's to say.
   var step = /^mockup(-(.+))$/.exec(id);
@@ -188,4 +189,38 @@ function barAway(coarse, tag, type) {
   var t = String(tag || '').toUpperCase();
   if (t === 'TEXTAREA') return true;
   return t === 'INPUT' && /^(|text|search|email|url|tel|password|number)$/.test(String(type || '').toLowerCase());
+}
+
+/** Whether this saved record is a submission: a pick, of any version, on at least one of these cards. */
+function hasSubmitted(cards, doc) {
+  var ans = doc && doc.answers && typeof doc.answers === 'object' ? doc.answers : null, has = Object.prototype.hasOwnProperty;
+  for (var i = 0; ans && i < cards.length; i++) {
+    var a = has.call(ans, cards[i].id) ? ans[cards[i].id] : null;
+    if (a && typeof a.pick === 'string' && a.pick) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether other people's picks are hidden: on a blind review, until everyone who counts and is on the review has
+ * submitted, or its owner shows them (reveal). people is [{slug, name, counts}], docs each person's saved record by slug.
+ */
+function picksHidden(d, people, docs) {
+  if (d.blind !== true || d.reveal === true) return false;
+  var cards = [];
+  d.groups.forEach(function (g) { cards = cards.concat(g.cards); });
+  return people.some(function (p) {
+    var doc = docs && Object.prototype.hasOwnProperty.call(docs, p.slug) ? docs[p.slug] : null;
+    return p.counts !== false && d.reviewers.indexOf(p.name) >= 0 && !hasSubmitted(cards, doc);
+  });
+}
+
+/** Names in a sentence: Sam, Sam and Alex, or Sam, Alex and Kim. */
+function nameList(names) {
+  return names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+}
+
+/** What hidden picks wait for: Sam has submitted, Sam and Alex have both submitted, or Sam, Alex and Kim have all submitted. */
+function waitsFor(names) {
+  return nameList(names) + (names.length === 1 ? ' has' : names.length === 2 ? ' have both' : ' have all') + ' submitted';
 }

@@ -35,6 +35,8 @@ h2{font-size:26px;line-height:1.2;font-weight:700;margin:0 0 4px;text-wrap:balan
 h3{font-size:20px;line-height:1.3;font-weight:700;margin:0;text-wrap:balance}
 h4{font-size:17px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--text-2);margin:0 0 6px}
 p{margin:0}
+/* A long word in a text breaks, and never widens the page. A table scrolls sideways in its own box instead. */
+p,li,dt,dd,h1,h2,h3,h4,legend,summary,strong,.opt>span,.step,.arrow,.index a>span:not(.num),.who,.person,.chip,.who-names button,.stat span,.example{overflow-wrap:anywhere}
 a{color:var(--link);font-weight:600}
 code{font-family:var(--mono);font-size:1em;background:var(--surface-2);padding:1px 6px;border-radius:6px}
 .lede{font-size:20px;max-width:70ch}
@@ -74,7 +76,7 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
 .opt input{margin-top:5px;width:18px;height:18px;accent-color:var(--brand);flex:none}
 .opt>span{min-width:0}
 .rec{color:var(--ok);font-weight:700;white-space:nowrap}
-.who{display:inline-block;border:2px solid var(--warn);color:var(--warn);font-weight:700;border-radius:999px;padding:0 10px;font-size:17px;white-space:nowrap;margin-left:6px}
+.who{display:inline-block;border:2px solid var(--warn);color:var(--warn);font-weight:700;border-radius:999px;padding:0 10px;font-size:17px;white-space:normal;margin-left:6px}
 .council{font-size:17px;color:var(--text-2)}
 .council b{color:var(--text)}
 .others{display:flex;flex-direction:column;gap:8px}
@@ -99,27 +101,31 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
 .new-line{overflow-wrap:anywhere}
 .new-line:focus{outline:none}.new-line:focus-visible{outline:3px solid var(--link);outline-offset:2px}
 .new-wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
-.new-frame{min-width:0;padding:52px 12px;border:2px solid var(--border);border-radius:12px;overflow:hidden}
+.new-frame{min-width:0;border:2px solid var(--border);border-radius:12px;overflow:hidden}
 .new-stage{position:relative}
 .new-stage>.new-layer{inset:2px}
-@media screen and (min-width:1200px){.new-frame{padding:52px 96px}.new-wrap.on{grid-template-columns:minmax(0,1fr) 300px}}
+.new-wrap.beside{grid-template-columns:minmax(0,1fr) 340px}
 /*}guide*//*demo{*//* The Mock-up tab: the list of jobs, a job's page, and a step: what to do now over the screen, and the panel beside it
    from 1000 px wide. From there it uses the window's width, as the Screens tab does. */
 .mock{display:flex;flex-direction:column;gap:16px;min-width:0}
 .mock-list{display:flex;flex-direction:column;gap:14px;max-width:860px}
 .mock-job{max-width:860px;font-size:19px}
-.mock dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0}
+.mock dl{display:grid;grid-template-columns:fit-content(45%) minmax(0,1fr);gap:4px 14px;margin:0}
 .mock dt{font-weight:800}.mock dd{margin:0}
 .mock .panel>button{align-self:flex-start}
 .mock-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .mock-row>strong{flex:1 1 260px;min-width:0;font-size:20px}
-.mock-work{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.mock-work{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
 .mock-left,.mock-side{min-width:0;display:flex;flex-direction:column;gap:12px}
-.mock-now{background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:12px;padding:12px 18px;display:flex;flex-direction:column;gap:4px}
-.mock-now:focus{outline:none}.mock-now:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.mock button{overflow-wrap:anywhere}
+.mock-top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;background:var(--action);color:var(--on-action);border:2px solid var(--brand);border-radius:12px;padding:12px 18px}
+.mock-now{flex:1 1 240px;min-width:0;overflow-wrap:anywhere;scroll-margin-top:16px;display:flex;flex-direction:column;gap:4px}
+.mock-jobs{flex:none;min-height:44px;background:var(--surface);color:var(--text);border-color:var(--text)}
+.mock-now:focus{outline:none}.mock-now:focus-visible{outline:3px solid var(--on-action);outline-offset:2px}
+.mock-jobs:focus-visible{outline-color:var(--on-action)}
 .mock-act{font-size:24px;font-weight:800;line-height:1.25}
 .mock-say{align-self:flex-start;background:var(--surface);color:var(--text);border-radius:8px;padding:6px 10px;font-weight:700}
-.mock-holder{min-width:0;border:2px solid var(--border-strong);border-radius:12px;background:var(--surface);overflow:hidden;padding:52px 12px}
+.mock-holder{min-width:0;border:2px solid var(--border-strong);border-radius:12px;background:var(--surface);overflow:hidden}
 .mock-stage{position:relative;margin:0 auto}
 .mock-stage iframe{display:block;border:0;background:#FFFFFF;transform-origin:0 0;max-width:none}
 .mock-layer{position:absolute;inset:0;pointer-events:none}
@@ -137,14 +143,63 @@ legend{padding:0;margin-bottom:8px;font-size:17px;letter-spacing:.07em;text-tran
    wide the step is at its actual size, and scrolls. On a wider one Actual size does that, as browser zoom needs. */
 .mock-full{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 .mock-full .mock-holder{overflow:auto}
-.mock-fail img{max-width:100%;height:auto;border:2px solid var(--border-strong);border-radius:12px}
-@media screen and (min-width:1000px){#panel-mockup .mock-wide{width:min(100vw - 32px,1600px);max-width:none;margin-left:calc((100% - min(100vw - 32px,1600px)) / 2)}
-.mock-work{grid-template-columns:minmax(0,1fr) 340px}.mock-holder{padding:52px 96px}}
+.mock-fail .new-stage{width:fit-content;max-width:100%}
+.mock-fail img{display:block;max-width:100%;height:auto;border:2px solid var(--border-strong);border-radius:12px}
+@media screen and (min-width:1000px){#panel-mockup .mock-wide{width:min(100vw - 32px,1600px);max-width:none;margin-left:calc((100% - min(100vw - 32px,1600px)) / 2)}}
 #panel-mockup .mock-full{width:auto;margin-left:0}
-/* Below that: the instruction, the screen, the buttons, then the panel. In full window the buttons come first. */
-@media screen and (max-width:999px){.mock-wide>.mock-work{display:contents}.mock-left{order:1}.mock-wide>.mock-row{order:2}.mock-side{order:3}}
+/* Where the step would be under 900 px with the panel beside it (pictureRoom in the guide's rules): the instruction, the
+   screen, the buttons, then the panel. In full window the buttons come first. */
+.mock-stacked>.mock-work{display:contents}.mock-stacked .mock-left{order:1}.mock-stacked>.mock-row{order:2}.mock-stacked .mock-side{order:3}
 .mock-full>.mock-row{order:0}
-/*}demo*//*context{*//* The button on Start that leads to the work, and on a card the part of the proposal it is about. */
+/*}demo*//*pins{*//* Spots and notes: what a reviewer marked, over a step or a picture. They carry their own two colors, as the tags do. A
+   spot, or an area's outline, a line to it, and its number beside it. The catcher covers the screen only while marking,
+   so a press marks and does nothing else. */
+.pin-layer{--pin:#4A1F7A;--pin-on:#FFFFFF;position:absolute;inset:0;pointer-events:none}
+.new-stage>.pin-layer{inset:2px}
+.pin-catch{position:absolute;inset:0;pointer-events:none;cursor:crosshair;touch-action:manipulation}
+.pins-marking .pin-catch{pointer-events:auto}
+.pins-marking .new-layer,.pins-marking .pin-marks,.pins-hid .new-layer:not(.mock-point),.pins-hid .pin-marks{display:none!important}
+.pin-spot{position:absolute;width:16px;height:16px;border:4px solid var(--pin);border-radius:999px;background:var(--pin-on);box-shadow:0 0 0 2px var(--pin-on)}
+.pin-box{position:absolute;border:4px solid var(--pin);border-radius:8px;box-shadow:0 0 0 2px var(--pin-on)}
+.pin-box.whole{border-style:dashed}
+.pin-line{position:absolute;height:3px;background:var(--pin);box-shadow:0 0 0 2px var(--pin-on);transform-origin:0 50%}
+.pin-dot{position:absolute;pointer-events:auto;min-width:44px;height:44px;padding:0;border:0;background:transparent;display:grid;place-items:center}
+.pin-num{min-width:32px;height:32px;padding:0 6px;border-radius:999px;background:var(--pin);color:var(--pin-on);border:2px solid var(--pin-on);box-shadow:0 0 0 2px var(--pin);display:grid;place-items:center;font-size:17px;font-weight:800;line-height:1;white-space:nowrap}
+.pin-dot.cur .pin-num{box-shadow:0 0 0 6px var(--pin)}
+.pin-dot:focus-visible,.pin-handle:focus-visible{outline:4px solid var(--pin);outline-offset:2px}
+.pin-handle{position:absolute;pointer-events:auto;width:44px;height:44px;padding:0;border:0;background:transparent;display:grid;place-items:center;touch-action:none}
+.pin-handle::after{content:"";width:18px;height:18px;border:4px solid var(--pin);background:var(--pin-on);box-shadow:0 0 0 2px var(--pin-on)}
+.pin-stop{position:absolute;pointer-events:none;min-height:0;padding:0;border:0;border-radius:8px;background:transparent}
+.pin-stop:focus{outline:5px solid var(--pin);box-shadow:0 0 0 8px var(--pin-on)}
+.pin-tool[aria-pressed="true"]{outline:4px solid var(--link);outline-offset:2px}
+.pin-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pin-say{flex:1 1 100%;font-weight:700}
+.pin-notes ul{list-style:none;padding:0;gap:16px}
+.pin-row{display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere;scroll-margin-top:16px}
+.pin-row:focus{outline:none}.pin-row:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.pin-head{display:flex;gap:10px;align-items:center}
+.pin-head>b{min-width:0}
+.pin-go{flex:none;min-width:44px;padding:0 8px}
+.pin-words{white-space:pre-wrap}.pin-also{overflow-wrap:anywhere}
+.pin-notes a{display:inline-flex;align-items:center;min-height:44px}
+.pin-side{min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;align-items:start}
+.pin-slot{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+/* The help while marking covers the instruction over a step, or the top of a picture's card, so nothing moves. */
+.mock-left,.shot{position:relative}
+.pin-hint{overflow-wrap:anywhere;position:absolute;left:0;right:0;z-index:4;display:flex;align-items:center;background:var(--surface);color:var(--text);border:4px solid var(--link);border-radius:12px;padding:6px 14px;font-weight:700;line-height:1.35}
+/* A press and a drag mark: the browser's own drag of a picture, and its selection, stay out of it. */
+.pins-marking .new-stage,.pins-marking .mock-stage{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.pin-aside{margin-top:4px}
+/*}pins*//*blind{*/.chip.answered{color:var(--text);border-color:var(--border-strong)}
+.blind-note{color:var(--text-2);font-weight:700}
+.blind-start{display:none}
+/*}blind*//*remarks{*//* Every comment, by what it is on: the Comments tab, and All notes under a screen. */
+.remarks h4{font-size:18px;text-transform:none;letter-spacing:0;color:var(--text)}
+.remarks{display:flex;flex-direction:column;gap:20px;overflow-wrap:anywhere}
+.remarks ul{list-style:none;padding:0;gap:12px}
+.remark p{white-space:pre-wrap}
+.remarks a{display:inline-flex;align-items:center;min-height:44px}
+/*}remarks*//*context{*//* The button on Start that leads to the work, and on a card the part of the proposal it is about. */
 .go{align-self:flex-start;min-height:44px}
 .about{font-size:17px;font-weight:700;color:var(--text-2)}
 /*}context*/textarea,input[type=text]{background:var(--bg);color:var(--text);border:2px solid var(--border-strong);border-radius:12px;padding:10px 12px;font:inherit;font-size:17px}
@@ -153,7 +208,7 @@ textarea:focus-visible,input:focus-visible,button:focus-visible,.opt:has(input:f
 label.note{display:flex;flex-direction:column;gap:6px;font-size:17px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:var(--text-2)}
 .tablewrap{overflow-x:auto;border:2px solid var(--border);border-radius:14px;background:var(--surface)}
 table{border-collapse:collapse;width:100%;font-size:17px}
-th,td{text-align:left;vertical-align:top;padding:10px 14px;border-bottom:2px solid var(--border)}
+th,td{overflow-wrap:normal;text-align:left;vertical-align:top;padding:10px 14px;border-bottom:2px solid var(--border)}
 th{background:var(--surface-2);font-weight:700;font-size:17px;white-space:nowrap}
 tr:last-child td{border-bottom:0}
 .flow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
@@ -216,7 +271,7 @@ button:disabled{background:transparent;color:var(--text-2);border:2px dashed var
 .only{display:flex;gap:10px;align-items:center;font-weight:700;padding:0 10px;cursor:pointer}
 .only input{width:18px;height:18px;accent-color:var(--brand);flex:none}
 .wholine{display:block;color:var(--text-2);padding-top:4px}
-.person{white-space:nowrap}
+.person{white-space:normal}
 .dot{display:inline-flex;align-items:center;justify-content:center;width:1.5em;height:1.5em;border-radius:50%;margin-right:4px;font-weight:800;line-height:1;color:var(--surface)}
 .dot.person-1{background:var(--person-1)}
 .dot.person-2{background:var(--person-2)}
@@ -258,7 +313,7 @@ a.btn[aria-disabled="true"]{background:transparent;color:var(--text-2);border:2p
 .index.two>.index-toggle,.index.two .only{flex:none}
 .index.two>.index-body{flex:0 1 auto;min-height:0}
 .index.two ol{flex:0 1 auto;min-height:96px;max-height:none}}
-/* One screen at a time. The others are hidden until found where the browser has that, which keeps their box: it has
+/* One screen at a time. The others stay hidden until found where the browser has that, which keeps their box: it has
    no padding or border on screen, so it takes no room. */
 @media screen{.shot[hidden]{padding:0;border:0}}
 .shot:focus{outline:none}.shot:focus-visible{outline:3px solid var(--link);outline-offset:2px}
@@ -297,7 +352,9 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   .bar .bar-arrow{font-size:24px;line-height:1}
   /* Two rows of controls at most: a second way to send leaves the bar and shows on Start, in Send your answers. */
   /*github{*/.bar a.gh.second{display:none}
-  .gh-start{display:block}/*}github*/
+  .gh-start{display:block}/*blind{*/
+  .bar .blind-note.second,.bar .bar-text.only-blind{display:none}
+  .blind-start{display:block}/*}blind*//*}github*/
 }
 /* A window under 560 px tall, as browser zoom gives (R23): the bar is one row of buttons, Submit and Copy, and Submit on
    GitHub where it is in the bar. The page moves the rest to the top of the open tab, so the bar stays near 30% of the
@@ -327,10 +384,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 /*__DRAFT_JS__*/
 /*__STATE_JS__*/
 /*guide{*//*__GUIDE_JS__*/
-/*}guide*/  var D=JSON.parse(document.getElementById('review-data').textContent);
+/*}guide*//*pins{*//*__PINS_JS__*/
+/*}pins*/  var D=JSON.parse(document.getElementById('review-data').textContent);
   var KEY='design-review:'+D.id, BROWSER_KEY='design-review-browser', app=document.getElementById('app');
   var cards=[]; D.groups.forEach(function(g){g.cards.forEach(function(c){cards.push(c)})});
-  var IDS=cards.map(function(c){return c.id});/*screens{*/D.screens.items.forEach(function(x){IDS.push(x.id)});/*}screens*/
+  var IDS=cards.map(function(c){return c.id});/*screens{*/D.screens.items.forEach(function(x){IDS.push(x.id)});/*}screens*//*comments{*/IDS.push('GEN1');/*}comments*/
   var ui={}, shared={}, mode='connecting', slow=false, db=null, saving=false, savedNote='', browserMem='';
   // canAdopt: the last snapshot of the saved answers was confirmed by the store, so a change of name may take it in.
   // replacedNotes: per name, per id, an unsent note that lost to a newer one. Shown on its card until the page reloads.
@@ -360,7 +418,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // Once the comment is copied, the answers in it are sent: the page cannot see whether it was pasted.
   function submitGithub(e){var name=who(),id=current;if(ui.gh.off){e.preventDefault();return}
     if(!current||current!==slug(name)){e.preventDefault();savedNote='Choose your name first.';refresh();openAsk();return}
-    var text=githubComment(D.id,name,ui.out.value),sent=sentEntries(draft(),IDS,toSend());
+    var text=githubComment(D.id,name,ui.out.value),sent=sentEntries(draft(),ids(),toSend());
     if(text.length>65000){e.preventDefault();savedNote='Your notes are too long for one GitHub comment. Shorten them, or use Copy answers and split it.';refresh();return}
     function selectIt(){savedNote='Copying did not work. The comment is selected in Send your answers. Copy it, then paste it on the issue.';refresh();ui.out.value=text;showTab('start',true);ui.out.focus();ui.out.select()}
     if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){markSentAs(id,sent,'github');savedNote='Copied. Paste it as a comment on the issue that just opened, and press Comment.';refresh()},selectIt)}else selectIt()}
@@ -402,15 +460,15 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function foldIndex(L,on){L.open=on;L.nav.classList.toggle('open',on);L.toggle.setAttribute('aria-expanded',String(on))}
   function indexEntry(L,id,href,num,title){var E={id:id,a:el('a'),who:el('span','wholine'),unseen:el('span','unseen','Not seen by you'),key:null};
     E.a.href=href;add(E.a,el('span','num',num),el('span',null,title),E.who,E.unseen);E.li=add(el('li'),E.a);L.ol.appendChild(E.li);L.entries.push(E);return E}
-  function something(a){return !!(a&&((typeof a.pick==='string'&&a.pick)||(typeof a.note==='string'&&a.note)))}
+  function something(a){return !!(a&&((typeof a.pick==='string'&&a.pick)||(typeof a.note==='string'&&a.note)/*built{*/||a.picked===true/*}built*/))}
   function initial(n){return String(n).trim().charAt(0).toUpperCase()}
   // An entry is written again only when what it says changed, so typing a note does not rebuild every list.
   // A person asked for the screens only is asked nothing on the cards: their list has no Not seen by you and no filter.
   // ppl and asks: who takes part and what this reviewer is asked, when the caller has them already.
-  function showWho(ppl,asks){ppl=ppl||people();var d=draft(),mine=savedOf(current),color={},ro=(asks||partOf(D,reviewerName()).asks)==='screens';
+  function showWho(ppl,asks){ppl=ppl||people();var docs=docsNow(),d=draft(),mine=docs[current]&&docs[current].answers,color={},ro=(asks||partOf(D,reviewerName()).asks)==='screens';
     ppl.forEach(function(p,i){if(!Object.prototype.hasOwnProperty.call(color,p.name))color[p.name]=i%6+1});
     lists.forEach(function(L){var left=0,skip=!!L.cards&&ro;L.only.hidden=skip;
-      L.entries.forEach(function(E){var names=whoLeft(E.id,ppl,shared),seen=skip||something(d[E.id])||something(mine&&mine[E.id]);
+      L.entries.forEach(function(E){var names=whoLeft(E.id,ppl,docs),seen=skip||something(d[E.id])||something(mine&&mine[E.id]);
         var key=names.map(function(n){return color[n]+' '+n}).join('\n')+'|'+seen;
         if(E.key!==key){E.key=key;E.who.textContent='';
           names.forEach(function(n,k){var dot=el('span','dot person-'+color[n]);dot.textContent=initial(n);dot.setAttribute('aria-hidden','true');
@@ -421,8 +479,24 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
 
   // ---- who is taking part, and where each card stands: cardState in state.js, the rule round uses too. A person
   // asked for the screens only does not count. Anyone else who submits does. ----
-  function people(){var seen={},out=[];(D.reviewers||[]).forEach(function(n){var s=slug(n);if(s&&!seen[s]){seen[s]=1;out.push({slug:s,name:n,counts:partOf(D,n).asks!=='screens'})}});
-    Object.keys(shared).forEach(function(s){if(!seen[s]){seen[s]=1;out.push({slug:s,name:shared[s].name||s,counts:true})}});return out}
+  // The saved answers to show. A person the page's store holds is shown from there/*built{*/, and the others as they were when the
+  // page was published (D.built). Those are for reading: nothing of them goes into a draft, or is sent/*}built*/.
+  function docsNow(){/*built{*/var m={},k;for(k in D.built)if(mergeHas(D.built,k))m[k]=D.built[k];for(k in shared)if(mergeHas(shared,k))m[k]=shared[k];return m;/*}built*/return shared}
+  // Whether this person's answers shown here are the reviewer's own, from another browser, and whether this browser holds
+  // its own copy of an id, a cleared one too: that one counts then.
+  function elsewhere(s){/*built{*/if(s&&s===current&&!mergeHas(shared,s)&&mergeHas(D.built,s))return true;/*}built*/return false}
+  /*built{*/// local.knew: per name, the times of each note that this browser sent, or held with the same words as the one built in
+  // (the last 40). One built in with such a time is this browser's own, and an edit of it here replaces nothing of another's.
+  function joinKnew(a,b){var out={};[a,b].forEach(function(k){if(k&&typeof k==='object')Object.keys(k).forEach(function(n){if(!k[n]||typeof k[n]!=='object')return;var to=mergeHas(out,n)?out[n]:(out[n]={});Object.keys(k[n]).forEach(function(id){if(!Array.isArray(k[n][id]))return;var l=mergeHas(to,id)?to[id]:[];k[n][id].forEach(function(t){if(typeof t==='number'&&t>0&&l.indexOf(t)<0)l.push(t)});l.sort(function(x,y){return x-y});if(l.length)to[id]=l.slice(-40)})})});return out}
+  function knew(n,id,t){return !!local.knew&&mergeHas(local.knew,n)&&mergeHas(local.knew[n],id)&&Array.isArray(local.knew[n][id])&&local.knew[n][id].indexOf(t)>=0}
+  function know(n,id,t){if(!(t>0)||knew(n,id,t))return false;var k={};k[n]={};k[n][id]=[t];local.knew=joinKnew(local.knew,k);return true}
+  function knowBuilt(){if(!elsewhere(current))return;var ans=D.built[current].answers,d=draft(),any=false;Object.keys(ans).forEach(function(id){var e=mergeHas(d,id)?d[id]:null;if(e&&holds(id)&&ans[id].note&&e.note===ans[id].note&&know(current,id,ans[id].t))any=true});if(any)save()}
+  /*}built*/// Whether a person's note shown here is left out: the reviewer's own from another browser, when this browser holds the same
+  // words, or an edit of them.
+  function leftOut(far,id,a){var e=draft()[id];if(!far)return false;/*built{*/if(knew(current,id,a.t))return true;/*}built*/return holds(id)&&!!e&&e.note===a.note}
+  function holds(id){var e=draft()[id];return !!e&&(mergeHas(e,'t')||mergeHasContent(e))}
+  function people(){var seen={},out=[],docs=docsNow();(D.reviewers||[]).forEach(function(n){var s=slug(n);if(s&&!seen[s]){seen[s]=1;out.push({slug:s,name:n,counts:partOf(D,n).asks!=='screens'})}});
+    Object.keys(docs).forEach(function(s){if(!seen[s]){seen[s]=1;out.push({slug:s,name:docs[s].name||s,counts:true})}});return out}
   // The reviewer the chosen name belongs to, for their part. '' when no name is chosen or it is not on the review.
   function reviewerName(){var n='';(D.reviewers||[]).forEach(function(r){if(current&&slug(r)===current)n=r});return n}
 
@@ -468,7 +542,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   var tabs=[],tab='',known={},tabList=null,panels=null,UNTIL=!!(document.body&&'onbeforematch' in document.body);
   function addTab(name,label){var t=el('button',null,label),p=el('div','tabpanel');t.type='button';t.id='tab-'+name;
     t.setAttribute('role','tab');t.setAttribute('aria-controls','panel-'+name);p.id='panel-'+name;p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby','tab-'+name);
-    t.addEventListener('click',function(){showTab(name,true)});p.addEventListener('beforematch',function(){showTab(name,true)});
+    t.addEventListener('click',function(){/*demo{*/if(name==='mockup'&&tab===name&&J.length>1&&M.view!=='list'){mockOpen('');paintNav()}/*}demo*/showTab(name,true)});p.addEventListener('beforematch',function(){showTab(name,true)});
     tabs.push({name:name,label:label,tab:t,panel:p});tabList.appendChild(t);panels.appendChild(p);return p}
   function showTab(name,follow){/*context{*/var left=tab==='start'&&name!=='start'&&current;/*}context*/tab=name;/*context{*/
     // Leaving Start, by any way, marks the name.
@@ -476,7 +550,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     /*}context*/
     tabs.forEach(function(x){var on=x.name===name;x.tab.setAttribute('aria-selected',String(on));x.tab.tabIndex=on?0:-1;
       if(on)x.panel.hidden=false;else if(UNTIL)x.panel.setAttribute('hidden','until-found');else x.panel.hidden=true});
-    if(follow)setAddress(/*demo{*/name==='mockup'?mockHash():/*}demo*/'#'+name);cardY=null;paintNav()/*demo{*/;if(name==='mockup')mockShown();else mockFull(false)/*}demo*/}
+    if(follow)setAddress(/*demo{*/name==='mockup'?mockHash():/*}demo*/'#'+name);cardY=null;paintNav()/*demo{*/;if(name==='mockup')mockShown();else mockFull(false)/*}demo*//*pins{*/;pinView()/*}pins*/}
   function setAddress(h){if(location.hash===h)return;try{history.replaceState(null,'',h)}catch(e){try{location.replace(h)}catch(e2){}}}
   function hasTab(name){return tabs.some(function(x){return x.name===name})}
   // Where a person lands with no address: their own work. Decisions, or Screens for one asked for the screens only.
@@ -493,13 +567,13 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     e.preventDefault();showTab(tabs[j].name,true);tabs[j].tab.focus()}
   // Each tab but Start says what is left to do there, in words.
   function showCounts(d,asks){var c=tabCounts(cards,D.screens?D.screens.items:null,d,asks/*demo{*/,D.demo.jobs,local.jobsDone/*}demo*/);
-    tabs.forEach(function(x){var t=x.name==='start'?x.label:x.label+', '+(c[x.name]?c[x.name]+' to do':'none to do');if(x.tab.textContent!==t)x.tab.textContent=t})/*context{*/;
+    tabs.forEach(function(x){var t=x.name==='start'?x.label:x.label+', '+(c[x.name]?c[x.name]+' to do':'none to do');/*comments{*/if(x.name==='comments')t=x.label+', '+remarkCount;/*}comments*/if(x.tab.textContent!==t)x.tab.textContent=t})/*context{*/;
     var g=startGo(ownTab(),c,!!current);if(ui.go.textContent!==g)ui.go.textContent=g/*}context*/}
 
   // ---- build the page once ----
   function build(){
     app.appendChild(buildAsk());
-    var head=/*demo{*/ui.head=/*}demo*/el('header','stack');ui.part=el('p','partline');ui.part.hidden=true;add(head,el('p','meta',D.meta),el('h1',null,D.heading||D.title),ui.part);app.appendChild(head);
+    var head=/*demo{*/ui.head=/*}demo*/el('header','stack');ui.part=el('p','partline');ui.part.hidden=true;add(head,el('p','meta',D.meta),el('h1',null,D.heading||D.title),ui.part);/*pins{*/add(head,ui.aside=el('div','panel pin-aside'));ui.aside.hidden=true;/*}pins*/app.appendChild(head);
     tabList=el('div','tabs');tabList.setAttribute('role','tablist');tabList.setAttribute('aria-label','Parts of this review');tabList.addEventListener('keydown',moveTab);
     ui.top=el('div','bar-top');ui.top.hidden=true;panels=el('div');add(app,tabList,ui.top,panels);
     var start=addTab('start','Start'),decide=addTab('decisions','Decisions');/*demo{*/addTab('mockup','Mock-up').appendChild(buildMock());/*}demo*//*screens{*/var shotsTab=addTab('screens','Screens');/*}screens*/
@@ -540,7 +614,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       if(g.flow){var fl=el('div','flow');g.flow.forEach(function(l){var lane=el('div','lane');add(lane,el('h4',null,l.title));
         l.steps.forEach(function(st){add(lane,el('div','step'+(st.tone?' '+st.tone:''),st.text));if(st.then)add(lane,el('div','arrow','↓ '+st.then))});fl.appendChild(lane)});s.appendChild(fl)}
       g.cards.forEach(function(c){s.appendChild(buildCard(c,g))});cardCol.appendChild(s)});/*screens{*/
-    shotsTab.appendChild(buildScreens());/*}screens*/
+    shotsTab.appendChild(buildScreens());/*}screens*//*comments{*/addTab('comments','Comments').appendChild(buildComments());/*}comments*/
 
     var ro=section('rollout',D.rollout.title||'Proposed releases and pull requests',D.rollout.intro);add(ro,table(D.rollout));if(D.rollout.outro)add(ro,el('p','prose',D.rollout.outro));start.appendChild(ro);
 
@@ -564,7 +638,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     var an=section('answers','Send your answers');ui.how=el('p','prose');add(an,ui.how);
     ui.out=document.createElement('textarea');ui.out.id='out';ui.out.readOnly=true;ui.out.setAttribute('aria-label','Summary of your answers');add(an,ui.out);
     // Where GitHub is a second way to send, a phone shows its button here rather than in the bar.
-    /*github{*/ui.ghStart=el('p','gh-start');ui.gh2=el('a','btn gh','Submit on GitHub');ui.gh2.target='_blank';ui.gh2.rel='noopener';ui.gh2.setAttribute('role','link');add(an,add(ui.ghStart,ui.gh2));/*}github*/
+    /*github{*/ui.ghStart=el('p','gh-start');ui.gh2=el('a','btn gh','Submit on GitHub');ui.gh2.target='_blank';ui.gh2.rel='noopener';ui.gh2.setAttribute('role','link');add(an,add(ui.ghStart,ui.gh2));/*blind{*/ui.blind2=el('p','blind-note blind-start');an.appendChild(ui.blind2);/*}blind*//*}github*/
     start.appendChild(an);
     tabs.forEach(function(x){placeIds(x.panel,x.name)});
     app.appendChild(buildBar());placeBar()
@@ -600,13 +674,13 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function buildBar(){var bar=ui.bar=el('div','bar'),inner=ui.barIn=el('div','bar-in'),whoBox=ui.whoBox=el('div','bar-who'),nav=ui.nav=el('div','bar-nav'),send=ui.send=el('div','bar-send');
     bar.setAttribute('role','region');bar.setAttribute('aria-label','Your answers');
     ui.as=el('span','as');ui.notYou=el('button','ghost notyou','Not you?');ui.notYou.type='button';ui.notYou.addEventListener('click',openAsk);
-    ui.text=el('div','bar-text');ui.outsider=el('p','outsider');ui.outsider.hidden=true;ui.outsider.setAttribute('aria-live','polite');ui.line=el('p','bar-line');ui.line.setAttribute('aria-live','polite');
+    ui.text=el('div','bar-text');ui.outsider=el('p','outsider');ui.outsider.hidden=true;ui.outsider.setAttribute('aria-live','polite');ui.line=el('p','bar-line');ui.line.setAttribute('aria-live','polite');/*blind{*//*github{*/ui.blind=el('p','blind-note');/*}github*//*}blind*/
     ui.prev=setTwo(el('button','ghost barprev'),'Previous','\u2190','bar-arrow');ui.next=setTwo(el('button','ghost barnext'),'Next','\u2192','bar-arrow');ui.prev.type=ui.next.type='button';
     ui.prev.addEventListener('click',function(){stepNav(-1)});ui.next.addEventListener('click',function(){stepNav(1)});
     /*google{*/if(GOOGLE){ui.submit=el('a','btn submit');ui.submit.target='_blank';ui.submit.rel='noopener';ui.submit.setAttribute('role','link')}else{/*}google*/ui.submit=el('button','submit');ui.submit.type='button'/*google{*/}/*}google*/;
     ui.copy=setTwo(el('button','ghost copy'),'Copy answers','Copy');ui.copy.type='button';
     /*github{*/ui.gh=el('a','btn gh','Submit on GitHub');ui.gh.target='_blank';ui.gh.rel='noopener';ui.gh.setAttribute('role','link');/*}github*/
-    add(inner,add(whoBox,ui.as,ui.notYou),add(ui.text,ui.outsider,ui.line),add(nav,ui.prev,ui.next),add(send,ui.submit,/*github{*/ui.gh,/*}github*/ui.copy));bar.appendChild(inner);
+    add(inner,add(whoBox,ui.as,ui.notYou),add(ui.text,ui.outsider,ui.line/*blind{*//*github{*/,ui.blind/*}github*//*}blind*/),add(nav,ui.prev,ui.next),add(send,ui.submit,/*github{*/ui.gh,/*}github*/ui.copy));bar.appendChild(inner);
     // The page keeps the bar's height in --bar-h, so its foot and a control scrolled into view stay clear of it. Not
     // while the bar is away, so the page does not move under a field being typed in.
     if(window.ResizeObserver&&document.documentElement)new ResizeObserver(function(){if(!bar.classList.contains('away'))document.documentElement.style.setProperty('--bar-h',bar.offsetHeight+'px')}).observe(bar);
@@ -648,7 +722,9 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     if(!browserMem){var r=new Uint32Array(7);try{crypto.getRandomValues(r)}catch(e){for(var i=0;i<7;i++)r[i]=Math.floor(Math.random()*36)}
       for(var j=0;j<7;j++)browserMem+=(r[j]%36).toString(36)}
     try{localStorage.setItem(BROWSER_KEY,browserMem)}catch(e){}return browserMem}
-  function toSend(){return draftAnswers(draft(),IDS,browserId())}
+  // Every id the answers may hold: the cards, the screens and the general comment, and then the pins.
+  function ids(){return IDS/*pins{*/.concat(pinIds(draft(),savedOf(current)))/*}pins*/}
+  function toSend(){return /*pins{*/pinsToSend(/*}pins*/draftAnswers(draft(),ids(),browserId())/*pins{*/,pinChanged(),PIN_ENTRIES)/*}pins*/}
   function keepReplaced(name,list){list.forEach(function(x){(replacedNotes[name]=replacedNotes[name]||{})[x.id]=x.note})}
   // The drafts in browser storage, st, as another tab of this browser may have written them, taken in by the rule in
   // draft.js (joinStoredDrafts): the later edit wins, and a draft the other tab moved to a name never comes back.
@@ -664,29 +740,31 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function save(){var st=null,kept=false,out=local,k;try{st=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
     if(st&&st.drafts&&joinStored(st.drafts))syncControls();
     /*guide{*/joinNew(st&&st.whatsNew);
-    /*}guide*//*demo{*/local.jobsDone=joinBegun(local.jobsDone,st&&st.jobsDone);
+    /*}guide*//*built{*/local.knew=joinKnew(local.knew,st&&st.knew);
+    /*}built*//*pins{*/pinJoin(st);
+    /*}pins*//*demo{*/local.jobsDone=joinBegun(local.jobsDone,st&&st.jobsDone);
     /*}demo*//*context{*/local.begun=joinBegun(local.begun,st&&st.begun);
     /*}context*/if(!whoChosen&&st&&typeof st.who==='string'){out={};for(k in local)if(mergeHas(local,k))out[k]=local[k];out.who=st.who;if(st.reading===true)out.reading=true;else delete out.reading}
     try{var text=JSON.stringify(out);localStorage.setItem(KEY,text);kept=localStorage.getItem(KEY)===text;if(kept){seen=draftCopy(local.drafts);whoChosen=false/*guide{*/;newMine={}/*}guide*/}}catch(e){}
     noStore=!kept}
   function readControls(){var d=draft(),now=Date.now();cards.forEach(function(c){var u=ui[c.id],pick='',old=d[c.id]||{};u.radios.forEach(function(r){if(r.checked)pick=r.value});
-      var next={pick:pick,note:u.note.value.trim(),rev:(pick&&pick===old.pick&&old.rev)?old.rev:(c.rev||1)};if(old.stale&&!pick)next.stale=true;d[c.id]=editEntry(d[c.id],next,now)});/*screens{*/screenNotesRead(d,now);/*}screens*/save()}
+      var next={pick:pick,note:u.note.value.trim(),rev:(pick&&pick===old.pick&&old.rev)?old.rev:(c.rev||1)};if(old.stale&&!pick)next.stale=true;d[c.id]=editEntry(d[c.id],next,now)});/*screens{*/screenNotesRead(d,now);/*}screens*//*comments{*/d.GEN1=editEntry(d.GEN1,{pick:'',note:ui.gen.value.trim(),rev:1},now);/*}comments*/save()}
   // Draft -> controls. A pick made for an older version of a card, or for an option that is gone, is not shown:
   // the reviewer has to choose again. A control is written only when it differs from its entry, so a note being typed
   // keeps its cursor; it changes only when its entry changed somewhere else.
   function syncControls(){var d=draft();cards.forEach(function(c){var u=ui[c.id],a=d[c.id];
       draftHideOldPick(a,c.rev||1,c.options.map(function(o){return o.value||o.label}));
       u.radios.forEach(function(r){var on=!!(a&&a.pick)&&r.value===a.pick;if(r.checked!==on)r.checked=on});
-      var note=a?(a.note||''):'';if(u.note.value.trim()!==note)u.note.value=note});/*screens{*/screenNotesLoad(d);/*}screens*/}
+      var note=a?(a.note||''):'';if(u.note.value.trim()!==note)u.note.value=note});/*screens{*/screenNotesLoad(d);/*}screens*//*comments{*/var g=d.GEN1?d.GEN1.note||'':'';if(ui.gen.value.trim()!==g)ui.gen.value=g;/*}comments*/}
   function loadControls(){syncControls();save()}
   // The reviewer's saved answers (null: none) taken into their draft. Runs only on a snapshot the store confirmed.
-  function adoptSaved(saved){if(!current)return;var r=adopt(draft(),saved,IDS);local.drafts[current]=r.draft;keepReplaced(current,r.replaced);remark(current);loadControls()}
+  function adoptSaved(saved){if(!current)return;var r=adopt(draft(),saved,IDS/*pins{*/.concat(pinIds(draft(),saved))/*}pins*/);local.drafts[current]=r.draft;keepReplaced(current,r.replaced);remark(current);loadControls()}
   // ---- what was sent. An entry sent as it stands remembers it (markSent in draft.js), so Submit can say it waits to
   // appear, or that the saved copy came back different, rather than count it as a new change. Only the entries in that
   // link, comment or store write are marked, and only while unchanged since. An entry a later saved copy no longer
   // holds, still as this page sent it, is marked again. ----
   function markSentAs(name,sent,how){var log=mergeHas(sentLog,name)?sentLog[name]:(sentLog[name]={});sentHere[name]=true;
-    for(var id in sent)if(mergeHas(sent,id))log[id]={e:sent[id],via:how};if(remark(name))save()}
+    for(var id in sent)if(mergeHas(sent,id)){log[id]={e:sent[id],via:how};/*built{*/know(name,id,sent[id].t);/*}built*/}/*built{*/save();/*}built*/if(remark(name))save()}
   // A marked entry keeps how it was sent (via), so after a reload one sent to the store that the saved copy lacks is
   // still different, and one sent by Google or GitHub still waits to appear (remarkSent in draft.js).
   function remark(name){var r=remarkSent(local.drafts[name],sentLog[name]);if(r.changed)local.drafts[name]=r.draft;return r.changed}
@@ -697,18 +775,20 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function nameChanged(name){var next=slug(name),lost=[];whoChosen=true;local=nameEvent(local,'change',name,lost);keepReplaced(next,lost);
     if(next===current){loadControls();return}
     current=next;if(canAdopt&&current)adoptSaved(savedOf(current));else loadControls()}
-  function anyUnsent(){return Object.keys(local.drafts).some(function(n){var d=local.drafts[n]||{};return IDS.some(function(id){return draftUnsent(d[id])})})}
+  function anyUnsent(){return Object.keys(local.drafts).some(function(n){var d=local.drafts[n]||{};return IDS/*pins{*/.concat(pinIds(d,null))/*}pins*/.some(function(id){return draftUnsent(d[id])})})}
 
-  function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={},ppl=people(),d=draft();
+  function refresh(){var n={agreed:0,open:0,waiting:0},waitNames={}/*built{*/,known=knowBuilt()/*}built*/,ppl=people(),docs=docsNow(),d=draft()/*blind{*/,hide=picksHidden(D,ppl,docs)/*}blind*/;
     var part=partOf(D,reviewerName()),line=part.line,ro=part.asks==='screens';ui.part.hidden=!line;
     // The name is one line in the bar on a phone, cut when long: its whole text is on hover, and screen readers read it all.
     ui.as.textContent='';ui.as.long=ui.as.short=null;ui.as.title=current?'Answering as '+who():'';
     if(current){var nm=el('b');nm.textContent=who();add(ui.as,el('span','long','Answering as '),nm)}else setTwo(ui.as,'No name chosen yet.','No name');
-    if(current)setTwo(ui.notYou,'Not you?','Not you?');else setTwo(ui.notYou,'Choose your name','Choose');var told=current&&!onReview(who())?outsider():'';if(ui.outsider.textContent!==told)ui.outsider.textContent=told;ui.outsider.hidden=!told;if(asking)askNote();ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));showCounts(d,part.asks);showWho(ppl,part.asks);
-    cards.forEach(function(c){var u=ui[c.id],st=cardState(c,ppl,shared),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
-      u.card.className='card'+(st.s==='waiting'?'':' '+st.s);u.chip.className='chip '+st.s;
-      u.chip.textContent=st.s==='agreed'?'Agreed':st.s==='open'?'Not agreed':(st.waiting.length?'Waiting on '+st.waiting.join(', '):'Waiting');
-      Object.keys(u.badges).forEach(function(v){var b=u.badges[v];b.textContent='';(st.picks[v]||[]).forEach(function(name){b.appendChild(el('span','who',name))})});
+    if(current)setTwo(ui.notYou,'Not you?','Not you?');else setTwo(ui.notYou,'Choose your name','Choose');var told=current&&!onReview(who())?outsider():'';if(ui.outsider.textContent!==told)ui.outsider.textContent=told;ui.outsider.hidden=!told;if(asking)askNote();ui.part.textContent='';if(line)ui.part.appendChild(fmt(line));/*remarks{*/paintRemarks();/*}remarks*/showCounts(d,part.asks);showWho(ppl,part.asks);
+    cards.forEach(function(c){var u=ui[c.id],st=cardState(c,ppl,docs),mine=d[c.id];n[st.s]++;st.waiting.forEach(function(w){waitNames[w]=1});
+      /*blind{*/if(hide){var left=ppl.filter(function(p){var x=docs[p.slug]&&docs[p.slug].answers&&docs[p.slug].answers[c.id];return p.counts!==false&&!(x&&(x.pick||x.picked===true))}).map(function(p){return p.name});
+        u.card.className='card';u.chip.className='chip '+(left.length?'waiting':'answered');u.chip.textContent=left.length?'Waiting on '+left.join(', '):'Answered'}else{
+      /*}blind*/u.card.className='card'+(st.s==='waiting'?'':' '+st.s);u.chip.className='chip '+st.s;
+      u.chip.textContent=st.s==='agreed'?'Agreed':st.s==='open'?'Not agreed':(st.waiting.length?'Waiting on '+st.waiting.join(', '):'Waiting');/*blind{*/}/*}blind*/
+      Object.keys(u.badges).forEach(function(v){var b=u.badges[v];b.textContent='';/*blind{*/blindNames(/*}blind*/(st.picks[v]||[])/*blind{*/,hide,v,mine,c.id,ppl)/*}blind*/.forEach(function(name){b.appendChild(el('span','who',name))})});
       showOthers(u.others,c.id,ppl);
       // A card she can't answer never asks her to choose again.
       var mineStale=!ro&&!!(mine&&mine.stale&&!mine.pick);u.changed.hidden=!mineStale&&!st.stale.length;
@@ -720,19 +800,34 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       // clear it.
       u.fs.disabled=ro&&!(draftUnsent(mine)&&mine.pick);u.note.readOnly=ro&&!(draftUnsent(mine)&&mine.note);u.readonly.hidden=!ro});
     var wn=Object.keys(waitNames);
-    ui.round.textContent=/*google{*/(GOOGLE&&mode==='local')?'Answers are saved to Google when you press Submit. Other people\'s picks appear here after the next sync. Use one browser for this review. A second one can replace these answers.':/*}google*/mode==='local'?'Shared answers are not available in this view. Your picks stay in this browser; use Copy answers to send them.':
+    ui.round.textContent=/*blind{*/hide?blindLine(ppl,docs):/*}blind*//*google{*/(GOOGLE&&mode==='local')?'Answers are saved to Google when you press Submit. Other people\'s picks appear here after the next sync. '+(D.pins===true||D.comments===true||D.blind===true?'Answers you send from two browsers are joined. On the same card, picture or general comment, the later one replaces the earlier.':'Use one browser for this review. A second one can replace these answers.'):/*}google*//*built{*/mode==='local'?'Other people\'s answers here are from when this page was published. Your own stay in this browser until you send them.':/*}built*/mode==='local'?'Shared answers are not available in this view. Your picks stay in this browser; use Copy answers to send them.':
       mode==='connecting'?(slow?'Shared answers cannot be reached yet. Still trying.':'Loading everyone\'s answers.'):
       (n.agreed===cards.length?'All '+cards.length+' cards are agreed. Tell Claude the review is ready to finalize.':
         n.agreed+' of '+cards.length+' agreed. '+n.open+' not agreed. '+n.waiting+' waiting'+(wn.length?' on '+wn.join(', '):'')+'.');
-    ui.how.textContent=/*google{*/GOOGLE?'Pick an option on each card and add notes where you want. Choose your name, then press Submit. A Google tab opens and saves your answers under your work account. Other people\'s picks appear on the cards after the next sync. Copy answers is an optional fallback.':/*}google*/mode==='live'?'Pick an option on each card and add notes where you want. Choose your name, then press Submit. Everyone on this review sees your picks on the cards, and Claude reads them from here. Copy answers is an optional fallback: use it only if Submit is missing or will not save.':
+    /*blind{*//*github{*/blindNote(hide&&blindMine(d,docs));/*}github*/
+    /*}blind*/ui.how.textContent=/*google{*/GOOGLE?'Pick an option on each card and add notes where you want. Choose your name, then press Submit. A Google tab opens and saves your answers under your work account. '+/*blind{*/(hide?'Other people\'s picks show on the cards once everyone has submitted.':/*}blind*/'Other people\'s picks appear on the cards after the next sync.'/*blind{*/)/*}blind*/+' Copy answers is an optional fallback.':/*}google*/mode==='live'?'Pick an option on each card and add notes where you want. Choose your name, then press Submit. '+/*blind{*/(hide?'Others see your picks on the cards once everyone has submitted, and Claude reads them from here.':/*}blind*/'Everyone on this review sees your picks on the cards, and Claude reads them from here.'/*blind{*/)/*}blind*/+' Copy answers is an optional fallback: use it only if Submit is missing or will not save.':
       /*github{*/'Pick an option on each card and add notes where you want. Choose your name, then press Submit on GitHub and paste the comment on the issue that opens. Copy answers is a fallback.'||/*}github*/'Pick an option on each card and add notes where you want. This view cannot save answers for the team, so press Copy answers and paste the whole text on the issue, last line included.';
-    /*google{*/updateLink();/*}google*/paintSend();paintNav();
+    /*google{*/updateLink();/*}google*/paintSend();paintNav();/*pins{*/pinPaint();/*}pins*/
     // The copied text: lines for people, then one data line for the importer (build.mjs enter), which reads only that line.
     var lines=[(D.heading||D.title)+': answers from '+(who()||'(no name)'),''];
     cards.forEach(function(c){var a=d[c.id]||{};lines.push(c.id+'. '+c.title);lines.push('   Answer: '+(a.pick||'(not answered)'));if(a.note)lines.push('   Notes: '+a.note.replace(/\n/g,'\n          '))});
-    /*screens{*/screenNotesShow(lines,d,ppl);/*}screens*/lines.push('','DATA (for import, leave this line as it is): '+JSON.stringify({review:D.id,name:who(),answers:toSend()}));
+    /*screens{*/screenNotesShow(lines,d,ppl);/*}screens*//*comments{*/if(d.GEN1&&d.GEN1.note){lines.push('GEN1. General comment');lines.push('   Notes: '+d.GEN1.note.replace(/\n/g,'\n          '))}showReplaced(ui.genOld,'GEN1');/*}comments*//*pins{*/pinLines(lines,d);pinAside();/*}pins*/lines.push('','DATA (for import, leave this line as it is): '+JSON.stringify({review:D.id,name:who(),answers:toSend()}));
     ui.out.value=lines.join('\n')}
-  // ---- Submit says what it will do: submitState in state.js, from what is unsent (sendTally in draft.js) and where it
+/*blind{*/  // ---- hidden picks: until everyone who decides has submitted (picksHidden in state.js), another person's pick, where a
+  // card stands and the tally are not in the page. The reviewer's own name is on the option they chose at once, from the
+  // draft, also once they are shown. ----
+  function blindNames(names,hide,v,mine,id,ppl){var me='';ppl.forEach(function(p){if(current&&p.slug===current)me=p.name});me=me||(current?who():'');var held=holds(id),out=hide?[]:names.filter(function(n){return !(held&&n===me)});
+    return current&&held&&mine&&mine.pick===v?out.concat([me]):out}
+  function blindLine(ppl,docs){var decide=ppl.filter(function(p){return p.counts!==false&&D.reviewers.indexOf(p.name)>=0}),t='Other people\'s picks are hidden until '+waitsFor(decide.map(function(p){return p.name}))+', or the review\'s owner shows them.',
+      done=decide.filter(function(p){return hasSubmitted(cards,docs[p.slug])/*built{*/||(!mergeHas(shared,p.slug)&&D.submitted.indexOf(p.slug)>=0)/*}built*/}).map(function(p){return p.name}),see=mode==='live'/*built{*/||true/*}built*/;
+    if(see)t+=done.length?' '+nameList(done)+(done.length===1?' has':' have')+' submitted.':' Nobody has submitted yet.';
+    if(mode==='connecting'&&!see)t+=slow?' Shared answers cannot be reached yet. Still trying.':' Loading everyone\'s answers.';/*google{*/
+    if(GOOGLE&&mode==='local')return t+' Answers are saved to Google when you press Submit.';/*}google*/
+    return mode==='local'?t+' Your picks stay in this browser until you send them.':t}
+/*github{*/  // What a comment on GitHub shows, whatever this page hides: said to a person who has a pick, beside the button.
+  function blindMine(d,docs){var mine=docs[current]&&docs[current].answers;return cards.some(function(c){var x=mine&&mergeHas(mine,c.id)?mine[c.id]:null;return !!(d[c.id]&&d[c.id].pick)||!!(current&&x&&(x.pick||x.picked===true))})}
+  function blindNote(hide){[ui.blind,ui.blind2].forEach(function(n){var t=hide?'A comment on GitHub shows your picks to everyone who can read the issue.':'';if(n.textContent!==t)n.textContent=t;n.hidden=!hide})}
+/*}github*//*}blind*/  // ---- Submit says what it will do: submitState in state.js, from what is unsent (sendTally in draft.js) and where it
   // goes. Submit saves to the store or Google. On a GitHub page with no live store, the GitHub button takes its place,
   // and with no way to send at all, Copy does. Each is off only when nothing might be unsaved, and Copy never is. ----
   function sendPath(){/*google{*/if(GOOGLE)return 'google';/*}google*/if(mode==='live')return 'store';/*github{*/if(ISSUE)return 'github';/*}github*/return 'copy'}
@@ -741,28 +836,36 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function paintSend(){var path=sendPath(),see=mode==='live'&&canAdopt,link=null;
     // After a read of the saved copy, an answer sent to the store that the copy does not hold is different. One sent
     // by Google or GitHub may still be on its way. Saved only after this page sent, in this visit, and nothing is left.
-    var c=sendTally(draft(),IDS,see?(savedOf(current)||{}):null,path,mergeHas(sentHere,current));
-    /*google{*/if(GOOGLE)link=linkState==='long'?'longnote':(linkState==='ok'||linkState==='preparing'||linkState==='toolong')?linkState:null;/*}google*/
+    var c=sendTally(draft(),ids(),see?(savedOf(current)||{}):null,path,mergeHas(sentHere,current));
+    /*google{*/if(GOOGLE)link=linkState==='long'?'longnote':(linkState==='ok'||linkState==='preparing'||linkState==='toolong')?linkState:null;/*pins{*/if(GOOGLE&&linkState==='preparing'&&linkLen>MAX_LINK)link='toolong';/*}pins*//*}google*/
     var st=submitState({path:path,named:!!current&&current===slug(who()),changes:c.changes,waiting:c.waiting,different:c.different,via:c.via,busy:saving,link:link,storageOk:!noStore,canSee:see,altHint:ALT});
-    var main=path==='copy'?ui.copy:ui.submit;/*github{*/if(path==='github')main=ui.gh;/*}github*/
+    var submitOn=st.on,near='';/*google{*//*pins{*/
+    // Google takes a link of so many characters, and saves so many. The page says so before either is full. Over one,
+    // Submit is off and the other ways to send are named: nothing is dropped to fit.
+    if(GOOGLE&&current){var far=null,size;/*built{*/if(!see&&elsewhere(current))far=D.built[current].answers;/*}built*/
+      // Where the saved copy can't be read, what was built in stands for it. It has no save times: each takes 16 characters.
+      size=savedSize(see?savedOf(current):far,toSend())+(far?16*Object.keys(far).filter(function(id){return !mergeHas(draft(),id)}).length:0);if(linkLen>MAX_LINK)submitOn=false;else if(linkLen>=6000)near='The Google link is '+Math.floor(linkLen/MAX_LINK*100)+'% full.';
+      if(size>45000){submitOn=false;link='toolong';st.line='Your answers are more than Google can save. '+ALT+(st.line&&st.line.indexOf('Too long')!==0?' '+st.line:'')}else if(size>=40000)near+=(near?' ':'')+'Your saved answers fill '+Math.floor(size/450)+'% of what Google can save.';
+      if(near)st.line+=(st.line?' ':'')+near}
+    /*}pins*//*}google*/var main=path==='copy'?ui.copy:ui.submit;/*github{*/if(path==='github')main=ui.gh;/*}github*/
     ui.submit.hidden=main!==ui.submit;
     // Copy is never off. As the way to send it has room for its whole name on a phone too.
     setTwo(ui.copy,'Copy answers',main===ui.copy?'Copy answers':'Copy');
     if(main===ui.submit&&main.textContent!==st.label)main.textContent=st.label;
     if(ui.submit.tagName==='BUTTON')ui.submit.disabled=!st.on;
-    /*google{*/if(GOOGLE)anchorOn(ui.submit,st.on,linkState==='ok'?linkUrl:'#');/*}google*/
+    /*google{*/if(GOOGLE)anchorOn(ui.submit,submitOn,linkState==='ok'?linkUrl:'#');/*}google*/
     // A second way to send, the GitHub button keeps its name, is on and off with Submit, and on a phone shows on Start.
     // As the way to send, a phone shows its label without "on GitHub", so the bar keeps two rows of controls.
-    /*github{*/var ghLabel=main===ui.gh?st.label:'Submit on GitHub';setTwo(ui.gh,ghLabel,main===ui.gh?ghLabel.replace(/ on GitHub$/,''):ghLabel);ui.gh.classList.toggle('second',main!==ui.gh);ui.ghStart.hidden=main===ui.gh;
+    /*github{*/var ghLabel=main===ui.gh?st.label:'Submit on GitHub';setTwo(ui.gh,ghLabel,main===ui.gh?ghLabel.replace(/ on GitHub$/,''):ghLabel);ui.gh.classList.toggle('second',main!==ui.gh);ui.ghStart.hidden=main===ui.gh;/*blind{*/ui.blind.classList.toggle('second',main!==ui.gh);if(main===ui.gh)ui.blind2.hidden=true;/*}blind*/
     anchorOn(ui.gh,st.on,ISSUE+'#new_comment_field');anchorOn(ui.gh2,st.on,ISSUE+'#new_comment_field');/*}github*/
     // A warning always shows: different, a browser keeping nothing, a link too long. What the last press did shows
     // first. Only a plain success note gives way to a warning: a failure or a next step shows with it, never hidden.
     var warn=c.different>0||noStore||link==='toolong'||link==='longnote',line=st.line;
-    if(savedNote&&!(warn&&QUIET_NOTES[savedNote]))line=!warn?savedNote:st.line.indexOf(savedNote)===0?st.line:savedNote+' '+st.line;
+    if(savedNote&&!(warn&&QUIET_NOTES[savedNote]))line=!warn?savedNote+(near?' '+near:''):st.line.indexOf(savedNote)===0?st.line:savedNote+' '+st.line;
     // The line is a live region. When the move puts it in a new place, its text is set a moment later so the new place
     // is what gets announced; a later paint takes the pending text over.
     var moved=placeBar();clearTimeout(lineTimer);
-    function paintLine(){if(ui.line.textContent!==line)ui.line.textContent=line;ui.line.hidden=!line;ui.text.hidden=!line&&ui.outsider.hidden}
+    function paintLine(){if(ui.line.textContent!==line)ui.line.textContent=line;ui.line.hidden=!line;ui.text.hidden=!line&&ui.outsider.hidden/*blind{*//*github{*/&&ui.blind.hidden;ui.text.classList.toggle('only-blind',!line&&ui.outsider.hidden&&main!==ui.gh)/*}github*//*}blind*/}
     if(moved)lineTimer=setTimeout(paintLine,50);else paintLine()}
   // ---- Previous and Next in the bar, for the tab that is open. On Start, Next opens the reviewer's own tab and
   // Previous is off. On Decisions they step through the cards, and on Screens through the screens. One that turns off
@@ -775,7 +878,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function cardNow(){var c0=cards.length?ui[cards[0].id].card:null,h=window.innerHeight||0,at=-1;
     if(!c0||!c0.getBoundingClientRect||(cardY!==null&&Math.abs(scrollTop()-cardY)<2))return cardAt;
     cards.forEach(function(c,i){if(ui[c.id].card.getBoundingClientRect().top<=h/3)at=i});return at}
-  function navNow(){if(tab==='start')return [false,true];/*demo{*/if(tab==='mockup')return mockNav();/*}demo*//*screens{*/if(tab==='screens')return [shotAt>0,shotAt<shots.length-1];/*}screens*/
+  function navNow(){if(tab==='start')return [false,true];/*comments{*/if(tab==='comments')return [false,false];/*}comments*//*demo{*/if(tab==='mockup')return mockNav();/*}demo*//*screens{*/if(tab==='screens')return [shotAt>0,shotAt<shots.length-1];/*}screens*/
     var i=cardNow();return [i>0,i<cards.length-1]}
   function paintNav(){if(!ui.prev)return;var n=navNow();/*demo{*/setTwo(ui.prev,tab==='mockup'?'Back':'Previous','\u2190','bar-arrow');setTwo(ui.next,tab==='mockup'?'Skip to next step':'Next','\u2192','bar-arrow');/*}demo*/ui.prev.disabled=!n[0];ui.next.disabled=!n[1]}
   function stepNav(step){var b=step<0?ui.prev:ui.next,o=step<0?ui.next:ui.prev;
@@ -784,8 +887,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     else{var i=cardNow()+step;if(i>=0&&i<cards.length){var a=ui[cards[i].id].card;cardAt=i;setAddress('#'+a.id);if(a.scrollIntoView)a.scrollIntoView({block:'start'});cardY=scrollTop()}}
     paintNav();if(b.disabled&&!o.disabled)o.focus()}
   // Everyone else's note on a card or a screen, each with their name.
-  function showOthers(box,id,ppl){box.textContent='';ppl.forEach(function(p){var a=shared[p.slug]&&shared[p.slug].answers&&shared[p.slug].answers[id];
-      if(a&&a.note){var line=el('p');add(line,el('b',null,p.name+': '));line.appendChild(document.createTextNode(a.note));box.appendChild(line)}})}
+  function showOthers(box,id,ppl){var docs=docsNow();box.textContent='';ppl.forEach(function(p){var a=docs[p.slug]&&docs[p.slug].answers&&docs[p.slug].answers[id],far=elsewhere(p.slug);
+      if(a&&a.note&&!leftOut(far,id,a)){var line=el('p');add(line,el('b',null,(far?'Yours, from another browser':p.name)+': '));line.appendChild(document.createTextNode(a.note));/*built{*/if(far)line.appendChild(el('span','changed',' What you send from here replaces it.'));/*}built*/box.appendChild(line)}})}
   // An unsent note that lost to a newer one from another browser or tab stays on its card, never dropped silently.
   function showReplaced(p,id){var old=(replacedNotes[current]||{})[id];p.hidden=!old;
     p.textContent=old?'Your note here was replaced by a newer one from another browser or tab. The older one: '+old:''}
@@ -793,11 +896,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function encode(obj){var json=JSON.stringify(obj);
     if(!window.CompressionStream)return Promise.resolve('z=0&d='+b64u(new TextEncoder().encode(json)));
     return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer().then(function(buf){return 'z=1&d='+b64u(new Uint8Array(buf))})}
-  var linkSeq=0,longIds=[],linkKey='';
+  var linkSeq=0,longIds=[],linkKey=''/*pins{*/,linkLen=0/*}pins*/;
   // The link is cleared while a new one is made, so it can never send older answers than the ones on screen. When the
   // answers are the ones last encoded, the link is left as it is: the blur of a note box when Submit is tapped must not
   // throw away a ready link.
-  function noLink(state){linkSeq++;linkState=state;linkKey='';linkUrl=''} // a pending encode is dropped too
+  function noLink(state){/*pins{*/linkLen=0;/*}pins*/linkSeq++;linkState=state;linkKey='';linkUrl=''} // a pending encode is dropped too
   function updateLink(){if(!GOOGLE)return;var name=who();
     if(!current||current!==slug(name)){noLink('noname');return}
     var answers=toSend();
@@ -807,7 +910,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     var seq=++linkSeq;linkKey=key;linkState='preparing';linkUrl='';
     encode(obj).then(function(q){if(seq!==linkSeq)return;
       var url=GOOGLE+(GOOGLE.indexOf('?')<0?'?':'&')+q;
-      if(url.length>MAX_LINK)linkState='toolong';else{linkState='ok';linkUrl=url}
+      /*pins{*/linkLen=url.length;/*}pins*/if(url.length>MAX_LINK)linkState='toolong';else{linkState='ok';linkUrl=url}
       ui.submit.setAttribute('data-link-length',String(url.length));refresh()},function(){if(seq===linkSeq)linkKey=''})} // a failed encode is tried again
   function submitGoogle(e){if(ui.submit.off){e.preventDefault();return}
     if(linkState==='noname'){e.preventDefault();savedNote='Choose your name first.';refresh();openAsk();return}
@@ -818,9 +921,9 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     if(linkState!=='ok'){e.preventDefault();savedNote='Still preparing. Press Submit again.';refresh();return}
     // The answers in the link are sent. Not refreshed in this click: that would clear the link before the browser
     // follows it.
-    savedNote='';markSentAs(current,sentEntries(draft(),IDS,JSON.parse(linkKey).answers),'google');setTimeout(refresh,0)}
+    savedNote='';markSentAs(current,sentEntries(draft(),ids(),JSON.parse(linkKey).answers),'google');setTimeout(refresh,0)}
 /*}google*/
-/*screens{*/  // ---- Screens: one at a time, large, with the list beside it. The others are hidden until found where the browser has
+/*screens{*/  // ---- Screens: one at a time, large, with the list beside it. The others stay hidden until found where the browser has
   // that, so Find in page still reaches them. A screen takes a note, never a pick: the note is kept in the reviewer's
   // answers under the screen's id (build.mjs refuses a screen id that is also a card id), like a card's note.
   var shots=[],shotAt=0,screenList=null,zoom=null,zoomTitle=null,zoomImg=null,zoomBody=null,zoomPrev=null,zoomNext=null,zoomClose=null;
@@ -834,12 +937,12 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       if(x.caption)card.appendChild(el('p','prose',x.caption));
       var pic=el('button','shot-img'),img=document.createElement('img');pic.type='button';pic.setAttribute('aria-label','Open '+plain(x.title)+' at full size');
       img.loading='lazy';img.decoding='async';img.alt=plain(x.title);img.src=x.image;pic.appendChild(img);
-      pic.addEventListener('click',function(){openZoom(i)});/*guide{*/if(newOnPicture(card,pic,x,img)){}else /*}guide*/card.appendChild(pic);
+      pic.addEventListener('click',function(){/*pins{*/if(P.on)return;/*}pins*/openZoom(i)});/*guide{*/if(newOnPicture(card,pic,x,img)){}else /*}guide*/card.appendChild(pic);
       var bar=el('div','shot-nav'),prev=el('button','ghost','Previous'),next=el('button','ghost','Next');
       prev.type=next.type='button';prev.disabled=i===0;next.disabled=i===n-1;
       prev.addEventListener('click',function(){showScreen(i-1,'prev')});next.addEventListener('click',function(){showScreen(i+1,'next')});add(bar,prev,next);card.appendChild(bar);
       var others=el('div','others'),rep=el('p','replaced'),nl=el('label','note','Your note on this screen'),note=document.createElement('textarea');rep.hidden=true;nl.appendChild(note);add(card,others,rep,nl);
-      list.appendChild(card);shots.push({x:x,card:card,link:screenList.entries[i].a,pic:pic,prev:prev,next:next,note:note,others:others,replaced:rep})});
+      list.appendChild(card);shots.push({x:x,card:card,link:screenList.entries[i].a,pic:pic,prev:prev,next:next,note:note,others:others,replaced:rep/*pins{*/,at:pic.at/*}pins*/})});
     add(s,add(el('div','withindex'),screenList.nav,list));showScreen(0,'');return s}
   // Only ones with notes: a second filter, on the screens list only. A screen is listed while anyone's note has text
   // there: a pick or a rev alone is no note. For the reviewer's own note, the draft decides once it holds an edit or a
@@ -851,7 +954,8 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     box.addEventListener('change',function(e){e.stopPropagation();showWho()});box.addEventListener('input',function(e){e.stopPropagation()})}
   function hasNote(a){return !!(a&&typeof a.note==='string'&&a.note.trim())}
   function noted(id,d){var e=d[id],mine=draftUnsent(e)||(!!e&&mergeHas(e,'t'));if(mine&&hasNote(e))return true;
-    return Object.keys(shared).some(function(s){var sv=savedOf(s);
+    /*pins{*/if(pinNoted(id))return true;
+    /*}pins*/var docs=docsNow();return Object.keys(docs).some(function(s){var sv=docs[s].answers;
       return !(mine&&s===current)&&!!sv&&mergeHas(sv,id)&&hasNote(sv[id])})}
   // No entry left: the list says why, in words for the filters that are ticked. Until shared answers can be read, it
   // does not say there are no notes. It decides alone whether the screens list's line shows, and the empty list takes
@@ -873,7 +977,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function showScreen(i,how){if(i<0||i>=shots.length)return;shotAt=i;var s=shots[i];
     shots.forEach(function(o,k){var on=k===i;if(on)o.card.hidden=false;else if(UNTIL)o.card.setAttribute('hidden','until-found');else o.card.hidden=true;
       if(on)o.link.setAttribute('aria-current','true');else o.link.removeAttribute('aria-current')});
-    screenList.toggle.textContent='Screens: '+(i+1)+' of '+shots.length;paintNav();/*guide{*/newRepaint('screens');/*}guide*/
+    screenList.toggle.textContent='Screens: '+(i+1)+' of '+shots.length;paintNav();/*guide{*/newRepaint('screens');/*}guide*//*pins{*/pinView();/*}pins*/
     if(!how)return;setAddress('#screen-'+s.x.id);if(how==='found')return;
     var r=s.card.getBoundingClientRect?s.card.getBoundingClientRect():null;
     if(how==='hash'||(r&&(r.top<0||r.top>window.innerHeight/2)))s.card.scrollIntoView({block:'start'});
@@ -938,24 +1042,27 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     V.kind=function(){var v=newChoice(style),n=V.areas.news.length,c=V.areas.changed.length;if(v===false||v==='off'||!(n||c))return '';return n&&c?(v==='changed'?'changed':'new'):n?'new':'changed'};
     V.paint=function(){var n=V.areas.news.length,c=V.areas.changed.length,k=V.kind(),list=k==='new'?V.areas.news:k?V.areas.changed:[],word=k==='changed'?'Changed ':'New ';
       V.sw.hidden=!(n||c)||!!(n&&c);V.pick.hidden=!(n&&c);V.tools.hidden=!(n||c);V.pick.value=k||'off';V.sw.setAttribute('aria-checked',String(!!k));if(state.textContent!==(k?'On':'Off'))state.textContent=k?'On':'Off';
-      V.list.hidden=!list.length;V.layer.hidden=!list.length;if(V.wrap)V.wrap.classList.toggle('on',!!list.length);V.head.textContent=k==='changed'?'Changed since the last round':"What's new here";V.ul.textContent='';
+      V.list.hidden=!list.length;V.layer.hidden=!list.length;V.head.textContent=k==='changed'?'Changed since the last round':"What's new here";V.ul.textContent='';
       V.lines=list.map(function(a,i){var li=document.createElement('li');li.className='new-line';li.tabIndex=-1;li.textContent=word+newLetter(i)+': '+a.label+'. '+a.reason;V.ul.appendChild(li);return li});
       V.draw(list,word)};
     // A tag goes outside its outline, in the margin when it is near one, and over no other new area.
-    V.draw=function(list,word){V.layer.textContent='';V.taken=[];if(!list.length)return;var R=room(),B={x:-R.left,y:-R.top,w:R.w+R.left+R.right,h:R.h+R.top+R.bottom},rects=list.map(function(a){return a.rect()});
-      rects.forEach(function(r){var b=el('div','new-box');b.style.left=r.x-4+'px';b.style.top=r.y-4+'px';b.style.width=r.w+8+'px';b.style.height=r.h+8+'px';V.layer.appendChild(b)});
-      list.forEach(function(a,i){var t=document.createElement('button');t.type='button';t.className='new-tag';t.textContent=word+newLetter(i);t.setAttribute('aria-label',word+newLetter(i)+': '+a.label);
+    // A picture gets the room there is (pictureRoom in the guide's rules): need is how wide its tags and its spots are.
+    V.need={tags:0,pins:0};V.fit=function(){if(!V.wrap)return;var n=Math.max(V.need.tags,V.need.pins),r=pictureRoom(V.wrap.clientWidth,/*pins{*/true||/*}pins*/!V.list.hidden,n);V.wrap.classList.toggle('beside',r.beside);
+      V.frame.style.paddingLeft=V.frame.style.paddingRight=r.pad+'px';V.frame.style.paddingTop=V.frame.style.paddingBottom=(n?52:0)+'px'};
+    V.draw=function(list,word){V.layer.textContent='';V.taken=[];V.need.tags=0;var tagged=list.map(function(a,i){var t=document.createElement('button');t.type='button';t.className='new-tag';t.textContent=word+newLetter(i);V.layer.appendChild(t);V.need.tags=Math.max(V.need.tags,(t.offsetWidth||100)+12);return t});V.fit();if(!list.length)return;var R=room(),B={x:-R.left,y:-R.top,w:R.w+R.left+R.right,h:R.h+R.top+R.bottom},rects=list.map(function(a){return a.rect()});
+      rects.forEach(function(r){var b=el('div','new-box');b.style.left=r.x-4+'px';b.style.top=r.y-4+'px';b.style.width=r.w+8+'px';b.style.height=r.h+8+'px';V.layer.insertBefore(b,tagged[0])});
+      list.forEach(function(a,i){var t=tagged[i];t.setAttribute('aria-label',word+newLetter(i)+': '+a.label);
         t.addEventListener('click',function(e){if(e.stopPropagation)e.stopPropagation();var li=V.lines[i];if(li.scrollIntoView)li.scrollIntoView({block:'nearest'});try{li.focus({preventScroll:true})}catch(x){}});
-        V.layer.appendChild(t);var size={w:t.offsetWidth||100,h:t.offsetHeight||44},r=rects[i],order=r.x<size.w?['margin-left','right','above','left','below']:['above','right','left','below'];
+        var size={w:t.offsetWidth||100,h:t.offsetHeight||44},r=rects[i],order=r.x<size.w?['margin-left','right','above','left','below']:['above','right','left','below'];
         var at=place(r,size,V.taken,rects.filter(function(q,k){return k!==i}),B,order);t.style.left=at.x+'px';t.style.top=at.y+'px';V.taken.push({x:at.x,y:at.y,w:size.w,h:size.h})})};
     newViews.push(V);return V}
   function newPad(n){var cs=window.getComputedStyle?window.getComputedStyle(n):null;function p(k){return cs&&parseFloat(cs[k])||0}return {left:Math.max(0,p('paddingLeft')-4),right:Math.max(0,p('paddingRight')-4),top:Math.max(0,p('paddingTop')-4),bottom:Math.max(0,p('paddingBottom')-4)}}
 /*}guide*//*screens{*//*guide{*/  // A picture with new or changed areas: they are in percent of it.
-  function newOnPicture(card,pic,x,img){var n=x.new||[],c=x.changed||[];if(!n.length&&!c.length)return false;
+  function newOnPicture(card,pic,x,img){var n=x.new||[],c=x.changed||[];if(/*pins{*/false&&/*}pins*/!n.length&&!c.length)return false;
     var frame=el('div','new-frame'),stage=el('div','new-stage'),wrap=el('div','new-wrap'),V=newView('screens',function(){var p=newPad(frame);p.w=V.layer.clientWidth||0;p.h=V.layer.clientHeight||0;return p});
     function areas(list){return list.map(function(a){return {label:a.label,reason:a.reason,rect:function(){var w=(V.layer.clientWidth||0)/100,h=(V.layer.clientHeight||0)/100;return {x:a.box[0]*w,y:a.box[1]*h,w:a.box[2]*w,h:a.box[3]*h}}}})}
-    V.areas={news:areas(n),changed:areas(c)};V.wrap=wrap;add(frame,add(stage,pic,V.layer));add(card,V.tools,add(wrap,frame,V.list));
-    img.addEventListener('load',V.paint);if(window.ResizeObserver)new ResizeObserver(function(){if(V.seen!==stage.clientWidth){V.seen=stage.clientWidth;V.paint()}}).observe(stage);V.paint();return true}
+    V.areas={news:areas(n),changed:areas(c)};V.wrap=wrap;V.frame=frame;add(frame,add(stage,pic,V.layer));/*pins{*/pic.at={frame:frame,stage:stage,news:V,tools:el('div','pin-slot'),side:add(el('div','pin-side'),V.list)};img.draggable=false;add(card,pic.at.tools);/*}pins*/add(/*pins{*/pic.at?pic.at.tools:/*}pins*/card,V.tools);add(card,add(wrap,frame,/*pins{*/pic.at.side||/*}pins*/V.list));
+    img.addEventListener('load',V.paint);if(window.ResizeObserver)new ResizeObserver(function(){var at=wrap.clientWidth+' '+stage.clientWidth;if(V.seen!==at){V.seen=at;V.paint()/*pins{*/;pinDraw()/*}pins*/}}).observe(wrap);V.paint();return true}
 /*}guide*//*}screens*//*demo{*/  // ---- the guided mock-up: the list of jobs, a job's page, and one step at a time. Each step is its own file, shown in
   // a frame that can't run scripts. What a press or a typed value does is onPress and actionsDone in the guide's rules.
   // What is typed and pressed stays in this page (typed, pressed): it is not an answer, and it is not kept or sent.
@@ -974,13 +1081,13 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function factList(list){var d=el('dl');list.forEach(function(f){add(d,tx('dt',null,f.name),tx('dd',null,f.text))});return d}
   function buildMock(){var R=M.root=el('div','mock');R.id='mock-jobs';
     M.note=el('p','meta');M.note.hidden=true;M.note.setAttribute('role','status');
-    M.list=el('section','mock-list');M.page=el('section','panel mock-job');M.work=el('div','mock mock-wide');
+    M.list=el('section','mock-list');M.page=el('section','panel mock-job');M.work=el('div','mock mock-wide mock-stacked');
     M.title=el('strong');M.about=btn('About this job',function(){mockFull(false);M.view='job';mockPaint();mockAddress();focusOn(M.start)},'ghost');
-    M.bar=add(el('div','mock-row'),M.title,M.about);
-    M.now=el('div','mock-now');M.now.setAttribute('role','status');M.now.tabIndex=-1;M.where=el('div','mock-where');M.act=el('div','mock-act');M.say=el('div','mock-say');M.say.hidden=true;add(M.now,M.where,M.act,M.say);
+    M.jobs=btn('All jobs',mockList,'mock-jobs');M.jobs.hidden=J.length<2;M.bar=add(el('div','mock-row'),M.title,M.about);
+    M.now=el('div','mock-now');M.now.setAttribute('role','status');M.now.tabIndex=-1;M.where=el('div','mock-where');M.act=el('div','mock-act');M.say=el('div','mock-say');M.say.hidden=true;add(M.now,M.where,M.act,M.say);M.top=add(el('div','mock-top'),M.now,M.jobs);
     M.holder=el('div','mock-holder');M.stage=el('div','mock-stage');M.layer=el('div','mock-layer');add(M.holder,M.stage);M.news=newView('mockup',function(){var p=newPad(M.holder);p.w=mockStep().width*M.scale;p.h=mockStep().height*M.scale;return p});add(M.layer,M.news.layer);M.news.paint();
     M.fail=el('div','panel mock-fail');M.fail.hidden=true;M.side=el('div','mock-side');M.guide=el('div','panel');add(M.side,M.guide,M.news.list);add(M.bar,M.news.tools);
-    add(M.work,M.bar,add(el('div','mock-work'),add(el('div','mock-left'),M.now,M.holder,M.fail),M.side));
+    add(M.work,M.bar,add(el('div','mock-work'),add(el('div','mock-left'),M.top,M.holder,M.fail),M.side));
     if(window.ResizeObserver)new ResizeObserver(mockFit).observe(M.holder);
     M.tall=tx('p','changed','This step is taller than its frame, so part of it is hidden.');M.tall.hidden=true;add(M.holder.parentNode,M.tall);
     M.point=el('div','new-layer mock-point');M.point.setAttribute('aria-hidden','true');add(M.layer,M.point);
@@ -1011,7 +1118,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function mockAgain(){J[M.job].steps.forEach(function(s){delete typed[s.id];delete pressed[s.id]});mockGo(M.job,0);focusOn(M.now)}
   function mockPaint(){M.list.hidden=M.view!=='list';M.page.hidden=M.view!=='job';M.work.hidden=M.view!=='step';
     var g=M.gone||'';if(M.note.textContent!==g)M.note.textContent=g;M.note.hidden=!g;
-    if(M.view==='list')paintList();else if(M.view==='job')paintPage();else paintStep()}
+    if(M.view==='list')paintList();else if(M.view==='job')paintPage();else paintStep()/*pins{*/;pinView()/*}pins*/}
   function paintList(){M.list.textContent='';M.first=null;add(M.list,el('h2',null,'Jobs'));
     J.forEach(function(j,k){var b=btn('Open this job',function(){mockPage(k)});b.setAttribute('aria-label','Open this job: '+j.title);if(!M.first)M.first=b;
       add(M.list,add(el('div','panel'),tx('h3',null,j.title),tx('p',null,j.goal),tx('p',mockDone(j)?'readonly':'meta',mockDone(j)?'Done':'Not done yet'),b))})}
@@ -1025,7 +1132,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function set(n,t){if(n.textContent!==t)n.textContent=t}
   // The instruction over the screen, and the panel beside it.
   function paintStep(){mockPoint();M.back.disabled=M.at===0;M.skip.disabled=M.at===J[M.job].steps.length-1;var j=J[M.job],s=mockStep(),list=s.actions||[],n=actionsDone(list,own(typed,s.id),own(pressed,s.id)),last=M.at===j.steps.length-1,G=M.guide;
-    set(M.title,j.title);set(M.where,'Step '+(M.at+1)+' of '+j.steps.length+(list.length>1&&n<list.length?', action '+(n+1)+' of '+list.length:''));
+    set(M.title,j.title);set(M.where,(J.length>1?'Job '+(M.job+1)+' of '+J.length+', step ':'Step ')+(M.at+1)+' of '+j.steps.length+(list.length>1&&n<list.length?', action '+(n+1)+' of '+list.length:''));
     set(M.act,last?'Job done.':list[n]?list[n].say:'');
     G.textContent='';add(G,tx('h2',null,'Step '+(M.at+1)+' of '+j.steps.length+': '+s.title));
     if(last)G.appendChild(tx('p',null,'The job is done. '+s.situation));else G.appendChild(tx('p',null,s.situation));
@@ -1035,7 +1142,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     var f=factsAt(j,M.at);if(f.length)add(G,el('h3',null,'What you know'),factList(f));
     if(last){var next=null;for(var k=1;k<J.length&&!next;k++){var o=J[(M.job+k)%J.length];if(!mockDone(o))next=o}
       var row=el('div','mock-row');if(next)add(row,btn('Next job: '+next.title,function(){mockPage(J.indexOf(next))}));
-      add(row,btn('Start the job again',mockAgain,next?'ghost':null));if(J.length>1)add(row,btn('All jobs',mockList,'ghost'));G.appendChild(row)}}
+      add(row,btn('Start the job again',mockAgain,next?'ghost':null));if(J.length>1)add(row,btn('All jobs',mockList,'ghost'));G.appendChild(row)}/*pins{*/pinDraw()/*}pins*/}
   // The only place the page reads a frame's document. null when there is none. marks are what a press or an action
   // names, and fields what can be typed, chosen or ticked, each with the marks it belongs to: its own, and
   // those around it that hold only this one. The builder counts fields the same way (isAnyField in demo-check.mjs).
@@ -1053,18 +1160,18 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       for(var c=0;c<kids(n).length;c++)walk(kids(n)[c],path)}
     walk(doc.body,[]);out.marks.forEach(function(m){m.inside=[];for(var n=m.el;n&&n.getAttribute;n=n.parentNode)m.inside.push(n)});
     // With something in front, such as a dialog, only that and what is in it counts as new.
-    if(front)['news','changed'].forEach(function(k){out[k]=out[k].filter(function(a){return a.path.indexOf(front)>=0})});return out}
+    /*pins{*/out.front=front;/*}pins*/if(front)['news','changed'].forEach(function(k){out[k]=out[k].filter(function(a){return a.path.indexOf(front)>=0})});return out}
   function fieldValue(n){if(String(n.tagName).toUpperCase()!=='SELECT')return String(n.value||'');var o=(n.options||[])[n.selectedIndex];return o?String(o.textContent).replace(/\s+/g,' ').trim():''}
   // A frame that was read as something else (a page that says it isn't there) lacks the marks its actions name.
   function isStep(r,s){return !!r&&(r.marks.length||kidsOf(r.doc.body))&&(s.actions||[]).every(function(a){return r.marks.some(function(m){return m.name===a.mark})})}
   function kidsOf(n){return n.children&&n.children.length}
-  function mockLoad(){M.tall.hidden=true;var s=mockStep(),f=M.frame=document.createElement('iframe'),seq=++M.seq;M.read=null;mockNews();M.fail.hidden=true;M.holder.hidden=false;
+  function mockLoad(){/*pins{*/M.broken=false;/*}pins*/M.tall.hidden=true;var s=mockStep(),f=M.frame=document.createElement('iframe'),seq=++M.seq;M.read=null;mockNews();M.fail.hidden=true;M.holder.hidden=false;
     f.title='The screen of step '+(M.at+1)+': '+s.title;f.setAttribute('sandbox','allow-same-origin');f.setAttribute('scrolling','no');f.style.width=s.width+'px';f.style.height=s.height+'px';
     f.addEventListener('load',function(){mockFrame(f,seq,s)});
     if(M.viaText){f.waiting=true;M.stage.textContent='';add(M.stage,f,M.layer);mockText(f,seq,s)}else{f.src=s.file;M.stage.textContent='';add(M.stage,f,M.layer)}
-    mockFit()}
+    mockFit()/*pins{*/;pinView()/*}pins*/}
   function mockFrame(f,seq,s){if(seq!==M.seq||f.waiting)return;var r=null;try{r=readStep(f.contentDocument)}catch(e){}
-    if(isStep(r,s)){M.read=r;mockRefill(r,s);mockListen(r,seq);paintStep();mockNews();mockTall(r,s);mockFonts(r,seq,s);mockFit();if(M.inFrame)focusOn(f);return}
+    if(isStep(r,s)){M.read=r;mockRefill(r,s);mockListen(r,seq);paintStep();mockNews();mockTall(r,s);mockFonts(r,seq,s);mockFit();if(M.inFrame)focusOn(f);/*pins{*/pinView();/*}pins*/return}
     if(f.srcdoc===undefined||!M.viaText||!f.asText){M.viaText=true;f.waiting=true;mockText(f,seq,s)}else mockFailed(s)}
   // A frame whose file can't be read from here: the file is fetched and set as the frame's own text, with the stylesheet
   // in it and every address made whole.
@@ -1074,10 +1181,10 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       var html=a[0].replace(/<link\b[^>]*demo\.css[^>]*>/i,function(){return '<base href="'+new URL(s.file,document.baseURI).href.replace(/[^\/]*$/,'')+'"><style>'+css+'</style>'});
       f.asText=true;f.waiting=false;f.srcdoc=html}).then(null,function(){if(seq===M.seq)mockFailed(s)})}
   function mockFailed(s){M.read=null;mockNews();mockPoint();M.tall.hidden=true;M.holder.hidden=true;M.fail.textContent='';M.fail.hidden=false;add(M.fail,tx('p',null,'This step couldn\'t be shown.'));
-    var x=(D.screens?D.screens.items:[]).filter(function(i){return i.id===s.screen})[0];if(x){var img=document.createElement('img');img.src=x.image;img.alt=x.title;M.fail.appendChild(img)}}
+    var x=(D.screens?D.screens.items:[]).filter(function(i){return i.id===s.screen})[0];if(x){var img=document.createElement('img');img.src=x.image;img.alt=x.title;/*pins{*/M.failAt={frame:el('div','new-frame'),stage:el('div','new-stage')};add(M.fail,add(M.failAt.frame,add(M.failAt.stage,img)));if(false)/*}pins*/M.fail.appendChild(img)}/*pins{*/M.broken=true;pinView()/*}pins*/}
   function mockListen(r,seq){var d=r.doc;function live(){return seq===M.seq&&M.read===r}
     d.addEventListener('click',function(e){var links=false;for(var n=e.target;n&&n.getAttribute;n=n.parentNode){var t=String(n.tagName).toUpperCase();if(t==='A'||t==='AREA'||t==='BUTTON'||(t==='INPUT'&&/^(submit|image|reset)$/.test(String(n.type).toLowerCase())))links=true}
-      if(links)e.preventDefault();if(live())mockPress(e.target)});
+      if(links)e.preventDefault();/*pins{*/if(live()&&P.on){e.preventDefault();pinInFrame(e);return}/*}pins*/if(live())mockPress(e.target)});
     d.addEventListener('submit',function(e){e.preventDefault()});
     d.addEventListener('keydown',function(e){if(live())mockKey(e,true)});d.addEventListener('scroll',function(){if(live())mockFit()});
     ['input','change'].forEach(function(t){d.addEventListener(t,function(e){if(live())mockTyped(r,e.target)})})}
@@ -1090,11 +1197,11 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   function mockFonts(r,seq,s){var f=r.doc.fonts;if(f&&f.ready&&f.ready.then)f.ready.then(function(){if(seq!==M.seq||M.read!==r)return;var again=null;try{again=readStep(r.doc)}catch(e){}if(again)mockTall(again,s);mockFit()},function(){})}
   // The pointer: an outline around the thing the current action is for, and a tag that says what to do. The bar over the
   // screen says it in words, so a screen reader hears it there.
-  function mockPoint(){M.point.textContent='';var r=M.read;if(M.view!=='step'||!r)return;var s=mockStep(),a=(s.actions||[])[actionsDone(s.actions,own(typed,s.id),own(pressed,s.id))],m=a&&r.marks.filter(function(x){return x.name===a.mark})[0];if(!m)return;
-    var t=rectOf(m.el),b=el('div','point-box'),g=tx('div','point-tag',a.do==='press'?'Click here':(a.do==='type'?'Type ':'Choose ')+a.text);
+  function mockPoint(){M.point.textContent='';M.tagAt=null;var r=M.read;if(M.view!=='step'||!r)return;var s=mockStep(),a=(s.actions||[])[actionsDone(s.actions,own(typed,s.id),own(pressed,s.id))],m=a&&r.marks.filter(function(x){return x.name===a.mark})[0];if(!m)return;
+    var t=rectOf(m.el),b=el('div','point-box'),g=tx('div','point-tag',pointText(a));
     b.style.left=t.x-5+'px';b.style.top=t.y-5+'px';b.style.width=t.w+10+'px';b.style.height=t.h+10+'px';add(M.point,b,g);
     var p=newPad(M.holder),B={x:-p.left,y:-p.top,w:s.width*M.scale+p.left+p.right,h:s.height*M.scale+p.top+p.bottom},others=r.marks.filter(function(x){return x!==m&&m.inside.indexOf(x.el)<0&&x.inside.indexOf(m.el)<0}).map(function(x){return rectOf(x.el)});
-    var at=place({x:t.x-8,y:t.y-8,w:t.w+16,h:t.h+16},{w:g.offsetWidth||120,h:g.offsetHeight||44},M.news.taken,others,B,['right','above','left','below']);g.style.left=at.x+'px';g.style.top=at.y+'px';
+    var at=place({x:t.x-8,y:t.y-8,w:t.w+16,h:t.h+16},{w:g.offsetWidth||120,h:g.offsetHeight||44},M.news.taken,others,B,['right','above','left','below']);g.style.left=at.x+'px';g.style.top=at.y+'px';M.tagAt={x:at.x,y:at.y,w:g.offsetWidth||120,h:g.offsetHeight||44};
     // A line joins the tag to the thing, from the nearest point of each.
     var W=g.offsetWidth||120,H=g.offsetHeight||44,ax=Math.max(at.x+12,Math.min(t.x+t.w/2,at.x+W-12)),ay=Math.max(at.y,Math.min(t.y+t.h/2,at.y+H)),bx=Math.max(t.x,Math.min(ax,t.x+t.w)),by=Math.max(t.y,Math.min(ay,t.y+t.h)),l=el('div','point-line');
     l.style.left=ax+'px';l.style.top=ay-2+'px';l.style.width=Math.hypot(bx-ax,by-ay)+'px';l.style.transform='rotate('+Math.atan2(by-ay,bx-ax)+'rad)';M.point.insertBefore(l,g)}
@@ -1121,10 +1228,17 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     M.news.areas=M.read?{news:at(M.read.news),changed:at(M.read.changed)}:{news:[],changed:[]};M.news.paint()}
   function rectOf(n){var r=n.getBoundingClientRect();return {x:r.left*M.scale,y:r.top*M.scale,w:r.width*M.scale,h:r.height*M.scale}}
   // The screen is laid out at the step's own size, then scaled to the room there is.
-  function mockFit(){if(M.view!=='step'||!M.frame)return;var s=mockStep(),cs=window.getComputedStyle?window.getComputedStyle(M.holder):null,room=M.holder.clientWidth-(cs?parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight):0);
-    M.scale=M.isFull&&(M.isActual||window.innerWidth<700)?1:room>0?Math.min(1,room/s.width):1;M.frame.style.transform='scale('+M.scale+')';M.stage.style.width=Math.round(s.width*M.scale)+'px';M.stage.style.height=Math.round(s.height*M.scale)+'px';if(M.read){M.news.paint();mockPoint()}}
+  // How wide the pointer's tag is at its widest on this step, so the step's size doesn't change with each action.
+  function mockTags(s){var w=0;(s.actions||[]).forEach(function(a){var t=tx('div','point-tag',pointText(a));M.point.appendChild(t);w=Math.max(w,(t.offsetWidth||120)+20);M.point.removeChild(t)});return w}
+  function pointText(a){return a.do==='press'?'Click here':(a.do==='type'?'Type ':'Choose ')+a.text}
+  function mockFit(){if(M.view!=='step'||!M.frame)return;if(M.sized!==mockStep().id){M.sized=mockStep().id;M.tags=mockTags(mockStep())}mockSize();var n=mockNeed();if(n!==M.need){M.need=n;mockSize()}}
+  // The widest of what may stand beside the screen: the pointer's tag, What's new's tags, and spots.
+  function mockNeed(){return Math.max(M.tags||0,M.news.areas.news.length||M.news.areas.changed.length?M.news.need.tags:0/*pins{*/,P.items&&P.V&&P.V.step&&P.items.here.some(function(i){return i.draw!=='none'})?60:0/*}pins*/)}
+  function mockSize(){var s=mockStep(),ws=window.getComputedStyle?window.getComputedStyle(M.work):null,r=pictureRoom(M.work.clientWidth-(ws?parseFloat(ws.paddingLeft)+parseFloat(ws.paddingRight):0)-4,true,M.need||mockNeed(),s.width);
+    M.work.classList.toggle('mock-stacked',!r.beside);M.holder.style.paddingLeft=M.holder.style.paddingRight=r.pad+'px';M.holder.style.paddingTop=M.holder.style.paddingBottom='52px';var cs=window.getComputedStyle?window.getComputedStyle(M.holder):null,room=M.holder.clientWidth-(cs?parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight):0);
+    M.scale=M.isFull&&(M.isActual||window.innerWidth<700)?1:room>0?Math.min(1,room/s.width):1;M.frame.style.transform='scale('+M.scale+')';M.stage.style.width=Math.round(s.width*M.scale)+'px';M.stage.style.height=Math.round(s.height*M.scale)+'px';if(M.read){M.news.paint();mockPoint()}/*pins{*/pinDraw()/*}pins*/}
   // Esc leaves full window. Left and Right go back and forward, where the focus isn't in a field (arrowsMove).
-  function mockKey(e,inFrame){if(tab!=='mockup'||M.view!=='step'||asking||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;var t=e.target||{},role=t.getAttribute?t.getAttribute('role'):'';
+  function mockKey(e,inFrame){/*pins{*/if(inFrame)pinKey(e);/*}pins*/if(tab!=='mockup'||M.view!=='step'||asking||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;var t=e.target||{},role=t.getAttribute?t.getAttribute('role'):'';
     if(e.key==='Escape'){if(M.isFull){e.preventDefault();mockFull(false,true)}return}
     if((e.key!=='ArrowLeft'&&e.key!=='ArrowRight')||role==='tab'||t.isContentEditable||!arrowsMove(t.tagName,t.type))return;
     e.preventDefault();mockMove(e.key==='ArrowLeft'?-1:1,inFrame===true)}
@@ -1132,7 +1246,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
   // was typed and pressed, and gives it back on the next load: at once (data), or later (ready). A step whose rev changed
   // opens fresh, and one that is gone opens the list. Nothing of it is kept in the browser or sent.
   function mockHand(){var all={};J.forEach(function(j){j.steps.forEach(function(s){if(mergeHas(typed,s.id)||mergeHas(pressed,s.id))all[s.id]={rev:s.rev||1,values:own(typed,s.id),pressed:own(pressed,s.id)}})});
-    var s=M.view==='step'?mockStep():null;return {tab:tab,step:s?s.id:'',rev:s?s.rev||1:0,values:s?own(typed,s.id):{},pressed:s?own(pressed,s.id):[],steps:all}}
+    var s=M.view==='step'?mockStep():null;return {tab:tab,step:s?s.id:'',rev:s?s.rev||1:0,values:s?own(typed,s.id):{},pressed:s?own(pressed,s.id):[],steps:all/*pins{*/,pin:pinHand()/*}pins*/}}
   function mockTake(id,d){if(!d||typeof d!=='object'||!mergeHas(stepOf,id))return false;var s=J[stepOf[id].job].steps[stepOf[id].at],v={},k;if(d.rev!==undefined&&d.rev!==(s.rev||1))return true;
     if(d.values&&typeof d.values==='object')for(k in d.values)if(mergeHas(d.values,k)&&(typeof d.values[k]==='string'||typeof d.values[k]==='boolean'))v[k]=d.values[k];
     typed[id]=v;pressed[id]=Array.isArray(d.pressed)?d.pressed.filter(function(x){return typeof x==='string'}):[];return true}
@@ -1140,11 +1254,248 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
     for(var k in all)if(mergeHas(all,k))mockTake(k,all[k]);
     if(!id)return;if(mergeHas(stepOf,id)){mockTake(id,d);var s=stepOf[id];M.frame=null;if(here)showTab('mockup',false);mockGo(s.job,s.at)}else if(here){mockOpen(id);showTab('mockup',true)}}
   function mockBoot(){document.addEventListener('keydown',function(e){mockKey(e)});var hot=window.claude&&window.claude.hot;if(!hot)return;
-    if(typeof hot.snapshot==='function')hot.snapshot(mockHand);if(typeof hot.ready==='function')hot.ready(mockRestore);else mockRestore(hot.data)}
-/*}demo*/  function submit(){var name=who(),id=current;if(!id||id!==slug(name)){savedNote='Choose your name first.';refresh();openAsk();return}
+    function take(d){mockRestore(d)/*pins{*/;pinTake(d)/*}pins*/}
+    if(typeof hot.snapshot==='function')hot.snapshot(mockHand);if(typeof hot.ready==='function')hot.ready(take);else take(hot.data)}
+/*}demo*//*pins{*/  // ---- spots and notes. A pin is one entry in the draft (pins.js): its note holds the words and where it is, and while
+  // it has no words yet, at holds where. The browser keeps one counter for the review (local.pinN) and the ids it made
+  // (local.pinsMade), shared by every name and tab, so a number is used once. P.V is what is on screen: a step or a
+  // picture, and its surface, where a spot can be marked (none while a step loads, or can't be shown and has no picture).
+  // P.mine: the pins placed in this visit, which show while they have no words.
+  var P={on:false,ready:false,open:'',key:'',V:null,mine:{},nums:{},rows:{},sig:'',areas:null},PIN_HINT='Click or tap what you mean, or drag an area. Tab and Enter mark too. Esc stops.',PIN_TOUCH='Tap what you mean. Make it an area is under its note. Press Mark a spot again to stop.';
+  function pinBtn(text,f,cls){var b=el('button',cls);b.textContent=text;b.type='button';b.addEventListener('click',f);return b}
+  P.mark=pinBtn('Mark a spot',function(e){if(P.on)pinStop();else pinStart(e.detail===0)},'ghost pin-tool');P.mark.setAttribute('aria-pressed','false');
+  P.whole=pinBtn('Note on the whole screen',pinWhole,'ghost pin-tool');P.say=el('p','pin-say');P.say.setAttribute('role','status');P.say.id='pin-say';P.hide=pinBtn('Hide spots',function(){pinHide(!P.hid);pinPaint()},'ghost pin-tool');P.hide.setAttribute('aria-pressed','false');P.tools=add(el('div','pin-tools'),P.mark,P.hide,P.whole);
+  [P.mark,P.whole].forEach(function(b){b.setAttribute('aria-describedby','pin-say')});P.hint=el('div','pin-hint');P.hint.setAttribute('role','status');P.hint.hidden=true;
+  P.layer=el('div','pin-layer');P.catcher=el('div','pin-catch');P.marks=el('div','pin-marks');P.stops=el('div','pin-stops');P.rub=el('div','pin-box');P.rub.hidden=true;add(P.layer,P.catcher,P.stops,P.rub,P.marks);
+  P.panel=el('section','panel pin-notes');P.ul=el('ul');P.none=el('p','meta','No notes on this screen yet.');P.more=el('div','pin-side');add(P.panel,el('h3',null,'Notes'),P.say,P.none,P.ul,P.more);
+  // In a review with no Comments tab, every note is listed under the screen, collapsed at first.
+  P.all=el('details');if(D.comments!==true){P.allBox=el('div','remarks');add(P.panel,add(P.all,el('summary',null,'All notes'),P.allBox))}
+  function pinJoin(st){local.pinN=joinCounter(local.pinN,st&&st.pinN);local.pinsMade=joinBegun(local.pinsMade,st&&st.pinsMade)}
+  function pinStored(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){return null}}
+  // What a pin's entry says: {words, on, mark, box, rev, hash, to}, with no words while they aren't written. null when it
+  // is cleared, or can't be read.
+  function pinOf(e){if(!e||typeof e!=='object')return null;var p=pinRead(e.note);if(p)return p;
+    return e.at&&!e.note?{words:'',on:e.at.on,mark:e.at.mark,box:e.at.box,rev:e.at.rev,hash:e.at.hash,to:e.at.to}:null}
+  function pinAt(p){return {on:p.on,mark:p.mark,box:p.box,rev:p.rev,hash:p.hash,to:p.to}}
+  // ---- the two surfaces, the only place a step and a picture differ: what is marked, its version and hash, its size and
+  // its marks in the layer's own pixels, and where the layer goes. ----
+  function pinSurface(kind,id,rev,holder,stage,size,marks){return {kind:kind,id:id,rev:rev,hash:D.seen[id],holder:holder,stage:stage,size:size,marks:marks,
+    toScreen:function(e){var r=P.layer.getBoundingClientRect?P.layer.getBoundingClientRect():{left:0,top:0};return {x:e.clientX-r.left,y:e.clientY-r.top}}}}
+  function pinPicture(x,at){return pinSurface('picture',x.id,1,at.frame,at.stage,function(){return {w:P.layer.clientWidth||0,h:P.layer.clientHeight||0}},function(){return []})}
+  function pinNow(){var V=null;/*demo{*/
+    if(tab==='mockup'&&M.view==='step'){var s=mockStep(),x=(D.screens?D.screens.items:[]).filter(function(i){return i.id===s.screen})[0]||null;
+      V={key:'step '+s.id,step:s,picture:x,broken:!!M.broken,tag:function(){return M.tagAt},over:function(){return {at:M.now,box:M.holder.parentNode,top:M.top.offsetTop||0,h:M.top.offsetHeight||60}},side:M.side,bar:M.bar,before:M.back,news:M.news,S:M.read?pinSurface('step',s.id,s.rev||1,M.holder,M.layer,function(){return {w:s.width*M.scale,h:s.height*M.scale}},pinStepMarks):M.broken&&x?pinPicture(x,M.failAt):null}}
+    /*}demo*//*screens{*/if(tab==='screens'&&shots[shotAt]){var h=shots[shotAt];V={key:'picture '+h.x.id,step:null,picture:h.x,broken:false,tag:function(){return null},over:function(){var r=h.card.getBoundingClientRect?h.card.getBoundingClientRect():{top:0};return {at:null,box:h.card,top:Math.max(0,-r.top),h:60}},side:h.at.side,bar:h.at.tools,before:null,news:h.at.news,S:pinPicture(h.x,h.at)}}
+    /*}screens*/return V}
+  /*demo{*/function pinStepMarks(){return M.read?M.read.marks.map(function(m){var r=rectOf(m.el);return {name:m.name,label:m.label,x:r.x,y:r.y,w:r.w,h:r.h,depth:m.inside.length,front:!M.read.front||m.inside.indexOf(M.read.front)>=0}}):[]}
+  /*}demo*/// What can be marked: with something in front, such as a dialog, only that and what is in it.
+  function pinMarkable(S){return S.marks().filter(function(m){return m.front&&m.w>0&&m.h>0&&m.name!=='-'})}
+  // What is on screen changed, or might have: the tools, the layer and the notes go where it is.
+  function pinView(){if(!P.ready)return;var V=pinNow(),key=V?V.key:'',S=V&&V.S;if(key!==P.key){pinStop();pinSweep('');P.open='';P.key=key}
+    if(P.on&&(!S||!P.V||!P.V.S||S.id!==P.V.S.id))pinStop();
+    P.V=V;if(!V)return;
+    seat(V.bar,P.tools,V.before);seat(V.side,P.panel);P.layer.hidden=!S;if(S&&P.layer.parentNode!==S.stage)S.stage.appendChild(P.layer);
+    if(P.on)pinStops();pinPaint()}
+  // ---- marking: one mark, then it turns itself off. ----
+  function pinStart(keyed){var V=P.V;if(!V||!V.S||pinLeft()<=0)return;pinSweep('');P.on=true;pinHide(false);app.classList.toggle('pins-marking',true);P.mark.setAttribute('aria-pressed','true');pinHint(window.matchMedia&&window.matchMedia('(pointer: coarse)').matches?PIN_TOUCH:PIN_HINT);pinStops();
+    // On a small window the button can be far under the screen: then what is to be marked comes into view.
+    var o=V.over().at,r=o&&o.getBoundingClientRect?o.getBoundingClientRect():null;if(r&&(r.top<0||r.top+60>window.innerHeight-(ui.bar.offsetHeight||0))&&o.scrollIntoView)o.scrollIntoView({block:'start'});
+    /*demo{*/M.jobs.tabIndex=-1;if(M.frame)M.frame.setAttribute('tabindex','-1');/*}demo*/if(keyed&&P.stops.children[0])P.stops.children[0].focus()}
+  function pinStop(){if(!P.on)return;P.on=false;P.down=null;P.rub.hidden=true;P.stops.textContent='';app.classList.toggle('pins-marking',false);P.mark.setAttribute('aria-pressed','false');
+    /*demo{*/M.jobs.tabIndex=0;if(M.frame)M.frame.removeAttribute('tabindex');/*}demo*/pinHint('')}
+  // The help while marking lies over what is above the screen (over, in pinNow), as tall as that or taller, upwards.
+  function pinHint(t){P.hint.textContent=t;P.hint.hidden=!t;var o=t&&P.V?P.V.over():null;if(!o)return;if(P.hint.parentNode!==o.box)o.box.appendChild(P.hint);P.hint.style.top=o.top+'px';P.hint.style.minHeight=o.h+'px'}
+  function pinSay(t){if(!t)t=pinLimit();if(P.say.textContent!==t)P.say.textContent=t;P.say.hidden=!t}
+  // With the keyboard: a button over each mark, in reading order. Without one, the middle of the screen.
+  function pinStops(){var S=P.V.S,list=pinMarkable(S),z=S.size();P.stops.textContent='';
+    if(!list.length)list=[{label:'the middle of the '+(S.kind==='step'?'screen':'picture'),x:0,y:0,w:z.w,h:z.h}];
+    list.forEach(function(m){var b=pinBtn('',function(e){if(e.stopPropagation)e.stopPropagation();pinPlaced({x:m.x+m.w/2,y:m.y+m.h/2,w:0,h:0},m)},'pin-stop');b.setAttribute('aria-label','Mark: '+m.label);
+      b.style.left=m.x+'px';b.style.top=m.y+'px';b.style.width=m.w+'px';b.style.height=m.h+'px';b.addEventListener('focus',function(){pinHint(m.label+'. Press Enter to mark it.')});P.stops.appendChild(b)})}
+  // of: the mark that was chosen by name, with the keyboard or in the frame. Otherwise the smallest mark there takes it.
+  function pinPlaced(point,of){var S=P.V.S,at=of&&of.name?{mark:of.name,box:[50,50]}:pinFrom(point,pinMarkable(S),S.size());pinStop();pinAdd(S,at)}
+  function pinInFrame(e){var S=P.V.S,k=M.scale,list=pinMarkable(S),hit=null;for(var n=e.target;n&&n.getAttribute&&!hit;n=n.parentNode){var m=n.getAttribute('data-mark');if(m)hit=list.filter(function(x){return x.name===m})[0]||null}
+    if(typeof e.clientX==='number'&&e.detail!==0)pinPlaced({x:e.clientX*k,y:e.clientY*k,w:0,h:0});else if(hit)pinPlaced(null,hit);else{var r=rectOf(e.target);pinPlaced({x:r.x+r.w/2,y:r.y+r.h/2,w:0,h:0})}}
+  // The browser's own drag of a picture, or a selection, would take the press away from the catcher.
+  P.catcher.addEventListener('mousedown',function(e){if(P.on)e.preventDefault()});
+  ['dragstart','selectstart'].forEach(function(t){app.addEventListener(t,function(e){if(P.on)e.preventDefault()})});
+  P.catcher.addEventListener('click',function(e){if(!P.on)return;e.preventDefault();var at=P.V.S.toScreen(e);pinPlaced({x:at.x,y:at.y,w:0,h:0})});
+  // A mouse or a pen drags an area. A finger that moves scrolls: with it, Make it an area does that.
+  P.catcher.addEventListener('pointerdown',function(e){if(!P.on||e.button>0||e.pointerType==='touch')return;P.down=P.V.S.toScreen(e);if(P.catcher.setPointerCapture)try{P.catcher.setPointerCapture(e.pointerId)}catch(x){}});
+  function pinDragged(e){var a=P.down,b=P.V.S.toScreen(e);return Math.max(Math.abs(b.x-a.x),Math.abs(b.y-a.y))<8?null:{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(b.x-a.x),h:Math.abs(b.y-a.y)}}
+  P.catcher.addEventListener('pointermove',function(e){if(!P.on||!P.down)return;var r=pinDragged(e);P.rub.hidden=!r;if(r)pinFit(P.rub,r)});
+  P.catcher.addEventListener('pointerup',function(e){if(!P.on||!P.down)return;var r=pinDragged(e);P.down=null;P.rub.hidden=true;if(r)pinPlaced(r)});
+  P.catcher.addEventListener('pointercancel',function(){P.down=null;P.rub.hidden=true});
+  function pinFit(n,r){n.style.left=r.x+'px';n.style.top=r.y+'px';n.style.width=r.w+'px';n.style.height=r.h+'px'}
+  function pinWhole(){var V=P.V,s=V&&V.step;if(!s)return;var had=pinWholeOf(s.id);pinStop();if(had){pinOpen(had);return}
+    if(pinLeft()>0)pinAdd({id:s.id,rev:s.rev||1,hash:D.seen[s.id]},{mark:'*',box:null})}
+  function pinWholeOf(step){var d=draft();return Object.keys(d).filter(function(id){var p=isPin(id)?pinOf(d[id]):null;return !!p&&p.on===step&&p.mark==='*'&&(!!p.words||mergeHas(P.mine,id))})[0]||''}
+  // ---- the limit. Pins this browser made, for any name, deleted ones counted. One left empty is not one. ----
+  function pinUsed(){var found={};Object.keys(local.drafts).forEach(function(n){var d=local.drafts[n]||{};Object.keys(d).forEach(function(id){if(isPin(id)&&d[id]&&(d[id].t>0||mergeHasContent(d[id])))found[id]=1})});
+    pinIds(null,savedOf(current)).forEach(function(id){found[id]=1});return Object.keys(found).filter(function(id){return begunBy(local.pinsMade,id)}).length}
+  function pinLeft(){return pinRoom(IDS.length,pinUsed())}
+  function pinLimit(){var n=pinLeft(),V=P.V;if(!V)return '';if(n>10)return '';if(n>0)return 'You can make '+n+' more '+(n===1?'spot':'spots')+' in this browser.';
+    return 'You have made all the spots this browser can hold. '+(D.comments===true?'Use your general comment, on the Comments tab':'Submit, then go on in another browser')+(V.step?'':D.comments===true?', or the note under this picture':', or use the note under this picture')+'.'}
+  // The number is taken before anything is typed, from the copy in browser storage, so no tab takes it too.
+  function pinAdd(S,at){pinSweep('');pinJoin(pinStored());var d=draft(),saved=savedOf(current),both={},k,next=pinNext(local.pinN);if(!next)return '';
+    for(k in d)if(mergeHas(d,k))both[k]=d[k];for(k in saved)if(mergeHas(saved,k)&&!mergeHas(both,k))both[k]=saved[k];/*built{*/
+    if(elsewhere(current)){var far=D.built[current].answers;for(k in far)if(mergeHas(far,k)&&!mergeHas(both,k))both[k]=far[k]}/*}built*/
+    var id='P'+pinLetters(browserId(),both,local.pinsMade)+next.n;local.pinN=next.counter;local.pinsMade[id]=true;P.mine[id]=true;
+    d[id]={pick:'',note:'',rev:1,at:{on:S.id,mark:at.mark,box:at.box,rev:S.rev,hash:S.hash,to:''}};save();pinOpen(id);return id}
+  // Words, or the box, changed: a real change gets a time, as an edited card does.
+  function pinEdit(id,p){var d=draft(),old=d[id],e=editEntry(old,{pick:'',note:p.words?pinPack(p):'',rev:1},Date.now());if(e===old&&!p.words)e=draftCopy(old);
+    if(old!==e){e.at=pinAt(p);d[id]=e}}
+  // An empty note removes its pin. One that never had words leaves nothing. One that had is cleared, with its time, so a
+  // copy that was sent does not bring it back.
+  function pinDelete(id){var d=draft(),e=d[id];if(!e)return;if(e.t>0||e.note){var n=editEntry(e,{pick:'',note:'',rev:1},Date.now());delete n.at;d[id]=n}else delete d[id];
+    delete P.mine[id];if(P.open===id)P.open='';save();refresh()}
+  function pinSweep(keep){var d=draft(),gone=false;Object.keys(d).forEach(function(id){if(!isPin(id)||id===keep||!mergeHas(P.mine,id)||d[id].note||!d[id].at)return;if(d[id].t>0)delete d[id].at;else delete d[id];delete P.mine[id];gone=true});if(gone)save()}
+  function pinOpen(id){P.open=id;P.sig='';refresh();var R=mergeHas(P.rows,id)?P.rows[id]:null;if(!R)return;try{(R.box||R.li).focus({preventScroll:true})}catch(e){}pinReveal(id)}
+  // The whole note and its spot come into view, above the bar (pinScroll). In full window the mock-up itself scrolls.
+  function pinReveal(id){var R=P.rows[id],d=P.dots&&P.dots[id];if(!R||!R.li.getBoundingClientRect)return;function at(n){var r=n.getBoundingClientRect();return {top:r.top,bottom:r.bottom}}
+    var full=false,h=window.visualViewport?window.visualViewport.height:window.innerHeight;/*demo{*/full=M.isFull&&tab==='mockup';/*}demo*/
+    var dy=pinScroll(at(R.li),d?at(d):null,at(R.box||R.li),8,h-8-(full?0:ui.bar.offsetHeight||0));if(!dy)return;/*demo{*/if(full){M.work.scrollTop+=dy;return}/*}demo*/window.scrollBy(0,dy)}
+  // ---- what is listed, and what is drawn. ----
+  function pinLabel(p){if(p.mark==='*')return 'the whole screen';if(p.mark==='-')return (p.box.length>2?'an area of ':'')+(/^[A-Z]/.test(p.on)?'the picture':'the screen');
+    var now=D.marks&&mergeHas(D.marks,p.on)?D.marks[p.on]:null,was=D.wasMarks&&mergeHas(D.wasMarks,p.on)?D.wasMarks[p.on]:null;
+    var m=P.V&&P.V.S&&P.V.S.kind==='step'&&P.V.S.id===p.on?P.V.S.marks().filter(function(x){return x.name===p.mark})[0]:null;
+    return m?m.label:mergeHas(now,p.mark)?now[p.mark]:mergeHas(was,p.mark)?was[p.mark]:'something that is not there any more'}
+  function pinOrder(a,b){return a.slice(1,3)===b.slice(1,3)?Number(a.slice(3))-Number(b.slice(3)):a<b?-1:1}
+  function pinAll(){var out=[],d=draft();Object.keys(d).filter(isPin).sort(pinOrder).forEach(function(id){var p=pinOf(d[id]);if(p&&(p.words||mergeHas(P.mine,id)))out.push({key:id,id:id,own:true,mine:true,who:'You',by:current,t:d[id].t>0?d[id].t:Infinity,p:p})});
+    // Then other people's, with the reviewer's own from another browser first. One that can't be read shows nothing.
+    var docs=docsNow(),mine=[],rest=[];people().forEach(function(x){var far=elsewhere(x.slug),ans=docs[x.slug]&&docs[x.slug].answers,tm=(readTimes(ans)||{times:{}}).times;if((x.slug===current&&!far)||!ans||typeof ans!=='object')return;
+      Object.keys(ans).filter(isPin).sort(pinOrder).forEach(function(id){var p=ans[id]?pinRead(ans[id].note):null;if(p&&!(far&&mergeHas(d,id)))(far?mine:rest).push({key:x.slug+'/'+id,id:id,own:false,mine:far,who:far?'Yours, from another browser':x.name,by:x.slug,t:mergeHas(tm,id)?tm[id]:ans[id].t>0?ans[id].t:0,p:p})})});
+    var all=out.concat(mine,rest);
+    // The number of each on its step or picture, by its time, then its author and id. Once given it stays for this visit:
+    // an edit, or a new one, changes no other's.
+    all.slice().sort(function(a,b){return a.t!==b.t?(a.t<b.t?-1:1):a.by!==b.by?(a.by<b.by?-1:1):pinOrder(a.id,b.id)}).forEach(function(i){var on=i.p.on,k=i.by+'/'+i.id,n=mergeHas(P.nums,on)?P.nums[on]:(P.nums[on]={next:1,of:{}});if(!mergeHas(n.of,k))n.of[k]=n.next++;i.n=n.of[k]});return all}
+  function pinNoted(on){return pinAll().some(function(i){return i.p.on===on&&i.p.words})}
+  function pinChanged(){var d=draft();return ids().filter(function(id){return draftUnsent(d[id])&&(d[id].t>0||mergeHasContent(d[id]))})}
+  function pinTitle(on){var t=on;/*demo{*/if(mergeHas(stepOf,on))t=J[stepOf[on].job].steps[stepOf[on].at].title;/*}demo*/(D.screens?D.screens.items:[]).forEach(function(x){if(x.id===on)t=x.title});return t}
+  function pinLines(lines,d){Object.keys(d).filter(isPin).sort(pinOrder).forEach(function(id){var p=pinOf(d[id]);if(p&&p.words){lines.push(id+'. Spot on '+pinTitle(p.on)+': '+pinLabel(p));lines.push('   Notes: '+p.words.replace(/\n/g,'\n          '))}})}
+  // The pins of this person that were set aside when they were read: the words are shown, to be copied.
+  function pinAside(){var mine=mergeHas(D.aside,current)?D.aside[current]:[],d=draft(),list=mine.filter(function(id){return !!d[id]&&!!d[id].note}),sig=JSON.stringify([current,list.map(function(id){return [id,d[id].note]})]);
+    if(sig===P.asideSig)return;P.asideSig=sig;ui.aside.textContent='';ui.aside.hidden=!list.length;
+    list.forEach(function(id){var p=pinRead(d[id].note),w=el('p','pin-words');w.textContent=p?p.words:d[id].note.replace(/\n\[~[^\n]*$/,'');add(ui.aside,el('p','changed',"This note couldn't be saved. Copy it and mark the spot again."),w,add(el('div','pin-tools'),pinBtn('Delete it here',function(){pinDelete(id)},'ghost')))})}
+  // A republish: the pin whose note is open, its words and the cursor's place, given to the viewer's update hook.
+  function pinHand(){var R=P.open&&mergeHas(P.rows,P.open)?P.rows[P.open]:null,p=R&&R.box?pinOf(draft()[P.open]):null;if(!p)return null;
+    return {id:P.open,name:current,made:begunBy(local.pinsMade,P.open),at:pinAt(p),words:R.box.value,start:R.box.selectionStart||0,end:R.box.selectionEnd||0}}
+  function pinTake(all){var h=all&&typeof all==='object'?all.pin:null,at=h&&typeof h==='object'?h.at:null;if(!at||typeof at!=='object'||!isPin(h.id)||h.name!==current||typeof h.words!=='string'||!(at.box===null||Array.isArray(at.box)))return;
+    if(!pinRead(pinPack({words:'x',on:at.on,mark:at.mark,box:at.box,rev:at.rev,hash:at.hash,to:at.to})))return;
+    var d=draft(),id=h.id,w=h.words.slice(0,PIN_WORDS_MAX),e=d[id];if(e&&!pinOf(e))return;
+    if(!e){d[id]={pick:'',note:'',rev:1,at:pinAt(at)};if(w.trim()){var p=pinOf(d[id]);p.words=w.trim();pinEdit(id,p)}}
+    if(h.made===true){local.pinsMade[id]=true;local.pinN=joinCounter(local.pinN,Number(id.slice(3)))}P.mine[id]=true;save();/*screens{*/
+    if(all.tab==='screens'&&tab!=='screens')showTab('screens',true);if(tab==='screens')shots.forEach(function(s,i){if(s.x.id===at.on&&i!==shotAt)showScreen(i,'')});
+    /*}screens*/pinOpen(id);var R=mergeHas(P.rows,id)?P.rows[id]:null;if(!R||!R.box)return;if(R.box.value.trim()===w.trim())R.box.value=w;
+    R.box.selectionStart=h.start;R.box.selectionEnd=h.end}
+  // Where this one may be drawn (pinPlace), against what is on screen now.
+  function pinSpot(it,V){var p=it.p,S=V.S,step=V.step&&V.step.id===p.on,there=step||!!(V.picture&&V.picture.id===p.on),names=step?D.marks&&mergeHas(D.marks,p.on)?D.marks[p.on]:{}:{};
+    var r=pinPlace(p,{there:there,rev:step?V.step.rev||1:1,hash:D.seen[p.on],marks:names});it.why=step&&V.broken?"This step can't be shown here.":r.why;it.draw='none';it.rect=null;
+    if(!S||S.id!==p.on||r.draw==='none'||p.mark==='*')return;
+    var m=p.mark==='-'?null:S.marks().filter(function(x){return x.name===p.mark})[0];it.rect=r.draw==='mark'?m&&{x:m.x,y:m.y,w:m.w,h:m.h}:pinRect(p,m?[m]:[],S.size());
+    it.of=m||S.size();it.box=m?{x:m.x,y:m.y,w:m.w,h:m.h}:null;if(it.rect&&(m?m.w>0&&m.h>0:true))it.draw=r.draw;else{it.rect=null;it.why='This can\'t be seen on the screen now.'}}
+  function pinItems(V){var all=pinAll(),here=all.filter(function(i){return i.p.on===(V.step?V.step.id:V.picture.id)||(V.step&&V.broken&&V.picture&&i.p.on===V.picture.id)});
+    here.forEach(function(i){pinSpot(i,V)});return {here:here,also:V.step&&V.picture&&!V.broken?all.filter(function(i){return i.p.on===V.picture.id}):[]}}
+  function pinPaint(){if(!P.ready||!P.V)return;var V=P.V,left=pinLeft(),I=P.items=pinItems(V),keep={};
+    P.mark.disabled=!P.on&&(!V.S||left<=0);P.whole.hidden=!V.step;P.whole.disabled=left<=0&&!(V.step&&pinWholeOf(V.step.id));
+    pinSay(P.hid?'Spots and tags are hidden. Press Hide spots again, or H, to show them.':'');
+    P.none.hidden=!!(I.here.length||I.also.length);
+    I.here.forEach(function(it){keep[it.key]=1;var R=mergeHas(P.rows,it.key)&&P.rows[it.key].own===it.own?P.rows[it.key]:(P.rows[it.key]=pinRow(it));pinFill(R,it)});
+    Object.keys(P.rows).forEach(function(k){if(!keep[k]){var li=P.rows[k].li;if(li.parentNode)li.parentNode.removeChild(li);delete P.rows[k]}});
+    var at=null;I.here.slice().reverse().forEach(function(it){var li=P.rows[it.key].li;seat(P.ul,li,at);at=li});
+    pinMore(I.also,V);pinDraw()}
+  function pinMore(list,V){var sig=JSON.stringify([V.key,list.map(function(i){return [i.key,i.who,i.p.words]})]);if(P.moreSig===sig)return;P.moreSig=sig;P.more.textContent='';if(!list.length)return;
+    var a=el('a');a.textContent='Open the picture';a.href='#screen-'+V.picture.id;var ul=el('ul');add(P.more,el('h4',null,'On the picture of this step'),ul,a);
+    list.forEach(function(i){var li=el('li','pin-also'),b=el('b');b.textContent=i.who+', on '+pinLabel(i.p);var w=el('p','pin-words');w.textContent=i.p.words;add(ul,add(li,b,w))})}
+  // A note in the list. The reviewer's own has its box, and keeps the same one while it is typed in.
+  function pinRow(it){var id=it.id,R={own:it.own,li:el('li','pin-row'),go:el('button','ghost pin-go'),head:el('b'),why:el('p','changed')};R.li.tabIndex=-1;R.go.type='button';
+    R.go.addEventListener('click',function(){pinHold();P.open=it.key;P.sig='';pinDraw();var n=P.dots&&P.dots[it.key];if(n){if(n.scrollIntoView)n.scrollIntoView({block:'center'});n.focus()}});
+    add(R.li,add(el('div','pin-head'),R.go,R.head),R.why);
+    if(!it.own){R.words=el('p','pin-words');R.li.appendChild(R.words);return R}
+    R.old=el('p','replaced');R.old.hidden=true;R.box=document.createElement('textarea');R.box.maxLength=PIN_WORDS_MAX;R.left=el('p','meta');
+    R.box.addEventListener('input',function(){pinTyped(id,R)});R.box.addEventListener('focus',function(){pinHold();if(P.open!==id){P.open=id;P.sig='';pinDraw()}});
+    R.area=pinBtn('Make it an area',function(){pinHold();pinArea(id)},'ghost');R.del=pinBtn('Delete',function(){pinHold();pinDelete(id);P.mark.focus()},'ghost');
+    R.li.addEventListener('focusout',function(e){pinLeave(id,R,e.relatedTarget)});add(R.li,R.old,R.box,R.left,add(el('div','pin-tools'),R.area,R.del));return R}
+  function pinFill(R,it){var t=String(it.n);R.it=it;if(R.go.textContent!==t)R.go.textContent=t;R.go.disabled=it.draw==='none';R.go.setAttribute('aria-label',it.draw==='none'?'Note '+t+', not drawn':'Go to spot '+t);
+    var h=it.who+', on '+pinLabel(it.p);if(R.head.textContent!==h)R.head.textContent=h;if(R.why.textContent!==it.why)R.why.textContent=it.why;R.why.hidden=!it.why;
+    if(!R.box){if(R.words.textContent!==it.p.words)R.words.textContent=it.p.words;return}
+    var old=pinRead((replacedNotes[current]||{})[it.id]),was=old?'Your note here was replaced by a newer one from another browser or tab. The older one: '+old.words:'';R.old.textContent=was;R.old.hidden=!was;
+    R.box.setAttribute('aria-label','Your note '+t+', on '+pinLabel(it.p));if(R.box.value.trim()!==it.p.words)R.box.value=it.p.words;pinCount2(R);R.area.hidden=it.draw!=='spot'||!it.p.box||it.p.box.length>2}
+  function pinCount2(R){var n=PIN_WORDS_MAX-R.box.value.length,t=n<=100?n+(n===1?' character left.':' characters left.'):'';if(R.left.textContent!==t)R.left.textContent=t;R.left.hidden=!t}
+  function pinTyped(id,R){var d=draft(),p=pinOf(d[id])||(R.it&&R.it.p);if(!p)return;if(!d[id]){d[id]={pick:'',note:'',rev:1,at:pinAt(p)}}P.mine[id]=true;if(R.box.value.length>PIN_WORDS_MAX)R.box.value=R.box.value.slice(0,PIN_WORDS_MAX);p.words=R.box.value.trim();pinEdit(id,p);pinCount2(R)}
+  // Leaving an empty note removes its pin. Not at once: a press on its own buttons or handles is not leaving, and on a
+  // phone such a press takes no focus.
+  function pinHold(){clearTimeout(P.timer)}
+  function pinLeave(id,R,to){if(R.box.value.trim())return;for(var n=to;n;n=n.parentNode)if(n===R.li||n===P.marks)return;
+    pinHold();P.timer=setTimeout(function(){if(document.hasFocus&&!document.hasFocus())return;var e=draft()[id];if(e&&!e.note&&!(R.box===document.activeElement&&R.li.parentNode))pinDelete(id)},250)}
+  function pinArea(id){var p=pinOf(draft()[id]);if(!p||!p.box||p.box.length>2)return;P.open=id;
+    // 20 percent, and at least 88 px each way where there is that much: its four handles are 44 px.
+    var of=P.items.here.filter(function(i){return i.key===id})[0].of,w=Math.min(100,Math.max(20,8800/of.w)),h=Math.min(100,Math.max(20,8800/of.h));
+    pinBoxSet(id,[Math.max(0,Math.min(100-w,p.box[0]-w/2)),Math.max(0,Math.min(100-h,p.box[1]-h/2)),w,h]);var to=P.areas&&P.areas.se;if(to)to.focus()}
+  function pinBoxSet(id,box){var d=draft(),p=pinOf(d[id]);if(!p)return;p.box=pinBox(box);if(p.words)pinEdit(id,p);else d[id].at=pinAt(p);P.sig='';save();refresh()}
+  // Each pin: its spot or outline, its number beside it (place, in the guide's rules), and a line between them.
+  function pinDraw(){if(!P.ready||!P.V||!P.V.S||!P.items)return;var V=P.V,S=V.S,z=S.size(),list;P.items.here.forEach(function(i){pinSpot(i,V)});list=P.items.here.filter(function(i){return i.draw!=='none'});
+    var sig=JSON.stringify([V.key,S.id,z,P.open,V.tag(),list.map(function(i){return [i.key,i.n,i.draw,i.rect,i.who,i.p.box]})]);if(sig===P.sig)return;P.sig=sig;
+    var had=P.areas,f=document.activeElement,back='',dot='';['nw','ne','sw','se'].forEach(function(h){if(had&&had[h]===f)back=h});if(P.dots)Object.keys(P.dots).forEach(function(k){if(P.dots[k]===f)dot=k});
+    if(V.news&&V.news.wrap){var need=list.length?60:0;if(V.news.need.pins!==need){V.news.need.pins=need;V.news.fit();z=S.size();list.forEach(function(i){pinSpot(i,V)})}}
+    P.marks.textContent='';P.areas=null;P.dots={};var pad=newPad(S.holder),B={x:-pad.left,y:-pad.top,w:z.w+pad.left+pad.right,h:z.h+pad.top+pad.bottom};
+    var rects=list.map(function(i){var r=i.rect;return r.w||r.h?{x:r.x-4,y:r.y-4,w:r.w+8,h:r.h+8}:{x:r.x-8,y:r.y-8,w:16,h:16}}),tag=V.tag(),taken=(V.news?V.news.taken:[]).concat(tag?[tag,tag,tag,tag,tag]:[]); // the pointer's tag counts as five marks
+    list.forEach(function(it,k){var r=rects[k],spot=el('div',it.rect.w||it.rect.h?'pin-box'+(it.draw==='mark'?' whole':''):'pin-spot');if(/pin-box/.test(spot.className))pinFit(spot,r);else{spot.style.left=r.x+'px';spot.style.top=r.y+'px'}
+      var b=document.createElement('button'),num=el('span','pin-num');b.type='button';b.className='pin-dot'+(P.open===it.key?' cur':'');num.textContent=it.n+(it.mine?'':' '+initial(it.who));b.setAttribute('aria-label','Spot '+it.n+', '+it.who+', on '+pinLabel(it.p));b.appendChild(num);
+      b.addEventListener('click',function(e){if(e.stopPropagation)e.stopPropagation();pinHold();pinOpen(it.key)});add(P.marks,spot,b);P.dots[it.key]=b;
+      // An open area's handles reach 22 px past its corners, and its number stays clear of them.
+      var grip=it.own&&P.open===it.key&&it.draw==='spot'&&it.p.box.length>2,clear=grip?{x:it.rect.x-22,y:it.rect.y-22,w:it.rect.w+44,h:it.rect.h+44}:r,size={w:b.offsetWidth||44,h:44},sides=['right','above','left','below'],near=rects.filter(function(q,j){return j!==k}),at=null;
+      // A spot on a mark: its number goes clear of the mark's own box, and of other marks, where that fits. Otherwise beside the spot.
+      if(it.box&&!grip){var fit=it.box,others=S.marks().filter(function(m){return !(placeOver(m,fit)&&(m.w*m.h>=fit.w*fit.h||(m.x>=fit.x&&m.y>=fit.y&&m.x+m.w<=fit.x+fit.w&&m.y+m.h<=fit.y+fit.h)))}),q=place(fit,size,taken,near.concat(others),B,sides);
+        if(q.x>=B.x&&q.y>=B.y&&q.x+size.w<=B.x+B.w&&q.y+size.h<=B.y+B.h&&!placeOver({x:q.x,y:q.y,w:size.w,h:size.h},fit))at=q}
+      at=at||place(clear,size,taken,near,B,sides);b.style.left=at.x+'px';b.style.top=at.y+'px';taken.push({x:at.x,y:at.y,w:size.w,h:size.h});
+      var cx=at.x+size.w/2,cy=at.y+22,bx=Math.max(r.x,Math.min(cx,r.x+r.w)),by=Math.max(r.y,Math.min(cy,r.y+r.h)),l=el('div','pin-line');l.style.left=cx+'px';l.style.top=cy-1.5+'px';l.style.width=Math.hypot(bx-cx,by-cy)+'px';l.style.transform='rotate('+Math.atan2(by-cy,bx-cx)+'rad)';P.marks.insertBefore(l,b);
+      if(grip)pinHandles(it,spot)});
+    var to=back&&P.areas?P.areas[back]:dot?P.dots[dot]:null;if(to)try{to.focus({preventScroll:true})}catch(e){}}
+  // The four handles of the open area. They move with a drag, by touch too, or by the arrow keys.
+  function pinHandles(it,spot){P.areas={};var names={nw:'top left',ne:'top right',sw:'bottom left',se:'bottom right'},r=it.rect,of={w:r.w/it.p.box[2]*100,h:r.h/it.p.box[3]*100};
+    function put(q){pinFit(spot,{x:q.x-4,y:q.y-4,w:q.w+8,h:q.h+8});Object.keys(names).forEach(function(h){var n=P.areas[h];if(n){n.style.left=q.x+(h.charAt(1)==='e'?q.w:0)-22+'px';n.style.top=q.y+(h.charAt(0)==='s'?q.h:0)-22+'px'}})}
+    Object.keys(names).forEach(function(h){var b=pinBtn('',function(e){if(e.stopPropagation)e.stopPropagation()},'pin-handle'),from=null,box=null;b.setAttribute('aria-label','Move the '+names[h]+' corner. Use the arrow keys.');P.areas[h]=b;
+      b.addEventListener('keydown',function(e){var x=e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0,y=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;if(!x&&!y)return;e.preventDefault();if(e.stopPropagation)e.stopPropagation();pinHold();pinBoxSet(it.id,pinResize(it.p.box,h,x,y));if(P.areas&&P.areas[h])P.areas[h].focus()});
+      b.addEventListener('pointerdown',function(e){if(e.button>0)return;pinHold();from={x:e.clientX,y:e.clientY};box=it.p.box;if(b.setPointerCapture)try{b.setPointerCapture(e.pointerId)}catch(x){}if(e.preventDefault)e.preventDefault()});
+      b.addEventListener('pointermove',function(e){if(!from)return;box=pinResize(it.p.box,h,(e.clientX-from.x)/of.w*100,(e.clientY-from.y)/of.h*100);var x0=r.x-of.w*it.p.box[0]/100,y0=r.y-of.h*it.p.box[1]/100;put({x:x0+of.w*box[0]/100,y:y0+of.h*box[1]/100,w:of.w*box[2]/100,h:of.h*box[3]/100})});
+      b.addEventListener('pointerup',function(){if(!from)return;from=null;pinBoxSet(it.id,box)});b.addEventListener('pointercancel',function(){if(from){from=null;put(r)}});
+      P.marks.appendChild(b)});put(r)}
+  // ---- keys: Esc stops marking, the arrows don't leave a screen that is being marked, and H hides spots and tags. ----
+  function pinHide(on){P.hid=on;P.hide.setAttribute('aria-pressed',String(on));app.classList.toggle('pins-hid',on)}
+  function pinKey(e){if(!P.ready||asking||e.defaultPrevented)return;/*screens{*/if(zoom&&zoom.open)return;/*}screens*/
+    if(P.on){if(e.key==='Escape'){e.preventDefault();pinStop();pinPaint();P.mark.focus()}else if(e.key==='ArrowLeft'||e.key==='ArrowRight')e.preventDefault();return}
+    var t=e.target||{},tag=String(t.tagName||'').toUpperCase();if((e.key!=='h'&&e.key!=='H')||e.altKey||e.ctrlKey||e.metaKey||!P.V||tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||t.isContentEditable)return;
+    pinHide(!P.hid);pinPaint()}
+  function pinBoot(){P.ready=true;document.addEventListener('keydown',pinKey);if(window.ResizeObserver)new ResizeObserver(function(){pinDraw()}).observe(P.layer);pinView();
+    var hot=!D.demo&&window.claude&&window.claude.hot;if(!hot)return;
+    if(typeof hot.snapshot==='function')hot.snapshot(function(){return {tab:tab,pin:pinHand()}});if(typeof hot.ready==='function')hot.ready(pinTake);else pinTake(hot.data)}
+/*}pins*//*comments{*/  // ---- the Comments tab: the reviewer's general comment, kept as a card's note is under GEN1, then every other comment. ----
+  function buildComments(){var s=section('all-comments','Comments'),l=el('label','note','Your general comment');ui.gen=document.createElement('textarea');ui.gen.maxLength=DRAFT_NOTE_MAX;l.appendChild(ui.gen);
+    ui.genOld=el('p','replaced');ui.genOld.hidden=true;ui.remarks=el('div','remarks');return add(s,el('p','prose','For anything that isn\'t about one card or one screen.'),ui.genOld,l,ui.remarks)}
+/*}comments*//*remarks{*/  // ---- every comment, by what it is on, each with its author and, for a spot that can't be drawn, why. Read only. ----
+  var remarkCount=0,remarkSig='';
+  // The notes left under one id: the reviewer's from the draft, then everyone else's.
+  function notesOn(id,ppl,docs){var out=[],e=draft()[id];if(e&&typeof e.note==='string'&&e.note)out.push({who:'You',text:e.note});
+    ppl.forEach(function(p){var far=elsewhere(p.slug),a=docs[p.slug]&&docs[p.slug].answers&&docs[p.slug].answers[id];if((p.slug===current&&!far)||!a||typeof a.note!=='string'||!a.note||leftOut(far,id,a))return;out.push({who:far?'Yours, from another browser':p.name,text:a.note,why:far?'What you send from here replaces it.':''})});return out}
+  function allRemarks(){var ppl=people(),docs=docsNow(),groups=[];function group(title,href,open,items){if(items.length)groups.push({title:title,href:href,open:open,items:items})}/*comments{*/
+    group('General comments','','',notesOn('GEN1',ppl,docs));/*}comments*/
+    cards.forEach(function(c){group(c.id+'. '+c.title,'#'+c.id.toLowerCase(),'Open '+c.id,notesOn(c.id,ppl,docs))});
+    var pins=[],left={};/*pins{*/pins=pinAll().filter(function(i){return !!i.p.words});
+    function on(id,now){return pins.filter(function(i){return i.p.on===id}).map(function(i){left[i.key]=1;var r=pinPlace(i.p,now);return {who:i.n+'. '+i.who+', on '+pinLabel(i.p),text:i.p.words,why:r.why}})}/*demo{*/
+    J.forEach(function(j){j.steps.forEach(function(s,k){group(j.title+', step '+(k+1)+': '+s.title,'#mockup-'+s.id,'Open this step',on(s.id,{there:true,rev:s.rev||1,hash:D.seen[s.id],marks:mergeHas(D.marks,s.id)?D.marks[s.id]:{}}))})});/*}demo*/
+    /*}pins*/(D.screens?D.screens.items:[]).forEach(function(x){var list=notesOn(x.id,ppl,docs);/*pins{*/list=list.concat(on(x.id,{there:true,rev:1,hash:D.seen[x.id],marks:{}}));/*}pins*/group(x.id+'. '+x.title,'#screen-'+x.id,'Open this picture',list)});/*pins{*/
+    group('Not in the review any more','','',pins.filter(function(i){return !left[i.key]}).map(function(i){return {who:i.who,text:i.p.words,why:pinPlace(i.p,{there:false}).why}}));/*}pins*/return groups}
+  function paintRemarks(){var g=allRemarks(),sig=JSON.stringify([current,g]),n=0;g.forEach(function(x){n+=x.items.length});remarkCount=n;if(sig===remarkSig)return;remarkSig=sig;
+    var boxes=[/*comments{*/ui.remarks/*}comments*/];/*pins{*/if(P.allBox)boxes.push(P.allBox);/*}pins*/
+    boxes.forEach(function(box){box.textContent='';g.forEach(function(x){var ul=el('ul'),h=el('h4');h.textContent=x.title;var s=add(el('div','stack'),h,ul);
+      // The reviewer's own general comment is in its box.
+      x.items.forEach(function(i){if(!x.href&&i.who==='You'&&x.title==='General comments')return;var li=el('li','remark'),b=el('b'),t=el('p');b.textContent=i.who;t.textContent=i.text;add(li,b,t);if(i.why)li.appendChild(el('p','changed',i.why));ul.appendChild(li)});
+      if(!ul.children.length)return;if(x.href){var a=el('a');a.textContent=x.open;a.href=x.href;s.appendChild(a)}box.appendChild(s)});
+      if(!n){box.appendChild(el('p','meta','No comments yet.'))}})}
+/*}remarks*/  function submit(){var name=who(),id=current;if(!id||id!==slug(name)){savedNote='Choose your name first.';refresh();openAsk();return}
     if(saving||!db)return;
     // Nothing touched, nothing sent: answers without save times would replace the whole saved record.
-    var answers=toSend(),sent=sentEntries(draft(),IDS,answers);if(!Object.keys(answers).length){savedNote='Nothing to send yet.';refresh();return}
+    var answers=toSend(),sent=sentEntries(draft(),ids(),answers);if(!Object.keys(answers).length){savedNote='Nothing to send yet.';refresh();return}
     saving=true;savedNote='';refresh();
     var ref=db.collection('reviewers').doc(id),tries=0;
     function failed(e){if(e&&e.code==='unavailable'&&tries++<1){setTimeout(go,800+Math.random()*800);return}
@@ -1174,7 +1525,7 @@ dialog.shot-zoom::backdrop{background:color-mix(in srgb,var(--bg) 85%,transparen
       function(){mode='local';refresh()})}
 
   build();followAddress();window.addEventListener('hashchange',followAddress);
-  window.addEventListener('load',function(){if(location.hash==='#'+tab&&tabList.scrollIntoView)tabList.scrollIntoView({block:'start'})});loadControls();/*screens{*/screensReady();/*}screens*//*demo{*/M.ready=true;mockBoot();/*}demo*/
+  window.addEventListener('load',function(){if(location.hash==='#'+tab&&tabList.scrollIntoView)tabList.scrollIntoView({block:'start'})});loadControls();/*pins{*/pinBoot();/*}pins*//*screens{*/screensReady();/*}screens*//*demo{*/M.ready=true;mockBoot();/*}demo*/
   // Printing shows every tab, so every picture loads first.
   window.addEventListener('beforeprint',function(){var im=document.getElementsByTagName('img');for(var i=0;i<im.length;i++)im[i].loading='eager'});
   // A change of name never reads the controls: they still show the previous reviewer's picks at that moment.

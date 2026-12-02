@@ -15,6 +15,10 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 | `designUrl` | no | The address of the current design page, `https://…`. The page shows it near the top as "Read the full design", opening in a new tab, and the issue comment names it in one line. |
 | `screens` | no | The design's frames, for people to look at and leave a note on. See "Screens" below. Without it, the page is built exactly as before. |
 | `demo` | no | A guided mock-up: `"demo/demo.json"`, the one value allowed. See "The mock-up" below. Without it, the page is built exactly as before. |
+| `pins` | no | `true`, the one value allowed: reviewers mark spots and areas on steps and pictures. It needs `screens` or a `demo`, and at most 159 cards and screens, the general comment counted. A card or screen can't have a pin's id: `P`, two letters and a number, such as `PAB1`. A reviewer can't be called Aside. See "Spots, comments and hidden picks" below. |
+| `comments` | no | `true`: a Comments tab, with a general comment from each person, saved under `GEN1`, and a list of every other one. A card or screen can't be `GEN1` then, and it counts as one of the 199. |
+| `blind` | no | `true`: other people's picks are hidden on Decisions until everyone who decides has submitted. |
+| `reveal` | no | `true`: on a blind review, shows the picks before that. The skill sets it on the user's word only. |
 | `issueUrl` | no | The design issue's address, `https://github.com/<owner>/<repo>/issues/<n>`. With it, the page gets a Submit on GitHub button: it copies the answers as a comment and opens the issue. |
 | `github` | no | Each reviewer's GitHub login, by first name: `{"Sam": "samdev"}`. Every name must be on `reviewers`. Only comments by these logins count as answers (`build.mjs github`). Change it with `build.mjs invite` and `revoke`. The skill fills `issueUrl` and `github` at intake. |
 | `reviewers` | yes | First names of the people who must agree. A card is agreed when all of them, and anyone else who submits, pick the same option. A reviewer asked for the screens only (`parts`) is left out. |
@@ -54,6 +58,17 @@ Text is plain. `**bold**` and `` `code` `` are the only marks. An HTML tag anywh
 `"open": true` marks an option that is not a resolution, such as Discuss. A card where everyone picks an open option counts as not agreed. Every change card needs one.
 
 Changing an option's `value` after answers exist orphans those answers. Raise `rev` in the same edit.
+
+## Spots, comments and hidden picks
+
+Three switches. Each works with and without the other two, and a review with none of them is as it was.
+
+- **A pin** is an answer under an id such as `PQX3`, with no pick, at version 1. Its note is the words and then one line that says where, which `page/pins.js` packs and `google/pins.py` reads too. One that can't be read is set aside with its time, and the rest of that person's answers are kept: `sync.py`, `enter` and `github` print `CHECK PIN` and keep its id in `aside.json` beside the records. `build --aside <folder>` tells that person on the page.
+- **A pin is drawn only where it was put.** `build` puts a short hash of every step and picture in the page (`seen`). When it changed, a pin on a mark that's still there, in a step of the same `rev`, outlines the mark. Otherwise it's listed and not drawn.
+- **`GEN1`** is a person's general comment: a note of at most 4,000 characters, kept as a screen's note is.
+- **Submitted,** for hidden picks, means a saved pick on at least one card, at any version. A record with only comments isn't one. A person asked for the screens only, or not on the list, isn't waited for. `round` hides them too: `--show` prints them and writes no file.
+- **`build --answers <folder of records>`** builds everyone's answers into the page, for reading: card notes, screen notes, general comments and pins, and the picks only where they aren't hidden. Nothing of them goes into a draft, or is sent. In the page's store, a person's own record takes their place.
+- **Limits:** 1,000 characters in a pin. In each browser, the lower of 60 pins and half of what's left of 199 after the cards and screens.
 
 ## The problem and the proposal
 
