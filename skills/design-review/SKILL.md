@@ -33,9 +33,9 @@ A design is reviewed twice. First by a council of agents, who argue with each ot
 | Agent | Asked for | Writes |
 |---|---|---|
 | Researcher | How established systems solve this problem, with sources, then how each finding applies to this project and this design. Say which sources conflict. The report will be posted as written, so it names no model or tool. | `<ws>/research.md` |
-| Code check | Every statement the design makes about today's code: holds or does not, with `file:line`. Then what the design does not mention but will touch. | `<ws>/code-check.md` |
+| Code check | Every statement the design makes about today's code: holds or does not, with `file:line`. Then what the design does not mention but will touch. Then, for each screen part the design describes (a list, a detail page's header and its actions, a row of figures, row actions, filters, field labels), the component or pattern the project already uses for it, from its design standards and an existing screen, with `file:line`, and each part the design describes without naming one. | `<ws>/code-check.md` |
 
-The code check is not "explore the area". It tests the design's claims one by one. The claims that fail become most of the change cards.
+The code check is not "explore the area". It tests the design's claims one by one. The claims that fail become most of the change cards. A screen part that builds its own version of something the project already has becomes a change card too, with the existing component as the change.
 
 **3. Council, round one, blind.** Read `<base>/council.md` now: the seats, the brief each gets, how the cross-model seat runs. Each seat reads the design and the code check, never another seat.
 
@@ -60,7 +60,7 @@ The code check is not "explore the area". It tests the design's claims one by on
 
 Write every field in plain words for the design's author, not for the council: product terms, one idea per sentence, a worked example with numbers where a rule gives a wrong result. No file paths or function names on a card. No model or tool names anywhere; the outside seat is "a cross-model reviewer".
 
-**When the design has mockups,** add `screens`: one per frame, in reading order, each image rendered at the frame's real width and saved under `<ws>/screens/`, so its path in `review.json` is `screens/<id>.png`. Give screens ids like `F1` that no card uses. Add `designUrl`, the address of the design page, so people can read the whole design beside the screens.
+**When the design has mockups,** add `screens`: one per frame, in reading order, each image rendered at the frame's real width and saved under `<ws>/screens/`, so its path in `review.json` is `screens/<id>.png`. Draw each frame from the project's existing components, the ones the code check named, so a list looks like the project's other lists and a detail page has the same header and actions. Give screens ids like `F1` that no card uses. Add `designUrl`, the address of the design page, so people can read the whole design beside the screens.
 
 **A guided mock-up** is there for a design whose author wants one: `"demo": "demo/demo.json"`, and the files in `<ws>/demo/` (`review-json.md`, "The mock-up"). The words of each job come from the design and the user. Propose the jobs, and the user picks them. If the user calls them something else, such as use cases, add `"noun": {"one": "use case", "many": "use cases"}` (`review-json.md`, "Another word for a job").
 
