@@ -244,7 +244,7 @@ ok "a comment without context names no part" '! grep -q "Part of the proposal\|#
 
 # the skill asks for them, and the version says so
 sk=skills/design-review/SKILL.md; rj=skills/design-review/page/review-json.md
-ok "the version is 0.7.2" '[ "$(jq -r .version .claude-plugin/plugin.json)" = "0.7.2" ]'
+ok "the version is 0.7.3" '[ "$(jq -r .version .claude-plugin/plugin.json)" = "0.7.3" ]'
 has(){ local w f="$1"; shift; for w in "$@"; do grep -qF -- "$w" "$f" || { echo "missing: $w"; return 1; }; done; }
 ok "the skill sets pins, comments and blind, and shows picks on the user's word only" 'has "$sk" "\"pins\": true" "\"comments\": true" "\"blind\": true" "\"reveal\": true" "on the user'"'"'s word only"'
 ok "the skill asks at intake: pictures, a guided mock-up, or both" 'has "$sk" "pictures, a guided mock-up, or both" && ! grep -qF "Don'"'"'t offer it at intake" "$sk"'
